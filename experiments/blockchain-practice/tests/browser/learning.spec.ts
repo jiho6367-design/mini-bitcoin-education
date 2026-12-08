@@ -163,7 +163,33 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
   await page.getByTestId("tx-submit").click();
   await expect(page.getByTestId("tx-submit")).toBeDisabled();
   await expect(page.getByTestId("tx-sign")).toBeDisabled();
-  await mine(page, 2);
+  await navigate(page, "mining");
+  await page.getByText("블록 생성 실습 순서", { exact: true }).click();
+  await expect(page.getByText("후보 만들기.", { exact: true })).toBeVisible();
+  await page.locator("summary").filter({ hasText: "후보 블록의 구성" }).click();
+  await expect(page.locator("#mining-candidate-index")).toHaveText("블록 #1 · Node A");
+  await page.getByTestId("mining-step").click();
+  await expect(page.locator("#mining-candidate-index")).toHaveText("블록 #2 · Node A");
+  await expect(page.locator("#mining-attempts")).toHaveText("1");
+  await expect(page.getByTestId("mining-nonce")).toHaveText("0");
+  await expect(page.locator("#mining-candidate-transactions")).toHaveText(
+    "채굴 보상 1개 + 대기 거래에서 선택한 1개",
+  );
+  const previousHash = await page.locator("#mining-candidate-previous").innerText();
+  const merkleRoot = await page.locator("#mining-candidate-merkle").innerText();
+  const firstHash = await page.getByTestId("mining-hash").innerText();
+  if (!firstHash.startsWith("00")) {
+    await page.getByTestId("mining-step").click();
+    await expect(page.locator("#mining-attempts")).toHaveText("2");
+    await expect(page.getByTestId("mining-nonce")).toHaveText("1");
+    const secondHash = await page.getByTestId("mining-hash").innerText();
+    expect(secondHash).not.toBe(firstHash);
+    if (!secondHash.startsWith("00")) await mine(page, 2);
+  }
+  const verifyMinedBlock = page.getByRole("button", { name: "블록 검증 결과 보기 →" });
+  await expect(verifyMinedBlock).toBeVisible();
+  await expect(page.locator("#mining-candidate-previous")).toHaveText(previousHash);
+  await expect(page.locator("#mining-candidate-merkle")).toHaveText(merkleRoot);
   const finished = await wallets(page);
   expect(finished.find((w) => w.name === "Alice")?.balance).toBe(30);
   expect(finished.find((w) => w.name === "Bob")?.balance).toBe(70);
@@ -175,6 +201,31 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
     path: testInfo.outputPath("mining-completed.png"),
     fullPage: true,
   });
+  const minedHash = await page.getByTestId("mining-hash").innerText();
+  expect(previousHash).toMatch(/^[a-f0-9]{64}$/);
+  expect(merkleRoot).toMatch(/^[a-f0-9]{64}$/);
+  expect(minedHash).toMatch(/^00[a-f0-9]{62}$/);
+  await expect(page.locator("#mining-peer-result")).toContainText("Node B ✓ 수신 승인");
+  await expect(page.locator("#mining-peer-result")).toContainText("Node C ✓ 수신 승인");
+  await verifyMinedBlock.click();
+  const verifiedBlock = page.locator("#verified-block-2");
+  await expect(verifiedBlock).toBeFocused();
+  await expect(verifiedBlock.locator("dd")).toHaveText([
+    minedHash, previousHash, previousHash, merkleRoot, /\d+ · 2/,
+  ]);
+  await expect(verifiedBlock.locator(".check-badges span")).toHaveText([
+    "✓ 해시", "✓ Merkle", "✓ PoW", "✓ 연결", "✓ 거래",
+  ]);
+  await page.getByRole("button", { name: "검사 안내 보기 →" }).click();
+  await expect(page.getByText("다섯 검사 읽기.", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("mobile-chain-validation.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await navigate(page, "transaction");
   await expect(page.locator("#tx-stage")).toHaveText("블록 반영 완료");
   await expect(page.locator("#tx-result")).toContainText("블록 #2");
@@ -194,7 +245,7 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
   await page.getByTestId("tamper-tx").selectOption("1");
   await page.getByTestId("tamper-value").fill("1000");
   await page.getByTestId("tamper-mode").selectOption("simple");
-  await page.getByTestId("tamper-start").click();
+  await page.getByRole("button", { name: "대상 확인 후 변조" }).click();
   await expect(page.locator("#confirm-dialog")).toBeVisible();
   await page.locator("#confirm-accept").click();
   await expect
@@ -205,6 +256,8 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
   expect(
     (await state(page)).nodes.filter((n) => n.id !== "B").every((n) => n.valid),
   ).toBeTruthy();
+  await expect(page.locator("#chain-status")).toContainText("Node B · × 검증 실패");
+  await expect(verifiedBlock.locator(".check-badges .failed")).toHaveText(["× Merkle", "× 거래"]);
   await expect(page.locator("#integrity-warning")).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
@@ -216,6 +269,8 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
     .poll(async () => (await state(page)).nodes.every((n) => n.valid))
     .toBe(true);
   await expect(page.locator("#integrity-warning")).toBeHidden();
+  await expect(page.locator("#chain-status")).toHaveText("Node B · ✓ 체인 유효");
+  await expect(verifiedBlock.locator(".check-badges .failed")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

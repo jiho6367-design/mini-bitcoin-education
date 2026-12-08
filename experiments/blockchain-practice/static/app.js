@@ -572,19 +572,19 @@ function renderGuide() {
       model.mining?.status === "found" ? "노드 비교 →" : "계산하기 →",
     ],
     chain: [
-      "변조와 복구",
+      "검증과 복구",
       !valid
         ? "실패한 검사를 확인하고 동기화하세요"
         : (model.chain?.height ?? 0) < 1
           ? "먼저 거래가 담긴 블록을 채굴하세요"
-          : "블록·거래·새 값을 선택하세요",
-      "재채굴해도 변경된 송금의 원래 서명은 무효입니다",
+          : "정상 블록의 검사 결과부터 확인하세요",
+      "체인 유효 표시와 각 블록의 다섯 검사 결과를 함께 읽으세요",
       !valid ? "network" : (model.chain?.height ?? 0) < 1 ? "mining" : "chain",
       !valid
         ? "복구하기 →"
         : (model.chain?.height ?? 0) < 1
           ? "채굴 →"
-          : "변조하기 →",
+          : "검사 안내 보기 →",
     ],
     network: [
       "분리와 동기화",
@@ -767,6 +767,25 @@ function renderMining() {
     : "";
   $("#mining-mode-hint").textContent =
     `난이도 ${actualDifficulty} · 목표 ${"0".repeat(actualDifficulty)}…${modeHint ? ` · ${modeHint}` : ""}`;
+  const hasCandidate = job?.index != null;
+  $("#mining-candidate-empty").hidden = hasCandidate;
+  $("#mining-candidate-fields").hidden = !hasCandidate;
+  if (hasCandidate) {
+    $("#mining-candidate-index").textContent = `블록 #${job.index} · Node ${job.node}`;
+    $("#mining-candidate-transactions").textContent =
+      `채굴 보상 1개 + 대기 거래에서 선택한 ${number(job.tx_count - 1)}개`;
+    $("#mining-candidate-previous").textContent = job.previous_hash;
+    $("#mining-candidate-merkle").textContent = job.merkle_root;
+  }
+  const storedBlock = model.chain?.blocks.find(
+    (block) => block.index === job?.index && block.hash === job?.hash,
+  );
+  $("#mining-chain-result").hidden = job?.status !== "found" || !storedBlock;
+  $("#mining-peer-result").textContent = (job?.propagation ?? [])
+    .map(({ node, accepted, reason }) =>
+      `Node ${node} ${accepted ? "✓ 수신 승인" : `× 전파 실패 · ${uiMessage(reason)}`}`,
+    )
+    .join(" / ");
   const samples = job?.samples ?? [];
   $("#mining-samples").className = samples.length
     ? "sample-list"
@@ -833,8 +852,9 @@ function renderComparison() {
 }
 function renderChain() {
   const chain = model.chain;
-  $("#chain-status").innerHTML =
-    `<span class="status-chip ${chain?.valid ? "ok" : "bad"}">${chain?.valid ? "✓ 체인 유효" : "검증 실패 · 잔액 확인 불가"}</span>`;
+  $("#chain-status").innerHTML = chain
+    ? `<span class="status-chip ${chain.valid ? "ok" : "bad"}">Node ${esc(model.node)} · ${chain.valid ? "✓ 체인 유효" : "× 검증 실패 · 잔액 확인 불가"}</span>`
+    : "체인 검증 결과를 불러오는 중";
   const checks = {
     hash: "해시",
     merkle: "Merkle",
@@ -842,21 +862,27 @@ function renderChain() {
     link: "연결",
     txs: "거래",
   };
-  $("#chain-list").innerHTML = (chain?.blocks ?? [])
-    .map(
-      (b) =>
-        `<article class="block-card${b.valid ? "" : " invalid"}"><h3>${b.index === 0 ? "Genesis" : "블록"} #${b.index}<span class="subtle">${b.transactions.length}개 거래</span></h3><div class="check-badges">${Object.entries(
-          checks,
-        )
-          .map(
-            ([key, label]) =>
-              `<span class="${b.checks[key] ? "" : "failed"}">${b.checks[key] ? "✓" : "×"} ${label}</span>`,
-          )
-          .join(
-            "",
-          )}</div><dl><dt>블록 해시</dt><dd>${esc(b.hash)}</dd><dt>앞 블록 해시</dt><dd>${esc(b.previous_hash)}</dd><dt>Merkle Root</dt><dd>${esc(b.merkle_root)}</dd><dt>Nonce · 난이도</dt><dd>${number(b.nonce)} · ${number(b.difficulty)}</dd></dl>${b.transactions.length ? `<details><summary>거래 ${b.transactions.length}개 보기</summary>${b.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}</details>` : ""}${b.reasons?.length ? `<p class="reason">${b.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}</article>`,
-    )
-    .join("");
+  $("#chain-list").innerHTML = (chain?.blocks ?? []).map((block, index, blocks) => {
+    const previous = blocks[index - 1];
+    const badges = Object.entries(checks).map(([key, label]) =>
+      `<span class="${block.checks[key] ? "" : "failed"}">${block.checks[key] ? "✓" : "×"} ${label}</span>`,
+    ).join("");
+    return `<article id="verified-block-${block.index}" class="block-card${block.valid ? "" : " invalid"}" tabindex="-1">
+      <h3>${block.index === 0 ? "Genesis" : "블록"} #${block.index}<span class="subtle">${block.transactions.length}개 거래</span></h3>
+      <div class="check-badges">${badges}</div>
+      <dl>
+        <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
+        <dt>앞 블록 해시</dt><dd>${esc(block.previous_hash)}</dd>
+        ${previous ? `<dt>앞 블록에 저장된 해시</dt><dd>${esc(previous.hash)}</dd>` : ""}
+        <dt>Merkle Root</dt><dd>${esc(block.merkle_root)}</dd>
+        <dt>Nonce · 난이도</dt><dd>${number(block.nonce)} · ${number(block.difficulty)}</dd>
+      </dl>
+      ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
+        ${block.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}
+      </details>` : ""}
+      ${block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
+    </article>`;
+  }).join("");
   renderTamperOptions();
 }
 function renderTamperOptions() {
@@ -993,7 +1019,13 @@ function renderControls() {
       (mining && model.mining.status === "running"),
   );
   set("#mining-slow", controlsLocked || busy() || !validChain || mining);
-  set("#mining-fast", controlsLocked || busy() || !validChain || mining);
+  set(
+    "#mining-fast",
+    controlsLocked ||
+      busy() ||
+      !validChain ||
+      (mining && model.mining.status !== "paused"),
+  );
   set("#mining-start", controlsLocked || busy() || mining || !validChain);
   set(
     "#mining-pause",
@@ -1036,7 +1068,7 @@ function renderControls() {
       (activeTamper() && model.tamperLooping) ||
       !$("#tamper-block").value,
   );
-  $("#tamper-start").textContent = activeTamper() ? "재채굴 계속" : "변조하기";
+  $("#tamper-start").textContent = activeTamper() ? "재채굴 계속" : "대상 확인 후 변조";
   set("#tamper-cancel", !ready || !activeTamper() || model.controlPending);
   set("#chain-sync", locked || !currentNode()?.online);
   set("#invalid-sync", locked || !currentNode()?.online);
@@ -1594,6 +1626,10 @@ async function changeNode(node) {
 $("#node-select").addEventListener("change", (event) =>
   changeNode(event.target.value),
 );
+$("#mining-chain-jump").addEventListener("click", () => {
+  setPage("chain");
+  $(`#verified-block-${model.mining?.index}`)?.focus();
+});
 $("#wallet-form").addEventListener("submit", (event) => {
   event.preventDefault();
   execute("지갑 생성", createWallet);
@@ -1814,13 +1850,14 @@ $("#guide-next").addEventListener("click", () => {
       mining: model.miningView === "compare"
         ? activeComparison() ? model.comparisonLooping ? "#comparison-pause" : "#comparison-resume" : "#comparison-start"
         : jobIsActive(model.mining) ? "#mining-pause" : "#mining-step",
-      chain: "#tamper-block",
+      chain: "#chain-validation-guide summary",
       network: "#network-list",
       events: "#events-filter",
       mempool: "#mempool-list",
     }[destination];
+    if (destination === "chain") $("#chain-validation-guide").open = true;
     $(target)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if ($(target)?.focus) $(target).focus();
+    $(target)?.focus();
   }
 });
 window.addEventListener("hashchange", () => {
