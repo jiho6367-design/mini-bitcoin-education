@@ -66,6 +66,7 @@ const statuses = {
 };
 const numberText = (value: string) => BigInt(value).toLocaleString("ko-KR");
 const decimalText = (value: number) => new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 }).format(value);
+const assessmentMessage = "mini-bitcoin-nonce-study-01";
 
 function readHistory() {
   try { return parseHistory(localStorage.getItem(HISTORY_KEY)); }
@@ -89,6 +90,9 @@ export function HashcashApp() {
   const [verifying, setVerifying] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>(readHistory);
   const [storageMessage, setStorageMessage] = useState("");
+  const [assessmentStatus, setAssessmentStatus] = useState("");
+  const assessmentId = new URLSearchParams(location.search).get("assessment") ?? "";
+  const linkedAssessment = /^[a-f0-9]{32}$/.test(assessmentId);
   const worker = useRef<Worker | null>(null);
   const currentRun = useRef("");
   const historyRef = useRef(history);
@@ -170,6 +174,31 @@ export function HashcashApp() {
     }
   }
 
+  async function shareAssessmentResult(result: Search) {
+    if (!linkedAssessment || !result.nonce || !result.hash) return;
+    const { message, difficulty, startNonce } = result.settings;
+    if (message !== assessmentMessage || startNonce !== "0" || (difficulty !== 2 && difficulty !== 3)) {
+      setAssessmentStatus("평가에 연결하려면 지정 메시지, 시작 넌스 0, 난이도 2 또는 3으로 실행하세요.");
+      return;
+    }
+    try {
+      const hash = await proofHash(message, result.nonce);
+      if (currentRun.current !== result.id) return;
+      if (hash !== result.hash || !hash.startsWith("0".repeat(difficulty))) {
+        setAssessmentStatus("해시가 일치하지 않습니다. 조건을 확인해 다시 탐색하세요.");
+        return;
+      }
+      localStorage.setItem(`blockchain-assessment-nonce:${assessmentId}:${difficulty}`, JSON.stringify({
+        nonce: result.nonce, hash, attempts: result.checked,
+      }));
+      setAssessmentStatus(`난이도 ${difficulty} 결과를 평가 탭으로 보냈습니다.`);
+    } catch {
+      if (currentRun.current === result.id) {
+        setAssessmentStatus("자동으로 보낼 수 없습니다. 평가 탭에 결과를 직접 입력하세요.");
+      }
+    }
+  }
+
   function start() {
     if (active) return;
     if (!globalThis.crypto?.subtle || typeof Worker === "undefined") {
@@ -193,6 +222,7 @@ export function HashcashApp() {
     setVerification("");
     setVerifying(false);
     setStorageMessage("");
+    setAssessmentStatus("");
     try {
       const nextWorker = new Worker(new URL("./hashcash.worker.ts", import.meta.url), { type: "module" });
       worker.current = nextWorker;
@@ -221,7 +251,10 @@ export function HashcashApp() {
           worker.current = null;
         }
         if (update.type === "error") setError(update.error || "계산을 마치지 못했습니다 다시 시작해 주세요");
-        if (update.type === "found") saveResult(next);
+        if (update.type === "found") {
+          saveResult(next);
+          void shareAssessmentResult(next);
+        }
       };
       nextWorker.onerror = () => {
         if (currentRun.current !== id || worker.current !== nextWorker) return;
@@ -295,6 +328,7 @@ export function HashcashApp() {
         <section className="nonce-intro" aria-labelledby="nonce-title">
           <h1 id="nonce-title">넌스 찾기</h1>
           <p>메시지 뒤에 붙일 숫자, 넌스(Nonce)를 찾습니다 해시가 정한 개수의 0으로 시작하면 성공입니다</p>
+          {linkedAssessment && <p>평가 화면에서 연 실습입니다. 지정한 조건에서 찾은 결과를 평가 탭으로 보냅니다.</p>}
           <div className="nonce-formula"><span>메시지 + 넌스</span><span aria-hidden="true">→</span><strong>SHA-256</strong><span aria-hidden="true">→</span><code>000…</code></div>
         </section>
         <div className="nonce-workspace">
@@ -347,6 +381,7 @@ export function HashcashApp() {
               {verification && <p role="status" data-testid="nonce-verification">{verification}</p>}
             </div>}
             {storageMessage && <p role="status" className="nonce-storage-message">{storageMessage}</p>}
+            {assessmentStatus && <p role="status" className="nonce-storage-message">{assessmentStatus}</p>}
             <p className="nonce-hint">이 기기의 CPU·GPU로 실제 계산합니다 GPU는 여러 넌스를 한 번에 처리하므로 계산 수가 발견한 넌스보다 클 수 있습니다 CPU+GPU가 항상 더 빠르거나 가장 작은 넌스를 먼저 찾는 것은 아닙니다</p>
           </section>
         </div>

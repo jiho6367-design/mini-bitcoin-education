@@ -112,24 +112,36 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
       visitor.waitForEvent("page"),
       phone.getByRole("link", { name: "넌스 찾기 열기 (새 탭)", exact: true }).click(),
     ]);
-    await expect(finder).toHaveURL(new URL("/hashcash", url).href);
+    await expect(finder).toHaveURL(new URL("/hashcash?assessment=" + firstState.session.id, url).href);
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
-    await finder.locator("#nonce-message").fill(copiedMessage);
     await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
     await finder.locator(".nonce-options summary").click();
     await finder.locator("#nonce-start").fill("0");
+    await finder.locator("#nonce-message").fill("다른 실습 메시지");
+    await finder.locator("#nonce-difficulty").fill("2");
+    await finder.getByRole("button", { name: "탐색 시작" }).click();
+    await expect(finder.getByText(/평가에 연결하려면 지정 메시지/)).toBeVisible();
+    await expect(phone.getByRole("group", { name: "난이도 2", exact: true }).getByLabel("찾은 넌스")).toHaveValue("");
+    await finder.locator("#nonce-message").fill(copiedMessage);
     for (const difficulty of [2, 3]) {
       await finder.locator("#nonce-difficulty").fill(String(difficulty));
       await finder.getByRole("button", { name: "탐색 시작" }).click();
+      await expect(finder.getByText(`난이도 ${difficulty} 결과를 평가 탭으로 보냈습니다.`)).toBeVisible();
       await expect(finder.getByTestId("nonce-hash")).toHaveText(new RegExp("^" + "0".repeat(difficulty) + "[a-f0-9]+$"));
       await expect(finder.getByTestId("nonce-backend")).toHaveText(/^(CPU|GPU|CPU\+GPU)$/);
       const proof = phone.getByRole("group", { name: "난이도 " + difficulty, exact: true });
-      await proof.getByLabel("찾은 넌스").fill(await finder.getByTestId("nonce-value").innerText());
-      await proof.getByLabel("SHA-256 해시").fill(await finder.getByTestId("nonce-hash").innerText());
-      await proof.getByLabel("시도 횟수").fill((await finder.getByTestId("nonce-checked").innerText()).replace(/[^0-9]/g, ""));
+      await expect(proof.getByLabel("찾은 넌스")).toHaveValue(await finder.getByTestId("nonce-value").innerText());
+      await expect(proof.getByLabel("SHA-256 해시")).toHaveValue(await finder.getByTestId("nonce-hash").innerText());
+      await expect(proof.getByLabel("시도 횟수")).toHaveValue((await finder.getByTestId("nonce-checked").innerText()).replace(/[^0-9]/g, ""));
       await expect(proof.getByText("서버에서 입력과 난이도 조건을 확인했습니다.")).toBeVisible();
     }
+    const manualAttempts = phone.getByRole("group", { name: "난이도 2", exact: true }).getByLabel("시도 횟수");
+    await manualAttempts.fill("999");
+    await finder.locator("#nonce-difficulty").fill("2");
+    await finder.getByRole("button", { name: "탐색 시작" }).click();
+    await expect(finder.getByText("난이도 2 결과를 평가 탭으로 보냈습니다.")).toBeVisible();
+    await expect(manualAttempts).toHaveValue("999");
     await finder.close();
     await expect(title("넌스 찾기")).toBeVisible();
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");

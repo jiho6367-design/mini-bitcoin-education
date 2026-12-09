@@ -375,8 +375,9 @@ function restoreSession(session, focusStage = false) {
 }
 
 function field(labelText, value, handler, options = {}) {
-  const { long = true, maxLength = 1000, numeric = false, rows = 3 } = options;
+  const { long = true, maxLength = 1000, numeric = false, rows = 3, id = "" } = options;
   const input = node(long ? "textarea" : "input", { maxlength: String(maxLength) });
+  if (id) input.id = id;
   if (long) input.rows = rows;
   else input.type = "text";
   if (numeric) input.inputMode = "numeric";
@@ -562,13 +563,52 @@ function nonceResultFields(difficulty) {
   const key = "d" + difficulty;
   return node("fieldset", { class: "assessment-box" }, node("legend", {}, "난이도 " + difficulty),
     field("찾은 넌스", state.draft[key].nonce, (draft, value) => { draft[key].nonce = value; },
-      { long: false, numeric: true, maxLength: 32 }),
+      { long: false, numeric: true, maxLength: 32, id: key + "-nonce" }),
     field("SHA-256 해시", state.draft[key].hash, (draft, value) => { draft[key].hash = value; },
-      { long: false, maxLength: 64 }),
+      { long: false, maxLength: 64, id: key + "-hash" }),
     field("시도 횟수", state.draft[key].attempts, (draft, value) => { draft[key].attempts = value; },
-      { long: false, numeric: true, maxLength: 32 }),
+      { long: false, numeric: true, maxLength: 32, id: key + "-attempts" }),
     node("p", { id: "assessment-proof-" + difficulty, class: "assessment-note" }),
   );
+}
+
+function nonceTransferKey(difficulty) {
+  return "blockchain-assessment-nonce:" + state.session.id + ":" + difficulty;
+}
+
+function receiveNonceResults() {
+  if (state.session?.phase !== "nonce" || !canWrite() || state.busy) return;
+  for (const difficulty of [2, 3]) {
+    const storage = nonceTransferKey(difficulty);
+    let result;
+    try {
+      const raw = localStorage.getItem(storage);
+      if (!raw) continue;
+      result = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    const { nonce, hash, attempts } = nonceResult(result);
+    if (!/^(0|[1-9]\d{0,19})$/.test(nonce) || !/^[0-9a-f]{64}$/.test(hash)
+        || !hash.startsWith("0".repeat(difficulty)) || !/^[1-9]\d{0,31}$/.test(attempts)) continue;
+    const slot = "d" + difficulty;
+    const draft = state.draft[slot];
+    // A different manual proof must stay together rather than be mixed with this result.
+    if ((draft.nonce && draft.nonce !== nonce) || (draft.hash && draft.hash !== hash)) continue;
+    const fields = Object.entries({ nonce, hash, attempts }).filter(([name]) => !draft[name]);
+    if (fields.length) {
+      updateDraft((data) => {
+        for (const [name, value] of fields) {
+          data[slot][name] = value;
+          const input = $(slot + "-" + name);
+          if (input) input.value = value;
+        }
+      });
+    }
+    try {
+      if (state.localAvailable) localStorage.removeItem(storage);
+    } catch { /* The result is also stored through the regular draft request. */ }
+  }
 }
 
 function updateNonceProof(reported) {
@@ -606,7 +646,8 @@ function nonceFields() {
     }
   });
   const link = node("a", {
-    href: "/hashcash", target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
+    href: "/hashcash?" + new URLSearchParams({ assessment: state.session.id }),
+    target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
   }, "넌스 찾기 열기 (새 탭)");
   link.addEventListener("click", (event) => {
     event.preventDefault();
@@ -620,15 +661,15 @@ function nonceFields() {
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
       "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요.",
-      "난이도 2로 탐색하고 ‘해시 다시 검증’을 눌러 넌스, 해시, 시도 횟수를 기록하세요.",
-      "난이도만 3으로 바꿔 다시 탐색한 뒤 결과를 기록하세요.",
+      "난이도 2로 탐색하세요. 찾은 결과가 확인되면 이 탭의 해당 입력칸이 자동으로 채워집니다.",
+      "난이도만 3으로 바꿔 다시 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
     ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),
     node("div", { class: "assessment-box assessment-form" },
       node("label", { class: "assessment-field" }, "사용할 메시지", message),
       node("div", { class: "assessment-actions" }, copy),
       copyStatus),
     node("div", { class: "assessment-actions" }, link),
-    paragraph("이 탭으로 돌아와 결과를 적으세요. 끝내지 못했다면 확인한 값만 적고 ‘미완료’를 선택할 수 있습니다.", "assessment-note"),
+    paragraph("빈 입력칸만 자동으로 채웁니다. 결과가 보이지 않으면 직접 적을 수 있고, 끝내지 못했다면 ‘미완료’를 선택할 수 있습니다.", "assessment-note"),
     node("div", { class: "assessment-results" }, nonceResultFields(2), nonceResultFields(3)),
     outcomeField(), helpField(),
   ];
@@ -751,6 +792,7 @@ function renderStage(focusStage = false) {
   }
   showIssue();
   updateControls();
+  receiveNonceResults();
   if (focusStage) title.focus();
 }
 
@@ -852,7 +894,12 @@ dialog.addEventListener("close", () => {
 window.addEventListener("online", () => {
   if (canWrite()) void saveDraft();
 });
+window.addEventListener("storage", (event) => {
+  if (state.session?.phase === "nonce" && event.newValue
+      && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
+  if (document.visibilityState === "visible") receiveNonceResults();
 });
 void loadAssessment();
