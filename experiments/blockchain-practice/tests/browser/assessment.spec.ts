@@ -94,8 +94,17 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await recovery.fill("끝 블록 해시가 일치했다.");
     await next.click();
     await expect(title("넌스 찾기")).toBeVisible();
-    await expect(phone.getByText("아래 메시지를 입력하고 시작 넌스를 0으로 설정하세요.")).toBeVisible();
+    await expect(phone.getByText(/실습 탭의 ‘메시지’ 칸에 붙여넣고/)).toBeVisible();
     await expect(phone.locator("#assessment-stage").getByText(/CPU/)).toHaveCount(0);
+    const studyMessage = phone.getByLabel("사용할 메시지", { exact: true });
+    await expect(studyMessage).toHaveValue("mini-bitcoin-nonce-study-01");
+    await expect(studyMessage).not.toBeEditable();
+    await visitor.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await phone.bringToFront();
+    await phone.getByRole("button", { name: "메시지 복사", exact: true }).click();
+    await expect(phone.getByText("메시지를 복사했습니다.", { exact: true })).toBeVisible();
+    const copiedMessage = await phone.evaluate(() => navigator.clipboard.readText());
+    expect(copiedMessage).toBe(await studyMessage.inputValue());
 
     const nonceNotes = phone.getByLabel("받은 도움 또는 막힌 부분 (선택)");
     await nonceNotes.fill("넌스 탭을 열기 전에 적은 메모");
@@ -106,7 +115,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(finder).toHaveURL(new URL("/hashcash", url).href);
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
-    await finder.locator("#nonce-message").fill("mini-bitcoin-nonce-study-01");
+    await finder.locator("#nonce-message").fill(copiedMessage);
     await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
     await finder.locator(".nonce-options summary").click();
     await finder.locator("#nonce-start").fill("0");

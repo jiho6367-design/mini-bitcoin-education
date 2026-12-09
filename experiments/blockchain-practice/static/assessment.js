@@ -590,6 +590,21 @@ function updateNonceProof(reported) {
 }
 
 function nonceFields() {
+  const message = node("input", {
+    id: "assessment-nonce-message", type: "text", readonly: "", spellcheck: "false",
+  });
+  message.value = nonceMessage;
+  const copyStatus = node("p", { class: "assessment-note", role: "status" });
+  const copy = action("메시지 복사", async () => {
+    try {
+      await navigator.clipboard.writeText(message.value);
+      copyStatus.textContent = "메시지를 복사했습니다.";
+    } catch {
+      message.focus();
+      message.select();
+      copyStatus.textContent = "메시지를 선택했습니다. Ctrl+C 또는 복사 메뉴로 복사하세요.";
+    }
+  });
   const link = node("a", {
     href: "/hashcash", target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
   }, "넌스 찾기 열기 (새 탭)");
@@ -604,11 +619,14 @@ function nonceFields() {
   });
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
-      "아래 메시지를 입력하고 시작 넌스를 0으로 설정하세요.",
+      "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요.",
       "난이도 2로 탐색하고 ‘해시 다시 검증’을 눌러 넌스, 해시, 시도 횟수를 기록하세요.",
       "난이도만 3으로 바꿔 다시 탐색한 뒤 결과를 기록하세요.",
     ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),
-    node("p", { class: "assessment-callout" }, "사용할 메시지 ", node("code", {}, nonceMessage)),
+    node("div", { class: "assessment-box assessment-form" },
+      node("label", { class: "assessment-field" }, "사용할 메시지", message),
+      node("div", { class: "assessment-actions" }, copy),
+      copyStatus),
     node("div", { class: "assessment-actions" }, link),
     paragraph("이 탭으로 돌아와 결과를 적으세요. 끝내지 못했다면 확인한 값만 적고 ‘미완료’를 선택할 수 있습니다.", "assessment-note"),
     node("div", { class: "assessment-results" }, nonceResultFields(2), nonceResultFields(3)),
