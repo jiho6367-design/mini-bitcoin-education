@@ -86,6 +86,8 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await recovery.fill("끝 블록 해시가 일치했다.");
     await next.click();
     await expect(title("넌스 찾기")).toBeVisible();
+    await expect(phone.getByText("아래 메시지를 입력하고 시작 넌스를 0으로 설정하세요.")).toBeVisible();
+    await expect(phone.locator("#assessment-stage").getByText(/CPU/)).toHaveCount(0);
 
     const nonceNotes = phone.getByLabel("받은 도움 또는 막힌 부분 (선택)");
     await nonceNotes.fill("넌스 탭을 열기 전에 적은 메모");
@@ -97,14 +99,14 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     await finder.locator("#nonce-message").fill("mini-bitcoin-nonce-study-01");
-    await finder.locator("#nonce-mode").selectOption("cpu");
+    await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
     await finder.locator(".nonce-options summary").click();
     await finder.locator("#nonce-start").fill("0");
     for (const difficulty of [2, 3]) {
       await finder.locator("#nonce-difficulty").fill(String(difficulty));
       await finder.getByRole("button", { name: "탐색 시작" }).click();
       await expect(finder.getByTestId("nonce-hash")).toHaveText(new RegExp("^" + "0".repeat(difficulty) + "[a-f0-9]+$"));
-      await expect(finder.getByTestId("nonce-backend")).toContainText("CPU");
+      await expect(finder.getByTestId("nonce-backend")).toHaveText(/^(CPU|GPU|CPU\+GPU)$/);
       const proof = phone.getByRole("group", { name: "난이도 " + difficulty, exact: true });
       await proof.getByLabel("찾은 넌스").fill(await finder.getByTestId("nonce-value").innerText());
       await proof.getByLabel("SHA-256 해시").fill(await finder.getByTestId("nonce-hash").innerText());
