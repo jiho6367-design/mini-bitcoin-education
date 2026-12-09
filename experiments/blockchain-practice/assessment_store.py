@@ -132,10 +132,6 @@ class AssessmentStore:
                         (round_id,)).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
-    def count_sessions(self, connection, round_id):
-        return self.run(connection, f"SELECT COUNT(*) AS total FROM {self.session_table} WHERE round_id=?",
-                        (round_id,)).fetchone()["total"]
-
     def add_session(self, connection, session, owner_hash):
         self.run(connection, f"INSERT INTO {self.session_table} (id,round_id,owner_hash,created_at,payload) "
                  "VALUES (?,?,?,?,?)", (session["id"], session["round_id"], owner_hash,
@@ -144,6 +140,10 @@ class AssessmentStore:
     def save_session(self, connection, session):
         self.run(connection, f"UPDATE {self.session_table} SET payload=? WHERE id=?",
                  (json.dumps(session), session["id"]))
+
+    def replace_session_owner(self, connection, session, owner_hash):
+        self.run(connection, f"UPDATE {self.session_table} SET owner_hash=?,payload=? WHERE id=?",
+                 (owner_hash, json.dumps(session), session["id"]))
 
     def close(self):
         # The shared PostgreSQL backend is owned by the Flask application.

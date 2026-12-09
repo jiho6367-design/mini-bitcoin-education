@@ -368,6 +368,31 @@ textarea {
   margin-top: 5px;
 }
 
+.assessment-options-stacked {
+  display: grid;
+}
+
+.assessment-options-stacked .assessment-option {
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+
+.assessment-options-stacked .assessment-option:has(input:checked) {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+.assessment-options-stacked input {
+  flex: 0 0 17px;
+  margin: 4px 4px 0 0;
+}
+
+.assessment-options-stacked button {
+  justify-self: start;
+}
+
 .assessment-option {
   display: inline-flex;
   align-items: center;
@@ -434,6 +459,8 @@ textarea {
 
 dialog {
   width: min(92vw, 460px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 12px;

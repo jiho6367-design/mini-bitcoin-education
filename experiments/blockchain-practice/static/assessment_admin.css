@@ -74,14 +74,29 @@ label > input, label > select { display: block; margin-top: .28rem; }
 .detail-body { margin: .7rem 0 0; }
 .note { color: var(--muted); margin-block: .45rem; }
 .record { overflow-wrap: anywhere; margin-bottom: .55rem; font-size: .92rem; }
-.response { display: grid; grid-template-columns: 1fr minmax(4.7rem, auto); align-items: start; gap: .65rem; padding: .72rem 0; border-top: 1px solid #e7eef4; }
+.response { display: grid; grid-template-columns: minmax(0, 1fr) minmax(4.7rem, auto); align-items: start; gap: .65rem; padding: .72rem 0; border-top: 1px solid #e7eef4; }
 .response p { overflow-wrap: anywhere; white-space: pre-wrap; }
 .response .prompt { font-size: .87rem; color: var(--muted); margin: .24rem 0; }
 .response .answer { font-weight: 570; }
 .response label { font-size: .85rem; }
+.response-grade { display: grid; gap: .45rem; }
+.automatic-score { font-size: .85rem; font-weight: 650; color: var(--brand); }
 .response details { font-size: .86rem; color: var(--muted); margin-top: .35rem; }
 .response details ul { margin: .25rem 0 0; padding-left: 1.3rem; }
 .form-actions { margin-top: .65rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.rating-group { margin-top: .65rem; font-weight: 650; }
+.deleted-responses summary { cursor: pointer; font-weight: 680; }
+.deleted-people { display: grid; gap: .5rem; list-style: none; margin: .65rem 0 0; padding: 0; }
+.deleted-person { display: flex; justify-content: space-between; align-items: center; gap: .65rem; }
+.deleted-person span { min-width: 0; overflow-wrap: anywhere; }
+.deleted-person small { display: block; color: var(--muted); }
+.response-dialog { width: min(27rem, calc(100% - 2rem)); color: var(--ink); }
+.response-dialog::backdrop { background: rgb(17 35 51 / 55%); }
+.response-dialog p { overflow-wrap: anywhere; }
+.response-dialog .form-actions { justify-content: flex-end; }
+button.danger { border-color: #a22c28; background: #a22c28; }
+button.quiet.danger { color: #a22c28; background: #fff; }
+button.danger:not(:disabled):hover { border-color: #79201d; background: #79201d; color: #fff; }
 @media (max-width: 740px) {
   .modes, .workarea, .round-controls { grid-template-columns: 1fr; }
   .page-head { align-items: start; flex-direction: column; }

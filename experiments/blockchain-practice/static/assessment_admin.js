@@ -1,10 +1,17 @@
 const get = (id) => document.getElementById(id);
-const state = { rounds: [], round: null, responses: [], rubric: [], picked: null, dirty: false, loading: false, scoreVersion: 0 };
+const state = {
+  rounds: [], round: null, responses: [], deleted: [], rubric: [], picked: null,
+  dirty: false, loading: false, scoreVersion: 0, loadId: 0, responseAction: false, deleteTarget: null,
+};
 const root = "/assessment/api/admin";
 const phases = { pre: "사전 평가", task1: "송금·채굴", task2: "변조·복구", nonce: "넌스 찾기", post: "사후 평가", submitted: "제출 완료" };
 const outcomes = { independent: "독립 완료", assisted: "도움 후 완료", incomplete: "미완료" };
 const taskNames = { task1: "송금·채굴", task2: "변조·복구", nonce: "넌스 찾기" };
-const items = ["다음 버튼 찾기", "안내와 사진", "결과 이해"];
+const items = ["다음 버튼 찾기", "실습 안내", "결과 이해"];
+const questionSets = {
+  intro: { label: "입문형", guideLabel: "실습 안내" },
+  original: { label: "기존 자유응답형", guideLabel: "안내와 사진" },
+};
 const topics = ["대기와 확정", "작업증명", "체인 연결", "전자서명", "해시 재검증", "Bitcoin과의 차이"];
 const modes = [
   { key: "basic", name: "기초 실습", min: 0, max: 4, tasks: ["task1", "task2"] },
@@ -45,8 +52,10 @@ function showLogin() {
   get("login").hidden = false;
   get("dashboard").hidden = true;
   get("signout").hidden = true;
-  for (const id of ["people", "details", "mode-stats", "totals"]) get(id).replaceChildren();
+  for (const id of ["people", "details", "mode-stats", "totals", "deleted-people"]) get(id).replaceChildren();
+  if (get("delete-dialog").open) get("delete-dialog").close();
   state.responses = [];
+  state.deleted = [];
   state.rubric = [];
   get("password").focus();
 }
@@ -107,6 +116,10 @@ function submitted() {
   return state.responses.filter((row) => row.phase === "submitted");
 }
 
+function questionVersion(row) {
+  return row.question_version === "intro" ? "intro" : "original";
+}
+
 function addStat(list, label, value) {
   const item = element("div");
   item.append(element("dt", label), element("dd", value));
@@ -122,13 +135,22 @@ function taskStarted(row, task) {
   return !!row.records?.[task]?.outcome || timeFor(row, task) !== null;
 }
 
+function addScoreStats(block, mode, rows, version) {
+  const { label } = questionSets[version];
+  const pairs = rows.map((row) => [scoreFor(row, "pre", mode), scoreFor(row, "post", mode)])
+    .filter(([pre, post]) => pre !== null && post !== null);
+  const maximum = (mode.max - mode.min) * 2;
+  block.append(element("p", `${label} · 채점된 대응 표본 ${pairs.length}명 · ${maximum}점 만점`, "secondary"));
+  block.append(element("p", `사전 ${average(pairs.map((p) => p[0]))} / 사후 ${average(pairs.map((p) => p[1]))} / 변화 ${average(pairs.map((p) => p[1] - p[0]))}`, "averages"));
+}
+
 function statsFor(mode, complete) {
   const block = element("section", null, "card");
-  const pairs = complete.map((row) => [scoreFor(row, "pre", mode), scoreFor(row, "post", mode)])
-    .filter(([pre, post]) => pre !== null && post !== null);
   block.append(element("h2", mode.name));
-  block.append(element("p", `채점된 대응 표본 ${pairs.length}명 · ${(mode.max - mode.min) * 2}점 만점`, "secondary"));
-  block.append(element("p", `사전 ${average(pairs.map((p) => p[0]))} / 사후 ${average(pairs.map((p) => p[1]))} / 변화 ${average(pairs.map((p) => p[1] - p[0]))}`, "averages"));
+  const versionRows = Object.keys(questionSets).map((version) => [version, complete.filter((row) => questionVersion(row) === version)])
+    .filter(([, rows]) => rows.length);
+  if (!versionRows.length) versionRows.push(["intro", []]);
+  for (const [version, rows] of versionRows) addScoreStats(block, mode, rows, version);
   const tasks = element("dl", null, "stats");
   for (const task of mode.tasks) {
     const rows = complete.filter((row) => taskStarted(row, task));
@@ -142,24 +164,49 @@ function statsFor(mode, complete) {
     if (task === "nonce") addStat(tasks, "해시 두 건 모두 확인", rows.filter((row) => row.proof?.[2] && row.proof?.[3]).length + "명");
   }
   block.append(tasks, element("h3", "사용 편의성"));
-  const ratings = element("dl", null, "stats");
-  items.forEach((label, i) => {
-    const values = complete.map((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[i])
-      .filter((rating) => Number.isInteger(rating) && rating >= 1 && rating <= 5);
-    addStat(ratings, label, `${average(values)} / 5 · ${values.length}명`);
-  });
-  const notViewed = complete.filter((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[1] === 0).length;
-  addStat(ratings, "안내·사진 보지 않음", notViewed + "명");
+  for (const [version, rows] of versionRows) {
+    const { label, guideLabel } = questionSets[version];
+    if (versionRows.length > 1) block.append(element("p", label, "secondary rating-group"));
+    const ratings = element("dl", null, "stats");
+    items.forEach((item, i) => {
+      const values = rows.map((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[i])
+        .filter((rating) => Number.isInteger(rating) && rating >= 1 && rating <= 5);
+      addStat(ratings, i === 1 ? guideLabel : item, `${average(values)} / 5 · ${values.length}명`);
+    });
+    const notViewed = rows.filter((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[1] === 0).length;
+    addStat(ratings, guideLabel + " 보지 않음", notViewed + "명");
+    block.append(ratings);
+  }
   const bottlenecks = new Map();
   for (const row of complete) {
     const screen = row.records?.post?.usability?.[mode.key]?.stuck?.trim().replace(/\s+/gu, " ");
     if (screen) bottlenecks.set(screen, (bottlenecks.get(screen) ?? 0) + 1);
   }
   const common = Array.from(bottlenecks).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  block.append(ratings, element("p", common.length
+  block.append(element("p", common.length
     ? "막힌 화면 · " + common.map(([screen, count]) => `${screen} (${count}명)`).join(" / ")
     : "막힌 화면 응답 없음", "note"));
   return block;
+}
+
+function renderDeleted() {
+  const list = get("deleted-people");
+  get("deleted-count").textContent = `${state.deleted.length}명`;
+  if (!state.deleted.length) {
+    list.replaceChildren(element("li", "삭제한 응답이 없습니다.", "note"));
+    return;
+  }
+  list.replaceChildren(...state.deleted.map((row) => {
+    const item = element("li", null, "deleted-person");
+    const identity = element("span");
+    identity.append(element("strong", row.nickname), element("small", row.id));
+    const restore = element("button", "복원", "quiet");
+    restore.type = "button";
+    restore.setAttribute("aria-label", row.nickname + " 응답 복원");
+    restore.addEventListener("click", () => void mutateResponse("restore", row, restore));
+    item.append(identity, restore);
+    return item;
+  }));
 }
 
 function renderStats() {
@@ -202,14 +249,22 @@ function renderPeople() {
 
 function addResponse(form, row, phase, index) {
   const group = element("div", null, "response");
-  const graded = row.score?.[phase]?.[index];
+  const intro = questionVersion(row) === "intro";
+  const graded = (intro ? row.reason_scores : row.score)?.[phase]?.[index];
   const answer = row.records?.[phase]?.answers?.[index] ?? "";
+  const selection = row.records?.[phase]?.choices?.[index];
   const left = element("div");
   left.append(element("strong", `${index + 1}. ${topics[index]}`));
   const question = row.questions?.[phase]?.[index];
   if (question) left.append(element("p", question.text ?? question, "prompt"));
-  left.append(element("p", answer || "무응답", "answer"));
-  const rules = state.rubric[index]?.points;
+  if (intro) {
+    const choice = question?.choices?.find((candidate) => candidate.id === selection);
+    left.append(element("p", `선택 · ${choice?.text ?? "무응답"}`, "answer"));
+    if (question?.reason) left.append(element("p", `이유 · ${answer || "무응답"}`, "answer"));
+  } else {
+    left.append(element("p", answer || "무응답", "answer"));
+  }
+  const rules = (row.rubric ?? state.rubric)[index]?.points;
   if (rules?.length) {
     const details = element("details");
     const list = element("ul");
@@ -217,17 +272,28 @@ function addResponse(form, row, phase, index) {
     details.append(element("summary", "채점 기준"), list);
     left.append(details);
   }
-  const label = element("label", `${index + 1}번 점수`);
-  const select = element("select");
-  select.name = phase + "-" + index;
-  for (const [value, text] of [["", "미채점"], ["0", "0점"], ["1", "1점"], ["2", "2점"]]) {
-    const option = element("option", text);
-    option.value = value;
-    select.append(option);
+  const gradeArea = element("div", null, "response-grade");
+  if (intro) {
+    gradeArea.append(element("p", `선택 자동 채점 · ${row.auto_scores?.[phase]?.[index] ?? "—"}점`, "automatic-score"));
   }
-  select.value = Number.isInteger(graded) ? String(graded) : answer.trim() ? "" : "0";
-  label.append(select);
-  group.append(left, label);
+  if (!intro || (question?.reason && answer.trim())) {
+    const label = element("label", `${index + 1}번 ${intro ? "이유 " : ""}점수`);
+    const select = element("select");
+    select.name = phase + "-" + index;
+    const options = [["", "미채점"], ["0", "0점"], ["1", "1점"]];
+    if (!intro) options.push(["2", "2점"]);
+    for (const [value, text] of options) {
+      const option = element("option", text);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = Number.isInteger(graded) ? String(graded) : (!intro && !answer.trim() ? "0" : "");
+    label.append(select);
+    gradeArea.append(label);
+  } else if (question?.reason) {
+    gradeArea.append(element("p", "이유 무응답 · 0점", "secondary"));
+  }
+  group.append(left, gradeArea);
   form.append(group);
 }
 
@@ -260,7 +326,7 @@ function detailsForTasks(row, node) {
 }
 
 function renderDetail() {
-  if (state.dirty) return;
+  if (state.dirty || get("delete-dialog").open) return;
   const node = get("details");
   const heading = element("h2", "답안과 채점");
   heading.id = "detail-title";
@@ -270,7 +336,7 @@ function renderDetail() {
     node.append(element("p", selected ? "최종 제출이 끝나면 이곳에서 답안을 열 수 있습니다." : "참가자를 선택하면 제출한 답안과 실습 결과를 볼 수 있습니다."));
     return;
   }
-  node.append(element("p", selected.nickname + " · " + selected.id + " · 도움 여부 자기보고"));
+  node.append(element("p", selected.nickname + " · " + selected.id + " · " + questionSets[questionVersion(selected)].label));
   detailsForTasks(selected, node);
   const form = element("form", null, "detail-body");
   for (const phase of ["pre", "post"]) {
@@ -283,7 +349,11 @@ function renderDetail() {
   save.type = "submit";
   const undo = element("button", "변경 되돌리기", "quiet");
   undo.type = "button";
-  actions.append(save, undo);
+  const remove = element("button", "응답 삭제", "quiet danger");
+  remove.type = "button";
+  remove.addEventListener("click", () => openDeleteDialog(selected));
+  if (form.querySelector("select")) actions.append(save, undo);
+  actions.append(remove);
   form.append(actions);
   form.addEventListener("change", () => { state.dirty = true; });
   undo.addEventListener("click", () => {
@@ -295,7 +365,7 @@ function renderDetail() {
     const body = {};
     for (const phase of ["pre", "post"]) {
       body[phase] = topics.map((_, i) => {
-        const value = form.elements.namedItem(phase + "-" + i).value;
+        const value = form.elements.namedItem(phase + "-" + i)?.value ?? "";
         return value === "" ? null : Number(value);
       });
     }
@@ -321,24 +391,28 @@ function renderAll() {
   renderStats();
   renderPeople();
   renderDetail();
+  renderDeleted();
 }
 
-async function loadResponses() {
-  if (!state.round || state.loading) return;
+async function loadResponses(force = false) {
+  if (!state.round || (state.loading && !force)) return;
   const id = state.round.id;
   const scoreVersion = state.scoreVersion;
+  const loadId = ++state.loadId;
   state.loading = true;
   try {
     const data = await request("/rounds/" + encodeURIComponent(id) + "/responses");
-    if (state.round?.id !== id) return;
-    if (scoreVersion !== state.scoreVersion) return;
+    if (state.round?.id !== id || scoreVersion !== state.scoreVersion || loadId !== state.loadId) return;
     state.round = data.round;
     state.responses = data.responses;
+    state.deleted = data.deleted ?? [];
     state.rubric = data.rubric ?? [];
     renderAll();
   } finally {
-    state.loading = false;
-    if (state.round && state.round.id !== id) await loadResponses();
+    if (loadId === state.loadId) {
+      state.loading = false;
+      if (state.round && state.round.id !== id) await loadResponses();
+    }
   }
 }
 
@@ -352,6 +426,68 @@ async function loadRounds(select) {
   else status("먼저 평가 회차를 만드세요.");
 }
 
+function openDeleteDialog(row) {
+  if (state.dirty || state.responseAction) {
+    status("채점을 저장하거나 되돌린 뒤 응답을 삭제하세요.", true);
+    return;
+  }
+  state.deleteTarget = row;
+  get("delete-nickname").textContent = row.nickname;
+  get("delete-id").textContent = row.id;
+  status("", false, "delete-status");
+  get("delete-dialog").showModal();
+}
+
+async function mutateResponse(action, row, button) {
+  if (state.responseAction || !state.round) return;
+  if (state.dirty) {
+    status("채점을 저장하거나 되돌린 뒤 다시 시도하세요.", true);
+    return;
+  }
+  const roundId = state.round.id;
+  const deletion = action === "delete";
+  state.responseAction = true;
+  button.disabled = true;
+  if (deletion) get("delete-cancel").disabled = true;
+  try {
+    await request("/responses/" + encodeURIComponent(row.id) + "/" + action, "POST", { round_id: roundId });
+    state.scoreVersion++;
+    if (state.round?.id !== roundId) return;
+    if (deletion) {
+      if (state.picked === row.id) state.picked = null;
+      state.responses = state.responses.filter((candidate) => candidate.id !== row.id);
+      if (!state.deleted.some((candidate) => candidate.id === row.id)) state.deleted.push(row);
+      get("delete-dialog").close();
+      get("deleted-responses").open = true;
+    } else {
+      state.picked = row.id;
+      state.deleted = state.deleted.filter((candidate) => candidate.id !== row.id);
+    }
+    renderAll();
+    const message = deletion ? "응답을 삭제했습니다. 삭제한 응답에서 복원할 수 있습니다." : "응답을 복원했습니다.";
+    try {
+      await loadResponses(true);
+      status(message);
+    } catch (error) {
+      if (error.code === "ADMIN_REQUIRED") showError(error);
+      else status(message + " 목록을 새로고침해 확인할 수 있습니다.");
+    }
+    if (!get("dashboard").hidden && state.round?.id === roundId) {
+      (deletion ? get("deleted-summary") : get("people").querySelector('[aria-pressed="true"]'))?.focus();
+    }
+  } catch (error) {
+    if (deletion && get("delete-dialog").open && error.code !== "ADMIN_REQUIRED") {
+      status(error.message, true, "delete-status");
+    } else {
+      showError(error);
+    }
+  } finally {
+    state.responseAction = false;
+    button.disabled = false;
+    if (deletion) get("delete-cancel").disabled = false;
+  }
+}
+
 function csvField(value) {
   let text = String(value ?? "");
   if (/^[\s]*[=+\-@]/.test(text) && typeof value !== "number") text = "'" + text;
@@ -359,12 +495,12 @@ function csvField(value) {
 }
 
 function exportCsv() {
-  const column = ["참가번호", "선행경험", "사전형", "기초 사전", "기초 사후", "넌스 사전", "넌스 사후"];
+  const column = ["참가번호", "선행경험", "문항 버전", "사전형", "기초 사전", "기초 사후", "넌스 사전", "넌스 사후"];
   for (const label of Object.values(taskNames)) column.push(label + " 결과(자기보고)", label + " 경과(초)");
   column.push("과제 2 준비 체인", "넌스 2 증명", "넌스 3 증명");
   for (const mode of modes) for (const item of items) column.push(mode.name + " " + item);
   const rows = submitted().map((row) => {
-    const result = [row.id, row.experience === "some" ? "있음" : "없음", row.pre_form];
+    const result = [row.id, row.experience === "some" ? "있음" : "없음", questionVersion(row), row.pre_form];
     for (const mode of modes) result.push(scoreFor(row, "pre", mode), scoreFor(row, "post", mode));
     for (const task of Object.keys(taskNames)) result.push(outcomes[row.records?.[task]?.outcome], timeFor(row, task));
     result.push(row.prepared ? "사용" : "", row.proof?.[2] ? "통과" : "", row.proof?.[3] ? "통과" : "");
@@ -444,6 +580,7 @@ get("round").addEventListener("change", async (event) => {
   state.round = state.rounds.find((row) => row.id === event.target.value);
   state.picked = null;
   state.responses = [];
+  state.deleted = [];
   displayRound();
   renderAll();
   try {
@@ -486,6 +623,15 @@ get("round-toggle").addEventListener("click", async (event) => {
 });
 
 get("export").addEventListener("click", exportCsv);
+get("delete-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (state.deleteTarget) void mutateResponse("delete", state.deleteTarget, get("delete-confirm"));
+});
+get("delete-cancel").addEventListener("click", () => get("delete-dialog").close());
+get("delete-dialog").addEventListener("cancel", (event) => {
+  if (state.responseAction) event.preventDefault();
+});
+get("delete-dialog").addEventListener("close", () => { state.deleteTarget = null; });
 window.setInterval(() => {
   if (!document.hidden && !get("dashboard").hidden) loadResponses().catch((error) => showError(error));
 }, 5000);

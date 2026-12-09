@@ -16,6 +16,7 @@ const usabilityItems = [
   "화면 안내와 사진이 실습을 따라가는 데 도움이 됐다.",
   "화면에 나온 결과의 의미를 이해하기 쉬웠다.",
 ];
+const introGuideItem = "실습 안내를 보고 다음에 무엇을 해야 할지 알 수 있었다.";
 const afterAction = "새 탭에서 실습한 뒤 이 평가 탭에 결과를 적으세요. 확인하지 못한 항목은 비워 둘 수 있습니다.";
 const nonceMessage = "mini-bitcoin-nonce-study-01";
 const $ = (id) => document.getElementById(id);
@@ -112,9 +113,13 @@ function nonceResult(value) {
 function normalize(data, session) {
   if (session.phase === "pre" || session.phase === "post") {
     const answers = Array.from({ length: 6 }, (_, index) => String(data?.answers?.[index] ?? ""));
-    if (session.phase === "pre") return { answers };
+    const assessment = { answers };
+    if (session.question_version === "intro") {
+      assessment.choices = Array.from({ length: 6 }, (_, index) => String(data?.choices?.[index] ?? ""));
+    }
+    if (session.phase === "pre") return assessment;
     return {
-      answers,
+      ...assessment,
       usability: {
         basic: emptyUsability(data?.usability?.basic),
         nonce: emptyUsability(data?.usability?.nonce),
@@ -215,8 +220,15 @@ function updateControls() {
 
 function summarizeDraft(phase, draft, questions = []) {
   if (phase === "pre" || phase === "post") {
-    const answers = draft.answers.map((answer, index) =>
-      `${index + 1}. ${questions[index]?.text ?? "문항"}\n${answer || "(미응답)"}`);
+    const answers = draft.answers.map((answer, index) => {
+      const question = questions[index];
+      const title = `${index + 1}. ${question?.text ?? "문항"}`;
+      if (!draft.choices) return `${title}\n${answer || "(미응답)"}`;
+      const id = draft.choices[index];
+      const choice = question?.choices?.find((item) => item.id === id);
+      const selected = choice?.text ?? (id ? `선택지 ${id}` : "(선택하지 않음)");
+      return answer ? `${title}\n${selected}\n이유 ${answer}` : `${title}\n${selected}`;
+    });
     if (phase === "post") {
       for (const [mode, label] of [["basic", "기초 실습"], ["nonce", "넌스 찾기"]]) {
         const values = draft.usability[mode];
@@ -356,7 +368,7 @@ function restoreSession(session, focusStage = false) {
       state.draft = cachedDraft;
       scheduleSave();
     } else {
-      state.conflict = { latest: session, phase: cache.phase, local: cachedDraft };
+      state.conflict = { latest: session, phase: cache.phase, local: cachedDraft, questions: samePhase ? session.questions : undefined };
     }
   }
   renderStage(focusStage);
@@ -390,6 +402,23 @@ function radio(name, value, text, selected, onChange, required = false) {
   return node("label", { class: "assessment-option" }, input, text);
 }
 
+function optionalRadios(name, choices, selected, onChange, clearLabel, stacked = false) {
+  const options = choices.map(([value, label]) =>
+    radio(name, value, label, selected, (draft, next) => {
+      onChange(draft, next);
+      clear.hidden = false;
+    }));
+  const clear = action("선택 지우기", () => {
+    for (const label of options) label.querySelector("input").checked = false;
+    updateDraft((draft) => onChange(draft, null));
+    clear.hidden = true;
+    options[0].querySelector("input").focus();
+  });
+  if (clearLabel) clear.setAttribute("aria-label", clearLabel);
+  clear.hidden = !choices.some(([value]) => value === selected);
+  return node("div", { class: "assessment-options" + (stacked ? " assessment-options-stacked" : "") }, ...options, clear);
+}
+
 function outcomeField() {
   const options = node("div", { class: "assessment-options" }, ...outcomes.map(([value, label]) =>
     radio("outcome", value, label, state.draft.outcome, (draft, next) => { draft.outcome = next; }, true)));
@@ -401,13 +430,22 @@ function outcomeField() {
 
 function questionFields() {
   const questions = state.session.questions ?? [];
-  return questions.map(({ text }, index) =>
-    node("div", { class: "assessment-question" }, field(
-      `${index + 1}. ${text}`,
-      state.draft.answers[index] ?? "",
-      (draft, value) => { draft.answers[index] = value; },
-      { maxLength: 1500 },
-    )));
+  const saveAnswer = (index) => (draft, value) => { draft.answers[index] = value; };
+  return questions.map((question, index) => {
+    const number = index + 1;
+    const title = `${number}. ${question.text}`;
+    const answer = state.draft.answers[index] ?? "";
+    if (!state.draft.choices || !question.choices?.length) {
+      return node("div", { class: "assessment-question" },
+        field(title, answer, saveAnswer(index), { maxLength: 1500 }));
+    }
+    const choices = question.choices.map(({ id, text }) => [id, text]);
+    const optionGroup = optionalRadios("assessment-question-" + question.id, choices, state.draft.choices[index],
+      (draft, value) => { draft.choices[index] = value ?? ""; }, `${number}번 문항 선택 지우기`, true);
+    const options = node("fieldset", { class: "assessment-question assessment-box" }, node("legend", {}, title), optionGroup);
+    if (question.reason) options.append(field("이유 (선택)", answer, saveAnswer(index), { maxLength: 1500 }));
+    return options;
+  });
 }
 
 function photoGuide(file, caption, description) {
@@ -579,30 +617,21 @@ function nonceFields() {
 
 function usabilityFields(mode, title) {
   const data = state.draft.usability[mode];
+  const intro = state.session.question_version === "intro";
   return node("section", { class: "assessment-box assessment-form" },
     node("h2", {}, title),
     paragraph("1 전혀 그렇지 않다 · 2 그렇지 않다 · 3 보통 · 4 그렇다 · 5 매우 그렇다", "assessment-scale"),
     ...usabilityItems.map((text, index) => {
-      const choices = [1, 2, 3, 4, 5];
-      if (index === 1) choices.push(0);
-      const controls = choices.map((value) =>
-        radio(mode + "-rating-" + index, value, value === 0 ? "보지 않음" : String(value), data.ratings[index],
-          (draft, next) => {
-            draft.usability[mode].ratings[index] = next;
-            clear.hidden = false;
-          }));
-      const clear = action("선택 지우기", () => {
-        for (const label of controls) label.querySelector("input").checked = false;
-        updateDraft((draft) => { draft.usability[mode].ratings[index] = null; });
-        clear.hidden = true;
-        controls[0].querySelector("input").focus();
-      });
-      clear.hidden = data.ratings[index] === null;
-      const options = node("div", { class: "assessment-options" }, ...controls, clear);
-      return node("fieldset", { class: "assessment-box" }, node("legend", {}, text), options);
+      const choices = [1, 2, 3, 4, 5].map((value) => [value, String(value)]);
+      const guide = index === 1;
+      if (guide) choices.push([0, intro ? "안내를 보지 않음" : "보지 않음"]);
+      const options = optionalRadios(mode + "-rating-" + index, choices, data.ratings[index],
+        (draft, next) => { draft.usability[mode].ratings[index] = next; });
+      return node("fieldset", { class: "assessment-box" }, node("legend", {}, intro && guide ? introGuideItem : text), options);
     }),
     field("어느 화면에서 막혔나요? (선택)", data.stuck, (draft, value) => { draft.usability[mode].stuck = value; }),
-    field("어떤 도움을 받았나요? (선택)", data.help, (draft, value) => { draft.usability[mode].help = value; }),
+    field(intro ? "그때 어떤 안내나 도움이 필요했나요? (선택)" : "어떤 도움을 받았나요? (선택)",
+      data.help, (draft, value) => { draft.usability[mode].help = value; }),
   );
 }
 
@@ -640,11 +669,17 @@ function finishNote(phase) {
 }
 
 function openSubmitDialog() {
-  const marks = state.draft.answers.filter((answer) => answer.trim()).length;
-  $("assessment-submit-summary").textContent =
-    `사후 평가 6문항 중 ${marks}개를 작성했습니다. 빈 칸은 비워 둔 상태로 제출됩니다.`;
+  const { answers, choices } = state.draft;
+  const written = answers.filter((answer) => answer.trim()).length;
+  const reasons = state.session.questions
+    ?.filter(({ reason }, index) => reason && answers[index]?.trim()).length ?? 0;
+  const summary = choices
+    ? `선택지에 응답한 문항 ${choices.filter(Boolean).length}/6개, 이유를 작성한 문항 ${reasons}/2개입니다.`
+    : `사후 평가 6문항 중 ${written}개를 작성했습니다.`;
+  $("assessment-submit-summary").textContent = summary + " 빈 칸은 비워 둔 상태로 제출됩니다.";
   dialog.returnValue = "";
   dialog.showModal();
+  dialog.scrollTop = 0;
 }
 
 function renderStage(focusStage = false) {
@@ -671,7 +706,10 @@ function renderStage(focusStage = false) {
     region.append(populateClock(page.minutes));
     const fields = node("fieldset", { id: "assessment-fields", class: "assessment-fields" });
     if (phase === "pre" || phase === "post") {
-      fields.append(paragraph("실습 화면과 안내를 닫고 아는 만큼 직접 적어 주세요. 답을 모르면 비워 둘 수 있습니다.", "assessment-description"), ...questionFields());
+      const directions = state.draft.choices
+        ? "실습 화면과 안내를 닫고 문항마다 하나를 골라 주세요. 이유를 묻는 문항은 한 문장으로 적어 주세요. 모르는 항목은 비워 둘 수 있습니다."
+        : "실습 화면과 안내를 닫고 아는 만큼 직접 적어 주세요. 답을 모르면 비워 둘 수 있습니다.";
+      fields.append(paragraph(directions, "assessment-description"), ...questionFields());
     }
     if (phase === "task1" || phase === "task2") fields.append(...taskFields(phase));
     if (phase === "nonce") fields.append(...nonceFields());

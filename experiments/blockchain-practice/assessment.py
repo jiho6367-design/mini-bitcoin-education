@@ -11,7 +11,8 @@ import time
 from flask import Blueprint, jsonify, make_response, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from assessment_questions import QUESTION_COUNT, grading_criteria, questions_for
+from assessment_questions import (QUESTION_COUNT, QUESTION_CURRENT, QUESTION_LEGACY, REASON_INDICES,
+                                  correct_choices, grading_criteria, questions_for)
 from assessment_store import AssessmentStore, AssessmentStoreError
 
 PHASES = ("pre", "task1", "task2", "nonce", "post", "submitted")
@@ -101,10 +102,13 @@ def obj(value):
     return value
 
 
-def rubric_scores(values):
+def rubric_scores(values, version):
     if (not isinstance(values, list) or len(values) != QUESTION_COUNT
             or any(value is not None and (type(value) is not int or not 0 <= value <= 2) for value in values)):
         raise AssessmentError("INVALID_SCORE", "문항별 점수에 0~2점 또는 미채점을 입력해 주세요.")
+    if version == QUESTION_CURRENT and any(
+            value is not None and (index not in REASON_INDICES or value > 1) for index, value in enumerate(values)):
+        raise AssessmentError("INVALID_SCORE", "3번과 4번의 이유만 0~1점으로 채점할 수 있습니다.")
     return values
 
 
@@ -133,11 +137,22 @@ def usability_values(values, previous):
     return result
 
 
-def clean_data(phase, values, previous=None, *, prepared=False):
+def clean_data(phase, values, previous=None, *, prepared=False, questions=None):
     values = obj(values)
     previous = previous or {}
     if phase in ("pre", "post"):
         saved = {"answers": answer_values(values.get("answers", []), previous.get("answers", [""] * QUESTION_COUNT))}
+        if questions is not None:
+            choices = values.get("choices", [])
+            if not isinstance(choices, list) or len(choices) > QUESTION_COUNT:
+                raise AssessmentError("INVALID_CHOICES", "문항에 있는 선택지를 골라 주세요.")
+            for value, question in zip(choices, questions):
+                if value != "" and all(value != item["id"] for item in question["choices"]):
+                    raise AssessmentError("INVALID_CHOICES", "문항에 있는 선택지를 골라 주세요.")
+            saved["choices"] = choices + previous.get("choices", [""] * QUESTION_COUNT)[len(choices):]
+            for index, question in enumerate(questions):
+                if not question.get("reason"):
+                    saved["answers"][index] = ""
         if phase == "post":
             saved["usability"] = usability_values(values.get("usability", {}), previous.get("usability", {}))
         return saved
@@ -195,8 +210,9 @@ def public_session(session):
     visible = {field: session[field] for field in ("id", "nickname", "experience", "pre_form", "phase",
                                                    "revision", "started_at", "phase_started_at", "data")}
     phase = session["phase"]
+    visible["question_version"] = question_version(session)
     if phase in ("pre", "post"):
-        visible["questions"] = questions_for(session_form(session, phase))
+        visible["questions"] = questions_for(session_form(session, phase), visible["question_version"])
     if phase == "nonce":
         visible["proof"] = nonce_checks(session["data"])
     if phase == "task2":
@@ -212,11 +228,23 @@ def session_form(session, phase):
     return before if phase == "pre" else ("A" if before == "B" else "B")
 
 
+def question_version(session):
+    return session.get("question_version", QUESTION_LEGACY)
+
+
+def choice_questions(session, phase):
+    if question_version(session) == QUESTION_CURRENT and phase in ("pre", "post"):
+        return questions_for(session_form(session, phase))
+    return None
+
+
 def new_session(round_id, nickname, experience, pre_form):
     stamp = now_ms()
     return {"id": secrets.token_hex(16), "round_id": round_id, "nickname": nickname, "experience": experience,
-            "pre_form": pre_form, "revision": 0, "phase": "pre", "started_at": stamp, "phase_started_at": stamp,
-            "data": clean_data("pre", {}), "records": {}, "transition_revisions": {}, "durations": {},
+            "pre_form": pre_form, "question_version": QUESTION_CURRENT,
+            "revision": 0, "phase": "pre", "started_at": stamp, "phase_started_at": stamp,
+            "data": clean_data("pre", {}, questions=questions_for(pre_form)),
+            "records": {}, "transition_revisions": {}, "durations": {},
             "prepared": False, "score": {"pre": [None] * QUESTION_COUNT, "post": [None] * QUESTION_COUNT}}
 
 
@@ -233,15 +261,16 @@ def assess_change(store, owner, body, *, advance):
         session = store.session_for_owner(connection, round_row["id"], owner)
         if session is None:
             raise AssessmentError("PARTICIPANT_REQUIRED", "이 브라우저에서 평가에 먼저 참여해 주세요.", 403)
+        questions = choice_questions(session, phase)
         saved = session["records"].get(phase)
         if advance and saved is not None and revision == session["transition_revisions"].get(phase):
-            repeated = clean_data(phase, supplied, saved, prepared=saved.get("prepared", False))
+            repeated = clean_data(phase, supplied, saved, prepared=saved.get("prepared", False), questions=questions)
             if repeated == saved:
                 return session
         require_open(round_row)
         if phase != session["phase"]:
             raise participant_state_error("PHASE_CHANGED", "현재 평가 단계가 바뀌었습니다. 진행 상태를 확인해 주세요.", session)
-        values = clean_data(phase, supplied, session["data"], prepared=session["prepared"])
+        values = clean_data(phase, supplied, session["data"], prepared=session["prepared"], questions=questions)
         if revision != session["revision"]:
             if not advance and revision < session["revision"] and values == session["data"]:
                 return session
@@ -263,7 +292,8 @@ def assess_change(store, owner, body, *, advance):
                 session["submitted_at"] = stamp
                 session["data"] = {}
             else:
-                session["data"] = clean_data(next_phase, {}, prepared=session["prepared"])
+                session["data"] = clean_data(next_phase, {}, prepared=session["prepared"],
+                                             questions=choice_questions(session, next_phase))
         elif values == session["data"]:
             return session
         else:
@@ -310,14 +340,37 @@ def mark_assessment_prepared(app, participant_id):
         return public_session(session)
 
 
+def intro_scores(session, summary):
+    summary["auto_scores"] = {}
+    summary["reason_scores"] = {}
+    summary["score"] = {}
+    for phase in ("pre", "post"):
+        record = session["records"][phase]
+        expected = correct_choices(session_form(session, phase))
+        auto = [(1 if index in REASON_INDICES else 2) if value == expected[index] else 0
+                for index, value in enumerate(record["choices"])]
+        reasons = [None] * QUESTION_COUNT
+        for index in REASON_INDICES:
+            reasons[index] = session["score"][phase][index] if record["answers"][index].strip() else 0
+        summary["auto_scores"][phase] = auto
+        summary["reason_scores"][phase] = reasons
+        summary["score"][phase] = [auto[index] if index not in REASON_INDICES else
+                                   None if reasons[index] is None else auto[index] + reasons[index]
+                                   for index in range(QUESTION_COUNT)]
+
+
 def admin_response(session):
     summary = {key: session[key] for key in ("id", "nickname", "experience", "pre_form", "phase",
                                              "durations", "score", "prepared")}
     summary["submitted_at"] = session.get("submitted_at")
     summary["proof"] = nonce_checks(session["records"].get("nonce", {}))
+    version = summary["question_version"] = question_version(session)
     if session["phase"] == "submitted":
         summary["records"] = session["records"]
-        summary["questions"] = {phase: questions_for(session_form(session, phase)) for phase in ("pre", "post")}
+        summary["questions"] = {phase: questions_for(session_form(session, phase), version) for phase in ("pre", "post")}
+        summary["rubric"] = grading_criteria(version)
+        if version == QUESTION_CURRENT:
+            intro_scores(session, summary)
     return summary
 
 
@@ -393,8 +446,12 @@ def register_assessment(app):
             session = store.session_for_owner(connection, round_row["id"], owner)
             if session is None:
                 require_open(round_row)
-                count = store.count_sessions(connection, round_row["id"])
-                session = new_session(round_row["id"], nickname, experience, "A" if count % 2 == 0 else "B")
+                counts = {"A": 0, "B": 0}
+                for previous in store.sessions(connection, round_row["id"]):
+                    if not previous.get("deleted_at") and question_version(previous) == QUESTION_CURRENT:
+                        counts[previous["pre_form"]] += 1
+                session = new_session(round_row["id"], nickname, experience,
+                                      "A" if counts["A"] <= counts["B"] else "B")
                 store.add_session(connection, session, owner)
         response = jsonify(ok=True, round=public_round(round_row), session=public_session(session))
         return cookie(response, PARTICIPANT_COOKIE, issued, PARTICIPANT_MAX_AGE) if issued else response
@@ -460,22 +517,55 @@ def register_assessment(app):
             if row is None:
                 raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
             sessions = store.sessions(connection, round_id)
-        return jsonify(ok=True, round=public_round(row), responses=[admin_response(item) for item in sessions],
+        deleted = [{key: item[key] for key in ("id", "nickname", "submitted_at", "deleted_at")}
+                   for item in sessions if item.get("deleted_at")]
+        return jsonify(ok=True, round=public_round(row), deleted=deleted,
+                       responses=[admin_response(item) for item in sessions if not item.get("deleted_at")],
                        rubric=grading_criteria())
 
     @routes.post("/api/admin/responses/<session_id>/scores")
     def score(session_id):
         require_admin(app)
         body = json_body()
-        marks = {phase: rubric_scores(body.get(phase)) for phase in ("pre", "post")}
         with store.transaction(write=True) as connection:
             session, _ = store.session_by_id(connection, session_id)
-            if session is None:
+            if session is None or session.get("deleted_at"):
                 raise AssessmentError("RESPONSE_NOT_FOUND", "해당 응답을 찾을 수 없습니다.", 404)
             if session["phase"] != "submitted":
                 raise AssessmentError("RESPONSE_INCOMPLETE", "제출된 응답만 채점할 수 있습니다.", 409)
+            version = question_version(session)
+            marks = {phase: rubric_scores(body.get(phase), version) for phase in ("pre", "post")}
+            if version == QUESTION_CURRENT:
+                for phase, values in marks.items():
+                    for index in REASON_INDICES:
+                        if values[index] == 1 and not session["records"][phase]["answers"][index].strip():
+                            raise AssessmentError("INVALID_SCORE", "이유를 적지 않은 문항은 이유 점수 0점입니다.")
             session["score"] = marks
             store.save_session(connection, session)
         return jsonify(ok=True, response=admin_response(session))
+
+    @routes.post("/api/admin/responses/<session_id>/delete")
+    @routes.post("/api/admin/responses/<session_id>/restore")
+    def update_deleted_response(session_id):
+        require_admin(app)
+        round_id = json_body().get("round_id")
+        deleting = request.path.endswith("/delete")
+        with store.transaction(write=True) as connection:
+            session, owner = store.session_by_id(connection, session_id)
+            if session is None or session["round_id"] != round_id:
+                raise AssessmentError("RESPONSE_NOT_FOUND", "이 회차에서 해당 응답을 찾을 수 없습니다.", 404)
+            if session["phase"] != "submitted":
+                raise AssessmentError("RESPONSE_INCOMPLETE", "제출된 응답만 삭제할 수 있습니다.", 409)
+            if deleting and not session.get("deleted_at"):
+                session["deleted_at"] = now_ms()
+                session["deleted_owner"] = owner
+                store.replace_session_owner(connection, session, "deleted:" + session["id"])
+            elif not deleting and session.get("deleted_at"):
+                former_owner = session["deleted_owner"]
+                if store.session_for_owner(connection, round_id, former_owner) is not None:
+                    raise AssessmentError("RESPONSE_REJOINED", "같은 브라우저에서 새 평가를 시작해 이 응답을 복원할 수 없습니다.", 409)
+                del session["deleted_at"], session["deleted_owner"]
+                store.replace_session_owner(connection, session, former_owner)
+        return jsonify(ok=True)
 
     app.register_blueprint(routes)

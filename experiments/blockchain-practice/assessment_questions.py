@@ -1,4 +1,4 @@
-"""Parallel Korean questions and the two one-point criteria per item."""
+"""Versioned Korean question forms and their grading criteria."""
 
 QUESTIONS = {
     "A": (
@@ -29,11 +29,153 @@ RUBRIC = (
 )
 
 QUESTION_COUNT = len(RUBRIC)
+QUESTION_CURRENT = "intro"
+QUESTION_LEGACY = "original"
+REASON_INDICES = (2, 3)
+
+INTRO_QUESTIONS = {
+    "A": (
+        (
+            "친구에게 20코인을 보냈는데 화면에는 ‘처리 대기’라고 나오고 친구 잔액은 그대로예요. 언제 잔액이 바뀔까요?",
+            (
+                "친구가 지갑 화면을 열면",
+                "송금 내역이 블록에 들어가 장부에 반영되면",
+                "앱에 ‘송금 요청 접수’가 표시되면",
+            ),
+        ),
+        (
+            "난이도 2에서 어떤 계산 결과가 채굴 조건에 맞을까요? ‘…’은 결과의 뒷부분을 줄여 쓴 표시예요.",
+            ("a00f…", "0a0f…", "00af…"),
+        ),
+        (
+            "각 기록 묶음에는 자기 코드가 있고, 새 묶음에는 바로 앞 묶음의 코드도 적어 둬요. "
+            "바로 앞 묶음의 실제 코드는 K1인데, 새 묶음에 적힌 앞 묶음의 코드는 K7이에요. 두 묶음의 연결이 맞을까요?",
+            ("연결이 맞아요.", "연결에 이상이 있어요."),
+        ),
+        (
+            "전자서명은 보낸 사람이 송금 내용을 승인할 때 쓰는 표시예요. "
+            "보낸 사람이 20코인 송금에 서명한 뒤 누군가 금액을 30코인으로 바꿨어요. 30코인을 보내려면 어떻게 해야 할까요?",
+            (
+                "보낸 사람이 그대로이므로 기존 서명을 쓴다.",
+                "받는 사람이 동의하면 기존 서명을 쓴다.",
+                "보낸 사람이 새 금액으로 다시 서명한다.",
+            ),
+        ),
+        (
+            "넌스 찾기 화면에서 메시지 ‘안녕’과 넌스 25로 계산했어요. "
+            "그다음 메시지 끝에 공백 한 칸을 더하고 넌스는 그대로 뒀어요. 처음 계산한 결과를 그대로 써도 될까요?",
+            (
+                "공백도 계산에 쓰는 입력이므로 다시 계산해야 한다.",
+                "화면에서 글자가 같아 보이므로 그대로 써도 된다.",
+                "넌스 25가 같으므로 그대로 써도 된다.",
+            ),
+        ),
+        (
+            "넌스 찾기 화면에 원하는 메시지를 입력하고 탐색했어요. ‘찾기 성공’이 표시됐다면 무엇에 성공한 걸까요?",
+            (
+                "실제 비트코인이 내 지갑에 들어왔다.",
+                "화면에서 정한 계산 조건을 만족하는 숫자를 찾았다.",
+                "실제 비트코인 장부에 새 기록이 추가됐다.",
+            ),
+        ),
+    ),
+    "B": (
+        (
+            "실습에서 송금을 보냈을 때는 받는 사람의 잔액이 그대로였어요. 채굴을 마치고 나니 잔액이 늘었어요. 무엇이 달라졌을까요?",
+            (
+                "송금 내역이 들어 있는 블록이 장부에 반영됐다.",
+                "받는 사람이 잔액 화면을 다시 열었다.",
+                "송금 요청이 대기 목록에 들어갔다.",
+            ),
+        ),
+        (
+            "난이도를 3으로 올렸어요. 채굴 화면에 계산 결과가 00af…로 나왔어요. 다음으로 무엇을 해야 할까요?",
+            (
+                "조건을 만족했으니 이 결과를 사용한다.",
+                "넌스를 바꿔 가며 새 결과를 계산한다.",
+                "같은 넌스로 같은 계산을 한 번 더 하면 조건에 맞을 수 있다.",
+            ),
+        ),
+        (
+            "실습에서 기록을 복구한 뒤 화면을 확인했어요. 바로 앞 묶음의 실제 코드는 M4이고, "
+            "새 묶음에 적힌 앞 묶음의 코드도 M4예요. 두 묶음의 연결이 맞을까요?",
+            ("연결이 맞아요.", "연결에 이상이 있어요."),
+        ),
+        (
+            "실습에서 이미 서명한 송금의 받는 사람을 바꿨어요. 보낸 사람과 금액은 그대로예요. "
+            "기존 전자서명을 검사하면 어떻게 될까요?",
+            (
+                "기존 서명이 검사를 통과한다.",
+                "기존 서명이 검사를 통과하지 못한다.",
+                "받는 사람이 확인할 때까지 서명 검사가 보류된다.",
+            ),
+        ),
+        (
+            "같은 넌스 찾기 화면에 친구가 쓴 메시지의 글자와 공백, 넌스를 모두 똑같이 입력했어요. 어떤 결과가 나와야 할까요?",
+            (
+                "계산한 시간이 다르므로 결과도 달라진다.",
+                "컴퓨터가 다르므로 결과도 달라진다.",
+                "입력이 같으므로 같은 결과가 나온다.",
+            ),
+        ),
+        (
+            "찾은 넌스를 ‘해시 다시 검증’에서 확인하니 조건에 맞는다고 나왔어요. 무엇까지 확인한 걸까요?",
+            (
+                "같은 메시지와 넌스로 다시 계산한 결과가 화면의 조건을 만족한다.",
+                "실제 비트코인 송금이 받는 사람에게 도착했다.",
+                "실제 비트코인 지갑 주인이 송금을 승인했다.",
+            ),
+        ),
+    ),
+}
+
+INTRO_CORRECT_CHOICES = {
+    "A": ("2", "3", "2", "3", "1", "2"),
+    "B": ("1", "2", "1", "2", "3", "1"),
+}
+
+INTRO_REASON_CRITERIA = {
+    2: "새 묶음에 적힌 앞 묶음의 코드와 실제 앞 묶음의 코드를 비교한다. A형은 K7과 K1이 다르고 B형은 두 코드가 M4로 같다.",
+    3: "기존 서명은 보낸 사람이 승인한 변경 전 송금 내용에 대응한다. 금액이나 받는 사람이 바뀌면 원래 서명이 새 내용과 일치하지 않는다.",
+}
 
 
-def questions_for(form):
-    return [{"id": f"q{i}", "text": value} for i, value in enumerate(QUESTIONS[form], 1)]
+def questions_for(form, version=QUESTION_CURRENT):
+    if version == QUESTION_LEGACY:
+        return [{"id": f"q{i}", "text": value} for i, value in enumerate(QUESTIONS[form], 1)]
+    if version != QUESTION_CURRENT:
+        raise ValueError("Unknown assessment question version")
+
+    questions = []
+    for index, (text, options) in enumerate(INTRO_QUESTIONS[form]):
+        question = {
+            "id": f"q{index + 1}",
+            "text": text,
+            "choices": [
+                {"id": str(choice_id), "text": choice}
+                for choice_id, choice in enumerate((*options, "잘 모르겠음"), 1)
+            ],
+        }
+        if index in REASON_INDICES:
+            question["reason"] = True
+        questions.append(question)
+    return questions
 
 
-def grading_criteria():
-    return [{"id": f"q{i}", "points": list(awards)} for i, awards in enumerate(RUBRIC, 1)]
+def correct_choices(form):
+    return INTRO_CORRECT_CHOICES[form]
+
+
+def grading_criteria(version=QUESTION_CURRENT):
+    if version == QUESTION_LEGACY:
+        return [{"id": f"q{i}", "points": list(awards)} for i, awards in enumerate(RUBRIC, 1)]
+    if version != QUESTION_CURRENT:
+        raise ValueError("Unknown assessment question version")
+
+    rubric = []
+    for index, (choice_a, choice_b) in enumerate(zip(correct_choices("A"), correct_choices("B"))):
+        points = [f"선택형 정답은 A형 {choice_a}번, B형 {choice_b}번입니다."]
+        if index in REASON_INDICES:
+            points.append(INTRO_REASON_CRITERIA[index])
+        rubric.append({"id": f"q{index + 1}", "points": points})
+    return rubric

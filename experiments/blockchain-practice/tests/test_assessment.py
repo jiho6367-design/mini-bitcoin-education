@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from assessment import (NONCE_STUDY_MESSAGE, PARTICIPANT_COOKIE,
                         mark_assessment_prepared, register_assessment, require_assessment_participant)
+from assessment_questions import QUESTION_CURRENT, QUESTION_LEGACY, grading_criteria, questions_for
 
 PREFIX = "/assessment"
 SECRET = "test-assessment-secret-" + "z" * 32
@@ -79,7 +80,7 @@ class AssessmentContractTests(unittest.TestCase):
 
     def reach_nonce(self):
         session = self.join()["session"]
-        session = self.advance(session, {"answers": ["서명과 검증"]})
+        session = self.advance(session, {"choices": ["2"]})
         session = self.advance(session, {"outcome": "incomplete"})
         self.assertTrue(session["can_prepare"])
         # A submitted client flag cannot impersonate the separate prepared lab action.
@@ -101,31 +102,39 @@ class AssessmentContractTests(unittest.TestCase):
         another = self.app.test_client()
         query = f"/api/session?code={self.round['code']}"
         self.assertIsNone(self.request(another, "GET", query)["session"])
-        self.assertEqual(self.join(another)["session"]["pre_form"], "B")
+        second = self.join(another)["session"]
+        self.assertEqual(second["pre_form"], "B")
+        self.assertEqual(second["question_version"], QUESTION_CURRENT)
+        self.assertEqual(second["questions"], questions_for("B", QUESTION_CURRENT))
         self.assertEqual(self.join()["session"]["id"], first["id"])
         self.assertEqual(first["pre_form"], "A")
-        self.assertEqual([item["id"] for item in first["questions"]], [f"q{i}" for i in range(1, 7)])
+        self.assertEqual(first["question_version"], QUESTION_CURRENT)
+        self.assertEqual(first["questions"], questions_for("A", QUESTION_CURRENT))
+        for question in first["questions"] + second["questions"]:
+            self.assertLessEqual(set(question), {"id", "text", "choices", "reason"})
+            self.assertEqual(question["choices"][-1]["text"], "잘 모르겠음")
+        self.assertEqual([question["id"] for question in first["questions"] if question.get("reason")], ["q3", "q4"])
         self.assertNotIn("round_id", first)
         self.assertEqual(self.admin_responses()["round"]["id"], self.round["id"])
 
     def test_autosave_conflicts_and_idempotent_advance(self):
         first = self.join()["session"]
-        old = self.payload(first, {"answers": ["first", "saved second"]})
+        old = self.payload(first, {"choices": ["2", "3"]})
         saved = self.request(self.learner, "PUT", "/api/draft", old)["session"]
-        self.assertEqual(saved["data"]["answers"][:2], ["first", "saved second"])
+        self.assertEqual(saved["data"]["choices"][:2], ["2", "3"])
         self.assertEqual(self.request(self.learner, "PUT", "/api/draft", old)["session"]["revision"], saved["revision"])
-        lost = self.request(self.learner, "PUT", "/api/draft", self.payload(first, {"answers": ["stale"]}), status=409)
+        lost = self.request(self.learner, "PUT", "/api/draft", self.payload(first, {"choices": ["1"]}), status=409)
         self.assertEqual(lost["code"], "STALE_REVISION")
-        move = self.payload(saved, {"answers": ["final"]})
+        move = self.payload(saved, {"choices": ["3"]})
         next_session = self.request(self.learner, "POST", "/api/advance", move)["session"]
         self.assertEqual(next_session["phase"], "task1")
         repeated = self.request(self.learner, "POST", "/api/advance", move)["session"]
         self.assertEqual(repeated, next_session)
-        move["data"]["answers"][0] = "different"
+        move["data"]["choices"][0] = "1"
         self.assertEqual(self.request(self.learner, "POST", "/api/advance", move, status=409)["code"], "PHASE_CHANGED")
         self.assertNotIn("records", self.admin_responses()["responses"][0])
 
-    def test_complete_submission_keeps_trusted_proof_and_allows_manual_scores(self):
+    def test_complete_submission_keeps_trusted_proof_and_usability(self):
         session = self.reach_nonce()
         task = {"outcome": "independent", "d2": proof(2), "d3": proof(3)}
         invalid = {**task, "d3": task["d2"]}
@@ -134,7 +143,7 @@ class AssessmentContractTests(unittest.TestCase):
         self.assertEqual(rejected["proof"], {"2": True, "3": False})
         post = self.advance(session, task)
         self.assertEqual(post["phase"], "post")
-        self.assertIn("Bob", post["questions"][0]["text"])
+        self.assertEqual(post["questions"], questions_for("B", QUESTION_CURRENT))
         missing = {"answers": [""], "usability": {"basic": {"ratings": [4, 0, None]},
                                                   "nonce": {"ratings": [None, None, 5]}}}
         done = self.advance(post, missing)
@@ -144,19 +153,132 @@ class AssessmentContractTests(unittest.TestCase):
         summary = self.admin_responses()
         self.assertEqual(len(summary["rubric"]), 6)
         result = summary["responses"][0]
-        self.assertIn("Alice", result["questions"]["pre"][0]["text"])
-        self.assertIn("Bob", result["questions"]["post"][0]["text"])
+        self.assertEqual(result["questions"]["pre"], questions_for("A", QUESTION_CURRENT))
+        self.assertEqual(result["questions"]["post"], questions_for("B", QUESTION_CURRENT))
         self.assertEqual(result["proof"], {"2": True, "3": True})
         self.assertTrue(result["records"]["task2"]["prepared"])
         self.assertTrue(result["prepared"])
         self.assertEqual(result["records"]["post"]["usability"]["basic"]["ratings"], [4, 0, None])
         self.assertFalse(any(value < 0 for value in result["durations"].values()))
-        scores = {"pre": [0, 1, 2, None, 0, 1], "post": [1, 1, 2, 2, 2, 2]}
-        saved = self.request(self.admin, "POST", f"/api/admin/responses/{done['id']}/scores", scores)
-        self.assertEqual(saved["response"]["score"], scores)
-        scores["pre"][0] = True
-        self.assertEqual(self.request(self.admin, "POST", f"/api/admin/responses/{done['id']}/scores", scores,
-                                      status=400)["code"], "INVALID_SCORE")
+
+    def test_intro_scoring_uses_correct_choices_and_only_grades_written_reasons(self):
+        pre = self.join()["session"]
+        invalid = self.advance(pre, {"choices": ["", "", "4"]}, status=400)
+        self.assertEqual(invalid["code"], "INVALID_CHOICES")
+        task1 = self.advance(pre, {
+            "choices": ["2", "1", "2", "3", "4", ""],
+            "answers": ["자동 채점 대상이 아닌 이유", "", "앞의 코드를 서로 비교했다"],
+        })
+        task2 = self.advance(task1, {"outcome": "independent"})
+        nonce = self.advance(task2, {"outcome": "independent"})
+        post = self.advance(nonce, {"outcome": "incomplete"})
+        done = self.advance(post, {
+            "choices": ["1", "2", "1", "2", "3", "1"],
+            "answers": ["", "", "두 코드가 같다", "승인할 때의 받는 사람이 바뀌었다"],
+        })
+        self.assertNotIn("score", done)
+        self.assertNotIn("auto_scores", done)
+        result = self.admin_responses()["responses"][0]
+        self.assertEqual(result["records"]["pre"]["choices"], ["2", "1", "2", "3", "4", ""])
+        self.assertEqual(result["records"]["pre"]["answers"][0], "")
+        self.assertEqual(result["auto_scores"], {"pre": [2, 0, 1, 1, 0, 0], "post": [2, 2, 1, 1, 2, 2]})
+        self.assertEqual(result["reason_scores"]["pre"][2:4], [None, 0])
+        self.assertEqual(result["reason_scores"]["post"][2:4], [None, None])
+        self.assertEqual(result["score"], {"pre": [2, 0, None, 1, 0, 0], "post": [2, 2, None, None, 2, 2]})
+
+        path = f"/api/admin/responses/{done['id']}/scores"
+        marks = {"pre": [None, None, 0, None, None, None], "post": [None, None, 1, 1, None, None]}
+        for index, invalid_score in ((0, 2), (2, True), (2, 2), (3, 1)):
+            forged = {**marks, "pre": marks["pre"].copy()}
+            forged["pre"][index] = invalid_score
+            self.assertEqual(self.request(self.admin, "POST", path, forged, status=400)["code"], "INVALID_SCORE")
+        self.assertEqual(self.admin_responses()["responses"][0]["score"], result["score"])
+
+        scored = self.request(self.admin, "POST", path, marks)["response"]
+        self.assertEqual(scored["auto_scores"], result["auto_scores"])
+        self.assertEqual(scored["reason_scores"]["pre"][2:4], [0, 0])
+        self.assertEqual(scored["reason_scores"]["post"][2:4], [1, 1])
+        self.assertEqual(scored["score"]["pre"], [2, 0, 1, 1, 0, 0])
+        self.assertEqual(scored["score"]["post"], [2] * 6)
+        self.assertEqual(sum(scored["score"]["post"][:4]), 8)
+        self.assertEqual(sum(scored["score"]["post"][4:]), 4)
+
+    def test_legacy_session_without_a_version_keeps_questions_and_grades(self):
+        joined = self.join()["session"]
+        store = self.app.extensions["assessment_store"]
+        with store.transaction(write=True) as connection:
+            saved, _ = store.session_by_id(connection, joined["id"])
+            saved.pop("question_version")
+            saved["data"] = {"answers": ["저장된 예전 답안", "", "", "", "", ""]}
+            store.save_session(connection, saved)
+        legacy = self.request(self.learner, "GET", f"/api/session?code={self.round['code']}")["session"]
+        self.assertEqual(legacy["question_version"], QUESTION_LEGACY)
+        self.assertEqual(legacy["questions"], questions_for("A", QUESTION_LEGACY))
+        self.assertEqual(legacy["data"]["answers"][0], "저장된 예전 답안")
+        self.assertNotIn("choices", legacy["data"])
+
+        task1 = self.advance(legacy, {})
+        task2 = self.advance(task1, {"outcome": "independent"})
+        nonce = self.advance(task2, {"outcome": "independent"})
+        post = self.advance(nonce, {"outcome": "incomplete"})
+        self.assertEqual(post["questions"], questions_for("B", QUESTION_LEGACY))
+        done = self.advance(post, {"answers": ["예전 사후 답안"]})
+
+        existing_marks = {"pre": [0, 1, 2, None, 0, 1], "post": [1, 1, 2, 2, 2, 2]}
+        with store.transaction(write=True) as connection:
+            saved, _ = store.session_by_id(connection, done["id"])
+            saved["score"] = existing_marks
+            store.save_session(connection, saved)
+        self.assertEqual(self.admin_responses()["responses"][0]["score"], existing_marks)
+
+        marks = {**existing_marks, "pre": [2, *existing_marks["pre"][1:]]}
+        path = f"/api/admin/responses/{done['id']}/scores"
+        result = self.request(self.admin, "POST", path, marks)["response"]
+        self.assertEqual(result["rubric"], grading_criteria(QUESTION_LEGACY))
+        self.assertEqual(result["score"], marks)
+        self.assertNotIn("auto_scores", result)
+        self.assertEqual(result["records"]["pre"]["answers"][0], "저장된 예전 답안")
+        self.assertEqual(self.admin_responses()["responses"][0]["score"], marks)
+        forged = {**marks, "pre": [True, *marks["pre"][1:]]}
+        self.assertEqual(self.request(self.admin, "POST", path, forged, status=400)["code"], "INVALID_SCORE")
+
+    def test_response_delete_and_restore_preserve_other_attempts_and_respect_rejoin(self):
+        nonce = self.reach_nonce()
+        post = self.advance(nonce, {"outcome": "incomplete"})
+        done = self.advance(post, {})
+        other_client = self.app.test_client()
+        other = self.join(other_client)["session"]
+        path = f"/api/admin/responses/{done['id']}"
+        body = {"round_id": self.round["id"]}
+        query = f"/api/session?code={self.round['code']}"
+        self.assertEqual(self.request(
+            self.learner, "POST", path + "/delete", body, status=401
+        )["code"], "ADMIN_REQUIRED")
+        self.assertEqual(self.request(
+            self.admin, "POST", path + "/delete", {"round_id": "wrong-round"}, status=404
+        )["code"], "RESPONSE_NOT_FOUND")
+        self.assertEqual(self.request(
+            self.admin, "POST", f"/api/admin/responses/{other['id']}/delete", body, status=409
+        )["code"], "RESPONSE_INCOMPLETE")
+        self.request(self.admin, "POST", path + "/delete", body)
+        listing = self.admin_responses()
+        self.assertEqual([row["id"] for row in listing["responses"]], [other["id"]])
+        self.assertEqual([(row["id"], row["nickname"]) for row in listing["deleted"]], [(done["id"], done["nickname"])])
+        self.assertIsNone(self.request(self.learner, "GET", query)["session"])
+        self.assertEqual(self.request(other_client, "GET", query)["session"], other)
+
+        self.request(self.admin, "POST", path + "/restore", body)
+        self.assertEqual(self.request(self.learner, "GET", query)["session"], done)
+        self.assertEqual(self.admin_responses()["deleted"], [])
+        self.request(self.admin, "POST", path + "/delete", body)
+        replacement = self.join()["session"]
+        self.assertNotEqual(replacement["id"], done["id"])
+        self.assertEqual(self.request(
+            self.admin, "POST", path + "/restore", body, status=409
+        )["code"], "RESPONSE_REJOINED")
+        remaining = self.admin_responses()
+        self.assertCountEqual([row["id"] for row in remaining["responses"]], [other["id"], replacement["id"]])
+        self.assertEqual([row["id"] for row in remaining["deleted"]], [done["id"]])
 
     def test_incomplete_proof_can_advance_but_fake_completion_cannot(self):
         nonce = self.reach_nonce()
@@ -195,7 +317,7 @@ class AssessmentContractTests(unittest.TestCase):
                 session = self.request(client, "POST", "/api/join",
                                        {"code": round_["code"], "nickname": "이어쓰기", "experience": "some"})["session"]
                 owner = client.get_cookie(PARTICIPANT_COOKIE, path=PREFIX).value
-                body = {**self.payload(session, {"answers": ["저장된 답변"]}), "code": round_["code"]}
+                body = {**self.payload(session, {"choices": ["2"]}), "code": round_["code"]}
                 saved = self.request(client, "PUT", "/api/draft", body)["session"]
             finally:
                 app.extensions["assessment_store"].close()
@@ -264,9 +386,30 @@ class AssessmentPostgresTests(unittest.TestCase):
                 if len(backends) == 1:
                     previous = client
                     created = client.post(PREFIX + "/api/admin/rounds", json={"title": "평가"}).get_json()["round"]
+                    session = client.post(PREFIX + "/api/join", json={
+                        "code": created["code"], "nickname": "보존 확인", "experience": "none",
+                    }).get_json()["session"]
+                    for data in ({"choices": ["2", "3"]}, {"outcome": "incomplete"},
+                                 {"outcome": "incomplete"}, {"outcome": "incomplete"}, {"choices": ["1", "2"]}):
+                        saved = client.post(PREFIX + "/api/advance", json={
+                            "code": created["code"], "phase": session["phase"],
+                            "revision": session["revision"], "data": data,
+                        })
+                        self.assertEqual(saved.status_code, 200)
+                        session = saved.get_json()["session"]
+                    action = f"{PREFIX}/api/admin/responses/{session['id']}"
+                    self.assertEqual(client.post(action + "/delete", json={"round_id": created["id"]}).status_code, 200)
                 else:
                     listing = client.get(PREFIX + "/api/admin/rounds").get_json()
                     self.assertEqual(listing["rounds"], [created])
+                    results = f"{PREFIX}/api/admin/rounds/{created['id']}/responses"
+                    rows = client.get(results).get_json()
+                    self.assertEqual(rows["responses"], [])
+                    self.assertEqual([row["id"] for row in rows["deleted"]], [session["id"]])
+                    self.assertEqual(client.post(action + "/restore", json={"round_id": created["id"]}).status_code, 200)
+                    restored = client.get(results).get_json()["responses"][0]
+                    self.assertEqual(restored["score"]["pre"], [2, 2, 0, 0, 0, 0])
+                    self.assertEqual(restored["score"]["post"], [2, 2, 0, 0, 0, 0])
                     stale = previous.post(PREFIX + "/api/admin/rounds", json={"title": "이전 쓰기"})
                     self.assertEqual(stale.status_code, 503)
                     self.assertEqual(stale.get_json()["code"], "ASSESSMENT_STORAGE_ERROR")

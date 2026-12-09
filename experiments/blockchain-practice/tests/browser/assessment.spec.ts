@@ -33,13 +33,22 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     expect(secondState.session.pre_form).not.toBe(firstState.session.pre_form);
     expect((await other.request.get("/assessment/api/admin/rounds")).status()).toBe(401);
 
-    const answer = phone.locator("#assessment-fields textarea").first();
+    const choice = (number: number, value: string) =>
+      phone.locator(`input[name="assessment-question-q${number}"][value="${value}"]`);
+    const answer = phone.getByLabel("이유 (선택)", { exact: true }).first();
+    await expect(phone.getByLabel("이유 (선택)", { exact: true })).toHaveCount(2);
     await visitor.setOffline(true);
-    await answer.fill("연결이 끊긴 동안 적은 대기열 관찰");
-    await expect.poll(() => phone.evaluate(() => Object.values(localStorage).some((data) => data.includes("대기열 관찰")))).toBe(true);
+    await choice(1, "2").check();
+    await choice(2, "3").check();
+    await choice(3, "2").check();
+    await choice(5, "4").check();
+    await choice(6, "2").check();
+    await answer.fill("연결이 끊긴 동안 적은 코드 비교");
+    await expect.poll(() => phone.evaluate(() => Object.values(localStorage).some((data) => data.includes("코드 비교")))).toBe(true);
     await visitor.setOffline(false);
     await phone.reload();
-    await expect(answer).toHaveValue("연결이 끊긴 동안 적은 대기열 관찰");
+    await expect(answer).toHaveValue("연결이 끊긴 동안 적은 코드 비교");
+    await expect(choice(1, "2")).toBeChecked();
     await next.click();
     await expect(title("거래·채굴")).toBeVisible();
     await phone.getByText("채굴 화면 사진 안내", { exact: true }).click();
@@ -109,10 +118,15 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await phone.getByRole("radio", { name: "독립 완료" }).check();
     await next.click();
     await expect(title("사후 평가")).toBeVisible();
-    await phone.locator("#assessment-fields .assessment-question textarea").first().fill("유효 블록에 거래가 들어가 장부에 반영되었다.");
+    for (const [index, value] of ["1", "2", "1", "2", "3", "1"].entries()) {
+      await choice(index + 1, value).check();
+    }
+    await phone.getByLabel("이유 (선택)", { exact: true }).first().fill("두 코드가 모두 M4다.");
     await phone.locator('input[name="basic-rating-0"][value="4"]').check();
-    await phone.locator('input[name="basic-rating-1"][value="0"]').check();
+    await expect(phone.getByText("실습 안내를 보고 다음에 무엇을 해야 할지 알 수 있었다.", { exact: true })).toHaveCount(2);
+    await phone.getByRole("radio", { name: "안내를 보지 않음", exact: true }).first().check();
     await phone.getByLabel("어느 화면에서 막혔나요? (선택)").first().fill("블록·변조");
+    await phone.getByLabel("그때 어떤 안내나 도움이 필요했나요? (선택)").first().fill("비교할 코드 위치");
     await phone.getByRole("button", { name: "제출 확인" }).click();
     const firstSubmit = phone.waitForRequest((request) => request.url().endsWith("/assessment/api/advance"));
     await phone.getByRole("button", { name: "최종 제출" }).click();
@@ -124,15 +138,26 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(title("제출 완료")).toBeVisible();
     await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("1");
     await page.getByRole("button", { name: /^테스트 별명/ }).click();
-    await expect(page.getByText("연결이 끊긴 동안 적은 대기열 관찰")).toBeVisible();
-    await page.locator('select[name="pre-0"]').selectOption("1");
-    await page.locator('select[name="post-0"]').selectOption("2");
+    await expect(page.getByText("이유 · 연결이 끊긴 동안 적은 코드 비교")).toBeVisible();
+    await expect(page.getByText(/사전 2.00 \/ 사후 4.00 \/ 변화 2.00/)).toBeVisible();
+    await expect(page.locator('select[name="pre-0"]')).toHaveCount(0);
+    await page.locator('select[name="pre-2"]').selectOption("1");
+    await page.locator('select[name="post-2"]').selectOption("1");
     await page.getByRole("button", { name: "채점 저장" }).click();
-    await expect(page.getByText(/사전 1.00 \/ 사후 2.00 \/ 변화 1.00/)).toBeVisible();
+    await expect(page.getByText(/사전 6.00 \/ 사후 7.00 \/ 변화 1.00/)).toBeVisible();
     await expect(page.getByText("4.00 / 5 · 1명", { exact: true })).toBeVisible();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "익명 CSV 저장" }).click();
     expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+    await page.getByRole("button", { name: "응답 삭제", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "응답 삭제", exact: true });
+    await expect(confirm.getByText("테스트 별명", { exact: true })).toBeVisible();
+    await confirm.getByRole("button", { name: "삭제 확인", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^테스트 별명.*제출 완료/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^다른 참가자/ })).toBeVisible();
+    await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("0");
+    await page.getByRole("button", { name: "테스트 별명 응답 복원", exact: true }).click();
+    await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("1");
   } finally {
     await visitor.close();
     await other.close();
