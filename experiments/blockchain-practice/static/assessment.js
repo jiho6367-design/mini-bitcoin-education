@@ -16,7 +16,7 @@ const usabilityItems = [
   "화면 안내와 사진이 실습을 따라가는 데 도움이 됐다.",
   "화면에 나온 결과의 의미를 이해하기 쉬웠다.",
 ];
-const afterAction = "관찰한 결과만 기록하세요. 확인하지 못한 항목은 비워 둘 수 있습니다.";
+const afterAction = "새 탭에서 실습한 뒤 이 평가 탭에 결과를 적으세요. 확인하지 못한 항목은 비워 둘 수 있습니다.";
 const nonceMessage = "mini-bitcoin-nonce-study-01";
 const $ = (id) => document.getElementById(id);
 const code = $("assessment-main").dataset.code;
@@ -427,35 +427,58 @@ function taskGuide(title, steps, guide) {
     node("ol", {}, ...steps.map((step) => node("li", {}, step))), guide);
 }
 
+function openPracticeTab() {
+  // Open while the browser is still handling the click, before any network wait.
+  const tab = window.open("about:blank", "_blank");
+  if (tab && tab !== window) {
+    tab.opener = null;
+    return tab;
+  }
+  state.retryMessage = "브라우저에서 새 탭을 열지 못했습니다. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.";
+  showIssue();
+  issueArea.tabIndex = -1;
+  issueArea.focus();
+  return null;
+}
+
 async function launchLab(kind) {
   if (!canWrite() || state.busy) return;
+  const tab = openPracticeTab();
+  if (!tab) return;
+  tab.document.title = "평가용 기초 실습";
+  tab.document.body.textContent = "기초 실습을 여는 중입니다.";
   state.busy = true;
   updateControls();
   window.clearTimeout(state.saveTimer);
-  let saved = await saveDraft();
-  if (saved && canWrite() && dirty()) saved = await saveDraft();
-  if (!saved && !canWrite()) {
+  let opened = false;
+  try {
+    let saved = await saveDraft();
+    if (saved && canWrite() && dirty()) saved = await saveDraft();
+    if (!canWrite() || (!saved && !state.localAvailable)) return;
+    const result = await request("/assessment/lab/" + kind, "POST", { code });
+    if (result.ok && typeof result.url === "string" && result.url.startsWith("/assessment/lab/basic?")) {
+      state.retryMessage = "";
+      if (kind === "prepare") {
+        state.session.can_prepare = false;
+        state.session.data.prepared = state.draft.prepared = true;
+        renderStage();
+      }
+      if (!tab.closed) {
+        tab.location.replace(new URL(result.url, window.location.origin).href);
+        opened = true;
+      }
+      showIssue();
+    } else if (result.httpStatus === 409) {
+      handleWriteError(result);
+    } else {
+      state.retryMessage = errorText(result, "실습을 열지 못했습니다. 평가의 연결 상태를 확인한 뒤 다시 시도하세요.");
+      showIssue();
+    }
+  } finally {
+    if (!opened && !tab.closed) tab.close();
     state.busy = false;
     updateControls();
-    return;
   }
-  if (!saved && !state.localAvailable) {
-    state.busy = false;
-    updateControls();
-    return;
-  }
-  const result = await request("/assessment/lab/" + kind, "POST", { code });
-  if (result.ok && typeof result.url === "string" && result.url.startsWith("/assessment/lab/basic?")) {
-    window.location.assign(result.url);
-    return;
-  }
-  state.busy = false;
-  if (result.httpStatus === 409) handleWriteError(result);
-  else {
-    state.retryMessage = errorText(result, "실습을 열지 못했습니다. 평가의 연결 상태를 확인한 뒤 다시 시도하세요.");
-    showIssue();
-  }
-  updateControls();
 }
 
 function taskFields(phase) {
@@ -467,7 +490,7 @@ function taskFields(phase) {
         "채굴 전 대기열 상태와 확정 잔액을 확인하세요. 송금이 든 블록을 채굴한 뒤 두 지갑의 잔액과 블록 기록을 확인하세요.",
         "채굴 결과의 ‘블록 검증 결과 보기’에서 방금 생성한 블록의 검사 항목을 확인하세요.",
       ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
-      node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기", () => void launchLab("open"), false)),
+      node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기 (새 탭)", () => void launchLab("open"), false)),
       paragraph(afterAction, "assessment-note"),
       field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }),
       field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }),
@@ -478,7 +501,7 @@ function taskFields(phase) {
   const launch = state.draft.prepared
     ? "준비된 실습 다시 열기"
     : canPrepare ? "앞 과제가 미완료라면 준비된 실습 열기" : "앞 단계의 기초 실습 열기";
-  const links = node("div", { class: "assessment-actions" }, action(launch,
+  const links = node("div", { class: "assessment-actions" }, action(launch + " (새 탭)",
     () => void launchLab(state.draft.prepared || canPrepare ? "prepare" : "open"), false));
   return [
     taskGuide("변조 실패와 동기화로 복구 확인하기", [
@@ -532,7 +555,13 @@ function nonceFields() {
     href: "/hashcash", target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
   }, "넌스 찾기 열기 (새 탭)");
   link.addEventListener("click", (event) => {
-    if (!canWrite() || state.busy) event.preventDefault();
+    event.preventDefault();
+    if (!canWrite() || state.busy) return;
+    const tab = openPracticeTab();
+    if (!tab) return;
+    state.retryMessage = "";
+    showIssue();
+    tab.location.replace(link.href);
   });
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
