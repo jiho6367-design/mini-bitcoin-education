@@ -47,6 +47,8 @@ export default defineConfig({
     env: {
       PORT: "5010",
       KAKAO_PRACTICE_DB: join(repoDir, "work/kakao-overhaul/e2e.sqlite3"),
+      ASSESSMENT_DATABASE: ":memory:",
+      ASSESSMENT_ADMIN_SECRET: "assessment-browser-test-only",
     },
     url: "http://127.0.0.1:5010",
     reuseExistingServer: false,

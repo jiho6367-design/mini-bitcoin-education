@@ -461,6 +461,11 @@ jobs:
             --env TEST_POSTGRES_URL \
             --mount "type=bind,source=${GITHUB_WORKSPACE}/experiments/blockchain-practice/tests,target=/app/tests,readonly" \
             --entrypoint python "$IMAGE_TAG" -B -m unittest discover \
+            -s tests -p 'test_assessment.py' -v
+          docker run --rm --network "$NETWORK_NAME" --user 10001:10001 \
+            --env TEST_POSTGRES_URL \
+            --mount "type=bind,source=${GITHUB_WORKSPACE}/experiments/blockchain-practice/tests,target=/app/tests,readonly" \
+            --entrypoint python "$IMAGE_TAG" -B -m unittest discover \
             -s tests -p 'test_team*.py' -v
 
           start_server
@@ -518,5 +523,6 @@ jobs:
           printf '## PostgreSQL diskless app replacement\n\n' >>"$GITHUB_STEP_SUMMARY"
           printf 'PostgreSQL 18 integration tests, HTTP, actual WS, owner isolation, and saved records passed after complete app-container replacement without a local data volume\n' >>"$GITHUB_STEP_SUMMARY"
           printf 'Teacherless peer controls and the same signed-cookie team link, practice, and ledger passed after a second full app replacement\n' >>"$GITHUB_STEP_SUMMARY"
+          printf 'Assessment tests covered PostgreSQL round, draft, submitted response, and isolated ledger restoration\n' >>"$GITHUB_STEP_SUMMARY"
           printf 'The database container stayed running; test data, credentials, and private probe state are removed on exit\n' >>"$GITHUB_STEP_SUMMARY"
           printf 'No public endpoint or paid hosting resource was created\n' >>"$GITHUB_STEP_SUMMARY"

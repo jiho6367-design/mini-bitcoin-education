@@ -118,7 +118,15 @@ class GunicornShutdownTests(unittest.TestCase):
         event = threading.Event()
         runtime = SimpleNamespace(stop_event=event, close=Mock())
         basic = SimpleNamespace(close=Mock())
-        worker = SimpleNamespace(wsgi=SimpleNamespace(extensions={"education": runtime, "practice_store": basic}), handle_exit=Mock())
+        assessment = SimpleNamespace(close=Mock())
+        lab = SimpleNamespace(store=SimpleNamespace(close=Mock()))
+        extensions = {
+            "education": runtime,
+            "practice_store": basic,
+            "assessment_store": assessment,
+            "assessment_lab_manager": lab,
+        }
+        worker = SimpleNamespace(wsgi=SimpleNamespace(extensions=extensions), handle_exit=Mock())
         previous = Mock(side_effect=lambda *_args: self.assertTrue(event.is_set()))
         with patch.object(signal, "getsignal", return_value=previous), patch.object(signal, "signal") as install:
             self.config.post_worker_init(worker)
@@ -130,9 +138,13 @@ class GunicornShutdownTests(unittest.TestCase):
         worker.handle_exit.assert_not_called()
         runtime.close.assert_not_called()
         basic.close.assert_not_called()
+        assessment.close.assert_not_called()
+        lab.store.close.assert_not_called()
         self.config.worker_exit(None, worker)
         runtime.close.assert_called_once()
         basic.close.assert_called_once()
+        assessment.close.assert_called_once()
+        lab.store.close.assert_called_once()
 
     def test_sigterm_without_education_still_preserves_the_gunicorn_handler(self):
         previous = Mock()

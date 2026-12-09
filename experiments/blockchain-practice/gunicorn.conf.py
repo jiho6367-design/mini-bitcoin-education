@@ -39,6 +39,12 @@ def worker_exit(_server, worker):
     runtime = app.extensions.get("education")
     if runtime is not None:
         runtime.close()
+    assessment = app.extensions.get("assessment_store")
+    if assessment is not None:
+        assessment.close()
+    lab = app.extensions.get("assessment_lab_manager")
+    if lab is not None:
+        lab.store.close()
     store = app.extensions.get("practice_store")
     if store is not None:
         store.close()

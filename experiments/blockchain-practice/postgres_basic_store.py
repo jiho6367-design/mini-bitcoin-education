@@ -8,24 +8,24 @@ from storage import RevisionConflict, StorageError, timestamp
 
 
 class BasicStore:
-    def __init__(self, backend, *, max_practices=500):
+    def __init__(self, backend, *, max_practices=500, table_name="practices"):
         self.backend = backend
         self.path = "postgresql:" + backend.schema_name("basic")
         self.max_practices = max_practices
         self._lock = backend.lock
-        self._table = backend.table("basic", "practices")
+        self._table = backend.table("basic", table_name)
         expected = {"id": "text", "revision": "int8", "created_at": "text",
                     "saved_at": "text", "payload": "text", "digest": "text"}
         try:
             with backend.transaction(write=True) as connection:
-                backend.validate_table(connection, "basic", "practices", expected)
+                backend.validate_table(connection, "basic", table_name, expected)
                 connection.execute(
                     f"CREATE TABLE IF NOT EXISTS {self._table} ("
                     "id TEXT PRIMARY KEY, revision BIGINT NOT NULL CHECK(revision>=0), "
                     "created_at TEXT NOT NULL, saved_at TEXT NOT NULL, "
                     "payload TEXT NOT NULL, digest TEXT NOT NULL)"
                 )
-                backend.validate_table(connection, "basic", "practices", expected)
+                backend.validate_table(connection, "basic", table_name, expected)
         except PostgresBackendError:
             raise StorageError("기초 실습 저장소를 초기화하지 못했습니다. DB 연결과 저장 형식을 확인하세요.") from None
 

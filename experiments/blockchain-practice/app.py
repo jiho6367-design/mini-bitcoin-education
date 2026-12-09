@@ -166,7 +166,7 @@ def create_app(config=None, *, database_path=None):
         if expected is not None:
             integer(expected, "실습 버전")
         with g.practice.lock:
-            result = manager.mutate(g.practice, expected, action, allow_tamper=allow_tamper)
+            result = g.practice_manager.mutate(g.practice, expected, action, allow_tamper=allow_tamper)
             data, status = result if isinstance(result, tuple) else (result, 200)
             return response(data, status)
 
@@ -184,16 +184,20 @@ def create_app(config=None, *, database_path=None):
                 and not request.path.startswith("/api/hashcash-native/")
                 and request.path != "/api/health"):
             g.practice = manager.get(request.cookies.get(COOKIE_NAME))
+            g.practice_manager = manager
 
     @app.after_request
     def protect_response(r):
-        if request.path.startswith("/api/"):
+        in_assessment_lab = request.path.startswith("/assessment/lab/")
+        if request.path.startswith("/api/") or in_assessment_lab:
             r.headers["Cache-Control"] = "no-store"
         r.headers["X-Content-Type-Options"] = "nosniff"
+        if in_assessment_lab:
+            r.headers["Referrer-Policy"] = "no-referrer"
         p = getattr(g, "practice", None)
         if p:
             r.headers["X-Practice-Revision"] = str(getattr(g, "response_revision", p.revision))
-            if request.cookies.get(COOKIE_NAME) != p.id:
+            if not in_assessment_lab and request.cookies.get(COOKIE_NAME) != p.id:
                 r.set_cookie(COOKIE_NAME, p.id, max_age=365 * 24 * 60 * 60,
                              httponly=True, secure=request.is_secure, samesite="Lax", path="/")
         return r
@@ -632,6 +636,12 @@ def create_app(config=None, *, database_path=None):
 
     backend = app.extensions.get("postgres_backend")
     try:
+        from assessment import register_assessment
+        register_assessment(app)
+
+        from assessment_lab import register_assessment_lab
+        register_assessment_lab(app)
+
         # Keep the prior deployment's writer lease if link migration fails.
         # Claiming and migrating commit together, fencing old writes only once ready.
         with backend.transaction(write=True) if backend is not None else nullcontext():
@@ -645,6 +655,12 @@ def create_app(config=None, *, database_path=None):
         runtime = app.extensions.get("education")
         if runtime is not None:
             runtime.close()
+        assessment = app.extensions.get("assessment_store")
+        if assessment is not None:
+            assessment.close()
+        lab = app.extensions.get("assessment_lab_manager")
+        if lab is not None:
+            lab.store.close()
         store.close()
         raise
 

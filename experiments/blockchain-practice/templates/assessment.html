@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>블록체인 실습 평가</title>
+    <script src="/static/theme.js"></script>
+    <link rel="stylesheet" href="/static/assessment.css" />
+    <script src="/static/assessment.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#assessment-main">본문으로 바로가기</a>
+    <header class="assessment-bar">
+      <div class="assessment-bar-inner">
+        <div class="assessment-brand">
+          <span class="assessment-mark" aria-hidden="true">₿</span>
+          <span>블록체인 실습실</span>
+        </div>
+        <span class="assessment-label">학습 평가</span>
+      </div>
+    </header>
+    <main id="assessment-main" class="assessment-shell" data-code="{{ invite_code }}" tabindex="-1">
+      <noscript><p class="assessment-panel">이 평가는 JavaScript를 켜고 새로고침한 뒤 참여할 수 있습니다.</p></noscript>
+      <div id="assessment-load" class="assessment-panel">
+        <h1 id="assessment-load-title">학습 평가</h1>
+        <p id="assessment-load-status" role="status">평가를 불러오는 중입니다.</p>
+        <button type="button" id="assessment-retry" hidden>다시 연결</button>
+      </div>
+      <div id="assessment-workspace" hidden>
+        <div class="assessment-context">
+          <span id="assessment-round"></span>
+          <span id="assessment-participant"></span>
+        </div>
+        <div class="assessment-layout">
+          <nav id="assessment-progress" class="assessment-progress assessment-panel" aria-label="평가 순서"></nav>
+          <div class="assessment-content">
+            <div id="assessment-status" class="assessment-status" role="status"></div>
+            <div id="assessment-issue" class="assessment-issue" hidden></div>
+            <section id="assessment-stage" class="assessment-panel assessment-stage" aria-labelledby="assessment-stage-title"></section>
+          </div>
+        </div>
+      </div>
+    </main>
+    <dialog id="assessment-submit" aria-labelledby="assessment-submit-title">
+      <form method="dialog">
+        <h2 id="assessment-submit-title">응답을 제출할까요?</h2>
+        <p id="assessment-submit-summary"></p>
+        <p>제출하면 응답을 수정할 수 없습니다.</p>
+        <div class="assessment-actions">
+          <button type="submit" class="secondary" value="back" autofocus>계속 작성</button>
+          <button type="submit" value="submit">최종 제출</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

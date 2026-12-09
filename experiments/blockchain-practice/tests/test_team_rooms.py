@@ -231,7 +231,7 @@ class PostgresTeamRoomsTests(TeamRoomContracts, unittest.TestCase):
             if self.backend is not None:
                 self.backend.close()
             try:
-                for kind in ("education", "basic", "control"):
+                for kind in ("survey", "education", "basic", "control"):
                     self.admin.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(
                         sql.Identifier(self.prefix + "_" + kind)))
             finally:

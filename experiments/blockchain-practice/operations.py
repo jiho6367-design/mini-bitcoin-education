@@ -197,14 +197,17 @@ class PracticeManager:
         return p
 
     def get(self, token):
+        return self.find(token) or self.create()
+
+    def find(self, token):
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
-            return self.create()
+            return None
         with self.lock:
             if token not in self.practices:
                 for _ in range(3):
                     record = self.store.read(token)
                     if record is None:
-                        return self.create()
+                        return None
                     restored = self._restore(record)
                     if restored.job_cancelled_on_restore:
                         try:
@@ -221,6 +224,20 @@ class PracticeManager:
         # new practice from an existing one takes those locks in the opposite order.
         self.refresh(practice)
         return practice
+
+    def create_named(self, practice_id, make_network):
+        """Create one isolated practice for a server-derived key."""
+        with self.lock:
+            if practice_id in self.practices or self.store.read(practice_id) is not None:
+                return
+            practice = Practice(practice_id, make_network(), 0, "")
+            try:
+                practice.saved_at = self.store.create(practice_id, practice.payload())
+            except StorageError:
+                if self.store.read(practice_id) is None:
+                    raise
+            else:
+                self.practices[practice_id] = practice
 
     @staticmethod
     def _adopt(practice, restored):

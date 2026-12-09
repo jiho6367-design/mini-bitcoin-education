@@ -1,4 +1,4 @@
-"""Real PostgreSQL contracts; each test owns three disposable random schemas.
+"""Real PostgreSQL contracts; each test owns disposable random schemas.
 
 Set TEST_POSTGRES_URL to an explicitly designated test database. No hosted
 database is discovered automatically, and no production schema is ever dropped.
@@ -86,7 +86,7 @@ class PostgresDeploymentTests(unittest.TestCase):
         finally:
             if self.admin is not None:
                 try:
-                    for kind in ("education", "basic", "control"):
+                    for kind in ("survey", "education", "basic", "control"):
                         schema = self.schema_prefix + "_" + kind
                         self.admin.execute(self.sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(
                             self.sql.Identifier(schema)))
@@ -415,6 +415,68 @@ class PostgresDeploymentTests(unittest.TestCase):
                                          (practice,)).fetchone()
         self.assertEqual(current["checkpoint"], corrupt)
         self.assertEqual(current["digest"], raw["digest"])
+
+    def test_survey_draft_and_submission_survive_replacement_with_isolated_labs(self):
+        from assessment import PARTICIPANT_COOKIE
+
+        def assessment(client, method, path, body=None, status=200):
+            response = client.open("/assessment" + path, method=method, json=body,
+                                   headers={"Origin": "http://localhost"})
+            self.assertEqual(response.status_code, status, response.get_data(as_text=True))
+            return response.get_json()
+
+        def stage(session, data):
+            return {"code": round_["code"], "phase": session["phase"], "revision": session["revision"], "data": data}
+
+        def advance(client, session, data):
+            return assessment(client, "POST", "/api/advance", stage(session, data))["session"]
+
+        def login(client):
+            assessment(client, "POST", "/api/admin/login", {"password": TEACHER_SECRET})
+
+        original = self.client
+        login(original)
+        round_ = assessment(original, "POST", "/api/admin/rounds", {"title": "PostgreSQL 평가"})["round"]
+        query = f"?code={round_['code']}"
+        participant = {"code": round_["code"], "nickname": "참가자", "experience": "none"}
+        session = assessment(original, "POST", "/api/join", participant)["session"]
+        session = advance(original, session, {"answers": ["사전 기록"]})
+        assessment(original, "POST", "/lab/open", {"code": round_["code"]})
+        assessment(original, "POST", "/lab/api/wallets" + query, {"name": "평가 지갑"})
+        basic = self.call("GET", "/api/wallets")
+        self.assertNotIn("평가 지갑", {wallet["name"] for wallet in basic})
+        other = self.app.test_client()
+        self.assertIsNone(assessment(other, "GET", "/api/session" + query)["session"])
+        assessment(other, "GET", "/lab/api/wallets" + query, status=403)
+        draft = assessment(original, "PUT", "/api/draft", stage(session, {"pending": "대기 중"}))["session"]
+        owner = original.get_cookie(PARTICIPANT_COOKIE, path="/assessment").value
+
+        _, replacement = self.make_app()
+        replacement.set_cookie(PARTICIPANT_COOKIE, owner, path="/assessment")
+        self.assertEqual(assessment(replacement, "GET", "/api/session" + query)["session"], draft)
+        self.assertIn("평가 지갑", {wallet["name"] for wallet in assessment(replacement, "GET", "/lab/api/wallets" + query)})
+        fenced = assessment(original, "PUT", "/api/draft", stage(draft, {"pending": "오래된 쓰기"}), status=503)
+        self.assertEqual(fenced["code"], "ASSESSMENT_STORAGE_ERROR")
+
+        task2 = advance(replacement, draft, {"outcome": "incomplete"})
+        assessment(replacement, "POST", "/lab/prepare", {"code": round_["code"]})
+        prepared = assessment(replacement, "GET", "/lab/api/nodes/A/chain" + query + "&variant=prepared")
+        self.assertTrue(prepared["valid"])
+        self.assertEqual(prepared["height"], 2)
+        nonce = advance(replacement, task2, {"outcome": "assisted"})
+        post = advance(replacement, nonce, {"outcome": "incomplete"})
+        submitted = advance(replacement, post, {"answers": ["사후 기록"]})
+        self.assertEqual(submitted["phase"], "submitted")
+
+        _, latest = self.make_app()
+        latest.set_cookie(PARTICIPANT_COOKIE, owner, path="/assessment")
+        self.assertEqual(assessment(latest, "GET", "/api/session" + query)["session"], submitted)
+        login(latest)
+        row = assessment(latest, "GET", f"/api/admin/rounds/{round_['id']}/responses")["responses"][0]
+        self.assertEqual(row["records"]["pre"]["answers"][0], "사전 기록")
+        self.assertEqual(row["records"]["task1"]["pending"], "대기 중")
+        self.assertTrue(row["records"]["task2"]["prepared"])
+        self.assertEqual(row["records"]["post"]["answers"][0], "사후 기록")
 
 
 if __name__ == "__main__":

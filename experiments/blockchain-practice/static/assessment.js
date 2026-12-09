@@ -1,0 +1,772 @@
+const phases = [
+  { key: "pre", name: "사전 평가", minutes: 5 },
+  { key: "task1", name: "거래·채굴", minutes: 10 },
+  { key: "task2", name: "변조·복구", minutes: 10 },
+  { key: "nonce", name: "넌스 찾기", minutes: 10 },
+  { key: "post", name: "사후 평가", minutes: 5 },
+  { key: "submitted", name: "제출 완료" },
+];
+const outcomes = [
+  ["independent", "독립 완료"],
+  ["assisted", "도움 후 완료"],
+  ["incomplete", "미완료"],
+];
+const usabilityItems = [
+  "다음에 누를 메뉴나 버튼을 쉽게 찾을 수 있었다.",
+  "화면 안내와 사진이 실습을 따라가는 데 도움이 됐다.",
+  "화면에 나온 결과의 의미를 이해하기 쉬웠다.",
+];
+const afterAction = "관찰한 결과만 기록하세요. 확인하지 못한 항목은 비워 둘 수 있습니다.";
+const nonceMessage = "mini-bitcoin-nonce-study-01";
+const $ = (id) => document.getElementById(id);
+const code = $("assessment-main").dataset.code;
+const statusArea = $("assessment-status");
+const issueArea = $("assessment-issue");
+const dialog = $("assessment-submit");
+const state = {
+  round: null,
+  session: null,
+  draft: null,
+  localAvailable: true,
+  pending: null,
+  saveTimer: 0,
+  clock: 0,
+  busy: false,
+  conflict: null,
+  retryMessage: "",
+};
+
+function node(tag, attrs = {}, ...children) {
+  const result = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) result.setAttribute(name, value);
+  result.append(...children);
+  return result;
+}
+
+function paragraph(text, className = "") {
+  return node("p", className ? { class: className } : {}, text);
+}
+
+function action(label, handler, secondary = true) {
+  const button = node("button", { type: "button" }, label);
+  if (secondary) button.classList.add("secondary");
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function setStatus(message, stateName = "") {
+  if (statusArea.textContent !== message) statusArea.textContent = message;
+  statusArea.dataset.state = stateName;
+}
+
+function errorText(result, fallback) {
+  if (typeof result?.message === "string") return result.message;
+  if (typeof result?.error === "string" && /[가-힣]/u.test(result.error)) return result.error;
+  return fallback;
+}
+
+async function request(path, method = "GET", data) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const options = {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    };
+    if (data !== undefined) {
+      options.headers = { "Content-Type": "application/json" };
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch(path, options);
+    const result = await response.json().catch(() => ({}));
+    return { ...result, ok: response.ok && result.ok === true, httpStatus: response.status };
+  } catch {
+    return { ok: false, httpStatus: 0 };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+function sessionRequest() {
+  return request("/assessment/api/session?" + new URLSearchParams({ code }));
+}
+
+function emptyUsability(value) {
+  return {
+    ratings: Array.from({ length: 3 }, (_, index) => value?.ratings?.[index] ?? null),
+    stuck: String(value?.stuck ?? ""),
+    help: String(value?.help ?? ""),
+  };
+}
+
+function nonceResult(value) {
+  return {
+    nonce: String(value?.nonce ?? ""),
+    hash: String(value?.hash ?? ""),
+    attempts: String(value?.attempts ?? ""),
+  };
+}
+
+function normalize(data, session) {
+  if (session.phase === "pre" || session.phase === "post") {
+    const answers = Array.from({ length: 6 }, (_, index) => String(data?.answers?.[index] ?? ""));
+    if (session.phase === "pre") return { answers };
+    return {
+      answers,
+      usability: {
+        basic: emptyUsability(data?.usability?.basic),
+        nonce: emptyUsability(data?.usability?.nonce),
+      },
+    };
+  }
+  const outcome = data?.outcome ?? "";
+  const help = String(data?.help ?? "");
+  if (session.phase === "task1") {
+    return { outcome, pending: String(data?.pending ?? ""), confirmed: String(data?.confirmed ?? ""), help };
+  }
+  if (session.phase === "task2") {
+    return {
+      outcome, failure: String(data?.failure ?? ""), recovery: String(data?.recovery ?? ""),
+      help, prepared: session.data?.prepared === true,
+    };
+  }
+  if (session.phase === "nonce") return { outcome, d2: nonceResult(data?.d2), d3: nonceResult(data?.d3), help };
+  return {};
+}
+
+function storageKey() {
+  return "blockchain-assessment-draft:" + state.round.id + ":" + state.session.id;
+}
+
+function readLocal() {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey()));
+  } catch {
+    state.localAvailable = false;
+    return null;
+  }
+}
+
+function persistLocal() {
+  if (!state.session || !state.localAvailable) return;
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify({
+      phase: state.session.phase,
+      revision: state.session.revision,
+      data: state.draft,
+    }));
+  } catch {
+    state.localAvailable = false;
+  }
+}
+
+function clearLocal(savedPhase, savedData) {
+  const cache = readLocal();
+  if (cache?.phase !== savedPhase || !same(cache.data, savedData)) return;
+  try {
+    localStorage.removeItem(storageKey());
+  } catch {
+    state.localAvailable = false;
+  }
+}
+
+function same(first, second) {
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+function dirty() {
+  return !same(state.draft, normalize(state.session.data, state.session));
+}
+
+function canWrite() {
+  return Boolean(state.round?.open && state.session && state.session.phase !== "submitted" && !state.conflict);
+}
+
+function scheduleSave() {
+  window.clearTimeout(state.saveTimer);
+  state.saveTimer = window.setTimeout(() => void saveDraft(), 650);
+}
+
+function updateDraft(edit) {
+  if (!canWrite() || state.busy) return;
+  edit(state.draft);
+  persistLocal();
+  setStatus(state.localAvailable ? "이 기기에 임시 저장됨 · 서버 저장 대기" : "서버 저장 대기", "pending");
+  updateNonceProof();
+  scheduleSave();
+}
+
+function requestData() {
+  return {
+    code, phase: state.session.phase, revision: state.session.revision,
+    data: structuredClone(state.draft),
+  };
+}
+
+function updateControls() {
+  const disabled = !canWrite() || state.busy;
+  const fields = $("assessment-fields");
+  if (fields) fields.disabled = disabled;
+  const next = $("assessment-next");
+  if (next) next.disabled = disabled;
+}
+
+function summarizeDraft(phase, draft, questions = []) {
+  if (phase === "pre" || phase === "post") {
+    const answers = draft.answers.map((answer, index) =>
+      `${index + 1}. ${questions[index]?.text ?? "문항"}\n${answer || "(미응답)"}`);
+    if (phase === "post") {
+      for (const [mode, label] of [["basic", "기초 실습"], ["nonce", "넌스 찾기"]]) {
+        const values = draft.usability[mode];
+        answers.push(`${label}\n평점: ${values.ratings.map((value) => value ?? "-").join(", ")}\n막힌 부분: ${values.stuck}\n도움: ${values.help}`);
+      }
+    }
+    return answers.join("\n\n");
+  }
+  const copy = { ...draft };
+  delete copy.prepared;
+  return JSON.stringify(copy, null, 2);
+}
+
+function showIssue() {
+  issueArea.replaceChildren();
+  issueArea.hidden = !state.conflict && !state.retryMessage && state.round?.open !== false;
+  if (issueArea.hidden) return;
+  if (state.round?.open === false) {
+    issueArea.append(paragraph("진행자가 평가를 마감했습니다. 저장된 진행 상태를 확인할 수 있습니다."));
+  }
+  if (state.retryMessage) {
+    issueArea.append(paragraph(state.retryMessage));
+    if (canWrite() && dirty()) {
+      issueArea.append(action("저장 다시 시도", () => void saveDraft()));
+    }
+  }
+  if (!state.conflict) return;
+  const { latest, phase, local, questions } = state.conflict;
+  if (state.round.open) {
+    issueArea.append(paragraph(latest?.phase === phase
+      ? "다른 화면에서 이 단계의 응답을 저장했습니다. 어떤 응답으로 계속할지 선택하세요."
+      : "다른 화면에서 다음 단계로 진행했습니다. 이 탭에서 작성한 내용은 아래에서 복사할 수 있습니다."));
+  }
+  if (local) {
+    const copy = node("textarea", { readonly: "", rows: "5", "aria-label": "이 탭의 미반영 초안" });
+    copy.value = summarizeDraft(phase, local, questions);
+    issueArea.append(node("details", {}, node("summary", {}, "이 탭의 초안 보기"), copy));
+  }
+  if (!latest || !state.round.open) {
+    if (!latest) issueArea.append(action("서버 상태 다시 확인", () => void refreshConflict()));
+    return;
+  }
+  const choices = node("div", { class: "assessment-actions" },
+    action("서버 응답으로 계속", () => resolveConflict(false)));
+  if (latest.phase === phase && phase !== "submitted") {
+    choices.append(action("이 탭 응답으로 계속", () => resolveConflict(true)));
+  }
+  issueArea.append(choices);
+}
+
+function rememberConflict(latest, phase, local, questions) {
+  state.conflict = { latest, phase, local, questions };
+  state.retryMessage = "";
+  setStatus("응답 확인 필요", "error");
+  showIssue();
+  updateControls();
+}
+
+async function refreshConflict() {
+  const current = state.conflict;
+  const response = await sessionRequest();
+  if (!response.ok || !response.session || state.conflict !== current) return;
+  state.round = response.round;
+  rememberConflict(response.session, current.phase, current.local, current.questions);
+}
+
+function resolveConflict(keepLocal) {
+  const { latest, phase, local } = state.conflict;
+  if (!keepLocal) clearLocal(phase, local);
+  state.conflict = null;
+  state.session = latest;
+  state.draft = normalize(keepLocal ? local : latest.data, latest);
+  if (keepLocal) persistLocal();
+  renderStage(true);
+  if (keepLocal) scheduleSave();
+}
+
+function handleWriteError(reply, fallback) {
+  if (reply.code === "ROUND_CLOSED") {
+    state.round.open = false;
+    if (dirty()) rememberConflict(reply.session, state.session.phase, structuredClone(state.draft), state.session.questions);
+    setStatus("평가 마감", "error");
+  } else if (reply.httpStatus === 409) {
+    rememberConflict(reply.session, state.session.phase, structuredClone(state.draft), state.session.questions);
+    if (!reply.session) void refreshConflict();
+  } else {
+    state.retryMessage = errorText(reply, fallback);
+    setStatus(state.localAvailable ? "이 기기에 초안 유지 · 서버 저장 확인 필요" : "서버 저장 확인 필요", "error");
+  }
+  showIssue();
+  updateControls();
+}
+
+function saveDraft() {
+  if (state.pending) return state.pending;
+  if (!canWrite() || !dirty()) return Promise.resolve(true);
+  const sending = requestData();
+  setStatus("서버에 저장 중", "pending");
+  state.pending = request("/assessment/api/draft", "PUT", sending).then((reply) => {
+    if (!reply.ok) {
+      handleWriteError(reply, "서버에 연결하지 못했습니다. 연결을 확인한 뒤 다시 저장하세요.");
+      return false;
+    }
+    state.session = reply.session;
+    state.retryMessage = "";
+    updateNonceProof();
+    if (dirty()) {
+      persistLocal();
+      setStatus("서버 저장 대기", "pending");
+      scheduleSave();
+    } else {
+      clearLocal(sending.phase, sending.data);
+      setStatus("서버에 저장됨", "saved");
+    }
+    showIssue();
+    return true;
+  }).finally(() => {
+    state.pending = null;
+  });
+  return state.pending;
+}
+
+function restoreSession(session, focusStage = false) {
+  state.session = session;
+  state.draft = normalize(session.data, session);
+  state.conflict = null;
+  state.retryMessage = "";
+  $("assessment-load").hidden = true;
+  $("assessment-workspace").hidden = false;
+  const cache = readLocal();
+  if (cache?.data) {
+    const samePhase = cache.phase === session.phase;
+    const cachedDraft = samePhase ? normalize(cache.data, session) : cache.data;
+    if (samePhase && same(cachedDraft, state.draft)) {
+      clearLocal(cache.phase, cache.data);
+    } else if (samePhase && cache.revision === session.revision && state.round.open) {
+      state.draft = cachedDraft;
+      scheduleSave();
+    } else {
+      state.conflict = { latest: session, phase: cache.phase, local: cachedDraft };
+    }
+  }
+  renderStage(focusStage);
+}
+
+function field(labelText, value, handler, options = {}) {
+  const { long = true, maxLength = 1000, numeric = false, rows = 3 } = options;
+  const input = node(long ? "textarea" : "input", { maxlength: String(maxLength) });
+  if (long) input.rows = rows;
+  else input.type = "text";
+  if (numeric) input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.value = value;
+  input.addEventListener("input", () => updateDraft((draft) => handler(draft, input.value)));
+  return node("label", { class: "assessment-field" }, labelText, input);
+}
+
+function helpField() {
+  return field("받은 도움 또는 막힌 부분 (선택)", state.draft.help, (draft, value) => {
+    draft.help = value;
+  });
+}
+
+function radio(name, value, text, selected, onChange, required = false) {
+  const input = node("input", { type: "radio", name, value: String(value) });
+  input.checked = selected === value;
+  input.required = required;
+  input.addEventListener("change", () => {
+    if (input.checked) updateDraft((draft) => onChange(draft, value));
+  });
+  return node("label", { class: "assessment-option" }, input, text);
+}
+
+function outcomeField() {
+  const options = node("div", { class: "assessment-options" }, ...outcomes.map(([value, label]) =>
+    radio("outcome", value, label, state.draft.outcome, (draft, next) => { draft.outcome = next; }, true)));
+  return node("fieldset", { class: "assessment-box" },
+    node("legend", {}, "실습 결과"),
+    paragraph("화면 안내는 모두 사용할 수 있습니다. 팀원이나 진행자의 개별 도움을 받았다면 ‘도움 후 완료’를 선택하세요.", "assessment-note"),
+    options);
+}
+
+function questionFields() {
+  const questions = state.session.questions ?? [];
+  return questions.map(({ text }, index) =>
+    node("div", { class: "assessment-question" }, field(
+      `${index + 1}. ${text}`,
+      state.draft.answers[index] ?? "",
+      (draft, value) => { draft.answers[index] = value; },
+      { maxLength: 1500 },
+    )));
+}
+
+function photoGuide(file, caption, description) {
+  const picture = node("img", {
+    src: "/static/assessment-media/" + file + ".png",
+    alt: description, loading: "lazy",
+  });
+  const figure = node("figure", {}, picture, node("figcaption", {}, description));
+  picture.addEventListener("error", () => {
+    figure.replaceChildren(paragraph("사진을 불러오지 못했습니다. 위의 글 안내를 따라 진행하세요.", "assessment-note"));
+  });
+  return node("details", { class: "assessment-guide" }, node("summary", {}, caption), figure);
+}
+
+function taskGuide(title, steps, guide) {
+  return node("section", { class: "assessment-box" }, node("h2", {}, title),
+    node("ol", {}, ...steps.map((step) => node("li", {}, step))), guide);
+}
+
+async function launchLab(kind) {
+  if (!canWrite() || state.busy) return;
+  state.busy = true;
+  updateControls();
+  window.clearTimeout(state.saveTimer);
+  let saved = await saveDraft();
+  if (saved && canWrite() && dirty()) saved = await saveDraft();
+  if (!saved && !canWrite()) {
+    state.busy = false;
+    updateControls();
+    return;
+  }
+  if (!saved && !state.localAvailable) {
+    state.busy = false;
+    updateControls();
+    return;
+  }
+  const result = await request("/assessment/lab/" + kind, "POST", { code });
+  if (result.ok && typeof result.url === "string" && result.url.startsWith("/assessment/lab/basic?")) {
+    window.location.assign(result.url);
+    return;
+  }
+  state.busy = false;
+  if (result.httpStatus === 409) handleWriteError(result);
+  else {
+    state.retryMessage = errorText(result, "실습을 열지 못했습니다. 평가의 연결 상태를 확인한 뒤 다시 시도하세요.");
+    showIssue();
+  }
+  updateControls();
+}
+
+function taskFields(phase) {
+  if (phase === "task1") {
+    return [
+      taskGuide("20코인 송금을 블록에 기록하기", [
+        "두 지갑을 만들고 첫 지급을 채굴로 확정하세요. 보상은 Node A 채굴자 지갑으로 설정하세요.",
+        "첫 지갑에서 둘째 지갑으로 20코인을 작성·서명·제출하세요.",
+        "채굴 전 대기열 상태와 확정 잔액을 확인하세요. 송금이 든 블록을 채굴한 뒤 두 지갑의 잔액과 블록 기록을 확인하세요.",
+        "채굴 결과의 ‘블록 검증 결과 보기’에서 방금 생성한 블록의 검사 항목을 확인하세요.",
+      ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
+      node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기", () => void launchLab("open"), false)),
+      paragraph(afterAction, "assessment-note"),
+      field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }),
+      field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }),
+      outcomeField(), helpField(),
+    ];
+  }
+  const canPrepare = state.session.can_prepare === true;
+  const launch = state.draft.prepared
+    ? "준비된 실습 다시 열기"
+    : canPrepare ? "앞 과제가 미완료라면 준비된 실습 열기" : "앞 단계의 기초 실습 열기";
+  const links = node("div", { class: "assessment-actions" }, action(launch,
+    () => void launchLab(state.draft.prepared || canPrepare ? "prepare" : "open"), false));
+  return [
+    taskGuide("변조 실패와 동기화로 복구 확인하기", [
+      "관찰 노드를 Node B로 바꾸고 송금이 담긴 블록과 서명된 송금 거래를 고르세요.",
+      "거래 금액을 바꾸고 ‘내용만 변경’을 선택하세요. ‘대상 확인 후 변조’를 눌러 실행하고 표시된 검사 결과와 이유를 읽으세요.",
+      "‘다른 노드와 동기화’를 누르세요. ‘노드·동기화’에서 Node B의 체인 유효 여부와 Node A와 B의 끝 블록 해시를 비교하세요.",
+    ], photoGuide("validation", "블록·변조 화면 사진 안내", "블록·변조 메뉴에서 변조할 거래와 항목을 선택합니다.")),
+    photoGuide("recovery", "검증 결과와 복구 화면 사진 안내", "블록과 검증 결과의 다른 노드와 동기화 버튼을 찾습니다."),
+    links,
+    ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
+    paragraph(afterAction, "assessment-note"),
+    field("변조 뒤 실패한 검사와 이유", state.draft.failure, (draft, value) => { draft.failure = value; }),
+    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }),
+    outcomeField(), helpField(),
+  ];
+}
+
+function nonceResultFields(difficulty) {
+  const key = "d" + difficulty;
+  return node("fieldset", { class: "assessment-box" }, node("legend", {}, "난이도 " + difficulty),
+    field("찾은 넌스", state.draft[key].nonce, (draft, value) => { draft[key].nonce = value; },
+      { long: false, numeric: true, maxLength: 32 }),
+    field("SHA-256 해시", state.draft[key].hash, (draft, value) => { draft[key].hash = value; },
+      { long: false, maxLength: 64 }),
+    field("시도 횟수", state.draft[key].attempts, (draft, value) => { draft[key].attempts = value; },
+      { long: false, numeric: true, maxLength: 32 }),
+    node("p", { id: "assessment-proof-" + difficulty, class: "assessment-note" }),
+  );
+}
+
+function updateNonceProof(reported) {
+  if (state.session?.phase !== "nonce") return;
+  for (const number of [2, 3]) {
+    const element = $("assessment-proof-" + number);
+    if (!element) continue;
+    const key = "d" + number;
+    const current = state.draft[key];
+    const stored = state.session.data?.[key];
+    if (!current.nonce || !current.hash) element.textContent = "넌스와 해시를 입력하면 서버에서 확인합니다.";
+    else if (!reported && (current.nonce !== stored?.nonce || current.hash !== stored?.hash)) {
+      element.textContent = "서버 확인 대기";
+    } else {
+      const proof = (reported ?? state.session.proof)?.[number];
+      element.textContent = proof ? "서버에서 입력과 난이도 조건을 확인했습니다." : "넌스와 해시가 조건에 맞는지 다시 확인하세요.";
+    }
+  }
+}
+
+function nonceFields() {
+  const link = node("a", {
+    href: "/hashcash", target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
+  }, "넌스 찾기 열기 (새 탭)");
+  link.addEventListener("click", (event) => {
+    if (!canWrite() || state.busy) event.preventDefault();
+  });
+  return [
+    taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
+      "넌스 찾기 화면에서 아래 메시지를 입력하고, 연산 방식은 CPU, 시작 넌스는 0으로 설정하세요.",
+      "난이도 2로 탐색하고 ‘해시 다시 검증’을 눌러 넌스, 해시, 시도 횟수를 기록하세요.",
+      "같은 메시지, 연산 방식, 시작 넌스로 난이도 3도 탐색하고 결과를 기록하세요.",
+    ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 연산 방식, 시작 넌스 입력 위치를 찾습니다.")),
+    node("p", { class: "assessment-callout" }, "사용할 메시지 ", node("code", {}, nonceMessage)),
+    node("div", { class: "assessment-actions" }, link),
+    paragraph("이 탭으로 돌아와 결과를 적으세요. 끝내지 못했다면 확인한 값만 적고 ‘미완료’를 선택할 수 있습니다.", "assessment-note"),
+    node("div", { class: "assessment-results" }, nonceResultFields(2), nonceResultFields(3)),
+    outcomeField(), helpField(),
+  ];
+}
+
+function usabilityFields(mode, title) {
+  const data = state.draft.usability[mode];
+  return node("section", { class: "assessment-box assessment-form" },
+    node("h2", {}, title),
+    paragraph("1 전혀 그렇지 않다 · 2 그렇지 않다 · 3 보통 · 4 그렇다 · 5 매우 그렇다", "assessment-scale"),
+    ...usabilityItems.map((text, index) => {
+      const choices = [1, 2, 3, 4, 5];
+      if (index === 1) choices.push(0);
+      const controls = choices.map((value) =>
+        radio(mode + "-rating-" + index, value, value === 0 ? "보지 않음" : String(value), data.ratings[index],
+          (draft, next) => {
+            draft.usability[mode].ratings[index] = next;
+            clear.hidden = false;
+          }));
+      const clear = action("선택 지우기", () => {
+        for (const label of controls) label.querySelector("input").checked = false;
+        updateDraft((draft) => { draft.usability[mode].ratings[index] = null; });
+        clear.hidden = true;
+        controls[0].querySelector("input").focus();
+      });
+      clear.hidden = data.ratings[index] === null;
+      const options = node("div", { class: "assessment-options" }, ...controls, clear);
+      return node("fieldset", { class: "assessment-box" }, node("legend", {}, text), options);
+    }),
+    field("어느 화면에서 막혔나요? (선택)", data.stuck, (draft, value) => { draft.usability[mode].stuck = value; }),
+    field("어떤 도움을 받았나요? (선택)", data.help, (draft, value) => { draft.usability[mode].help = value; }),
+  );
+}
+
+function populateClock(minutes) {
+  const element = node("div", { class: "assessment-clock", role: "timer" });
+  const start = Number(state.session.phase_started_at ?? state.session.started_at);
+  function tick() {
+    if (!(start > 0)) {
+      element.textContent = `권장 시간 ${minutes}분`;
+      return;
+    }
+    const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));
+    const time = Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0");
+    element.textContent = `경과 ${time} · 권장 ${minutes}분`;
+  }
+  tick();
+  state.clock = window.setInterval(tick, 1000);
+  return element;
+}
+
+function renderProgress(index) {
+  const items = phases.map(({ name }, position) => {
+    const label = node("li", {}, node("span", { class: "assessment-step-number", "aria-hidden": "true" },
+      position < index ? "✓" : String(position + 1)), name);
+    if (position === index) label.setAttribute("aria-current", "step");
+    if (position < index) label.dataset.complete = "";
+    return label;
+  });
+  $("assessment-progress").replaceChildren(node("ol", {}, ...items));
+}
+
+function finishNote(phase) {
+  if (phase === "post") return "작성한 답안과 선택한 의견을 함께 제출합니다.";
+  return "다음 단계로 넘어가면 이 단계의 응답은 수정할 수 없습니다.";
+}
+
+function openSubmitDialog() {
+  const marks = state.draft.answers.filter((answer) => answer.trim()).length;
+  $("assessment-submit-summary").textContent =
+    `사후 평가 6문항 중 ${marks}개를 작성했습니다. 빈 칸은 비워 둔 상태로 제출됩니다.`;
+  dialog.returnValue = "";
+  dialog.showModal();
+}
+
+function renderStage(focusStage = false) {
+  window.clearInterval(state.clock);
+  const { phase, nickname } = state.session;
+  const index = phases.findIndex((item) => item.key === phase);
+  const page = phases[index];
+  $("assessment-round").textContent = state.round.title;
+  $("assessment-participant").textContent = nickname;
+  renderProgress(index);
+  const title = node("h1", { id: "assessment-stage-title", tabindex: "-1" }, page.name);
+  const region = $("assessment-stage");
+  region.replaceChildren(title);
+  if (phase === "submitted") {
+    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."));
+    if (state.session.submitted_at) {
+      const submitted = new Intl.DateTimeFormat("ko-KR", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
+      }).format(new Date(state.session.submitted_at));
+      region.append(paragraph("제출 시각 " + submitted, "assessment-note"));
+    }
+    setStatus("제출 완료", "saved");
+  } else {
+    region.append(populateClock(page.minutes));
+    const fields = node("fieldset", { id: "assessment-fields", class: "assessment-fields" });
+    if (phase === "pre" || phase === "post") {
+      fields.append(paragraph("실습 화면과 안내를 닫고 아는 만큼 직접 적어 주세요. 답을 모르면 비워 둘 수 있습니다.", "assessment-description"), ...questionFields());
+    }
+    if (phase === "task1" || phase === "task2") fields.append(...taskFields(phase));
+    if (phase === "nonce") fields.append(...nonceFields());
+    if (phase === "post") fields.append(usabilityFields("basic", "기초 실습 사용 경험"), usabilityFields("nonce", "넌스 찾기 사용 경험"));
+    const form = node("form", { class: "assessment-form" }, fields, node("div", { class: "assessment-finish" },
+      paragraph(finishNote(phase), "assessment-note"),
+      node("button", { id: "assessment-next", type: "submit" }, phase === "post" ? "제출 확인" : "다음 단계")));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!canWrite() || state.busy) return;
+      if (phase === "post") openSubmitDialog();
+      else void advance();
+    });
+    region.append(form);
+    updateNonceProof();
+    if (state.conflict) setStatus("응답 확인 필요", "error");
+    else if (!state.round.open) setStatus("평가 마감", "error");
+    else if (dirty()) setStatus("초안 복원됨 · 서버 저장 대기", "pending");
+    else setStatus("서버 응답 불러옴", "saved");
+  }
+  showIssue();
+  updateControls();
+  if (focusStage) title.focus();
+}
+
+async function advance() {
+  if (!canWrite() || state.busy) return;
+  state.busy = true;
+  updateControls();
+  window.clearTimeout(state.saveTimer);
+  if (state.pending) await state.pending;
+  window.clearTimeout(state.saveTimer);
+  if (canWrite()) {
+    const sending = requestData();
+    setStatus("현재 단계 제출 중", "pending");
+    const reply = await request("/assessment/api/advance", "POST", sending);
+    if (reply.ok) {
+      clearLocal(sending.phase, sending.data);
+      state.busy = false;
+      restoreSession(reply.session, true);
+      return;
+    }
+    handleWriteError(reply, "응답을 제출하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
+    if (reply.proof) updateNonceProof(reply.proof);
+    issueArea.setAttribute("tabindex", "-1");
+    issueArea.focus();
+  }
+  state.busy = false;
+  updateControls();
+}
+
+function renderJoin() {
+  const title = $("assessment-load-title");
+  const info = $("assessment-load-status");
+  title.textContent = state.round.title;
+  if (!state.round.open) {
+    info.textContent = "진행자가 평가를 마감했습니다.";
+    return;
+  }
+  info.textContent = "별명으로 참여합니다. 작성한 응답과 실습 기록은 진행자가 학습 평가에 사용합니다.";
+  const nickname = node("input", { type: "text", maxlength: "24", required: "", autocomplete: "nickname" });
+  const experience = node("select", { required: "" },
+    node("option", { value: "" }, "선택하세요"),
+    node("option", { value: "none" }, "해 본 적 없음"),
+    node("option", { value: "some" }, "해 본 적 있음"));
+  const join = node("button", { type: "submit" }, "동의하고 참여");
+  const form = node("form", { id: "assessment-join", class: "assessment-form" },
+    node("label", { class: "assessment-field" }, "별명", nickname),
+    node("label", { class: "assessment-field" }, "블록체인 실습 경험", experience),
+    paragraph("이름·학번 대신 별명을 써 주세요. 같은 브라우저에서 이 주소를 열면 작성하던 단계로 돌아올 수 있습니다.", "assessment-note"),
+    join);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!nickname.value.trim() || join.disabled) return;
+    join.disabled = true;
+    join.textContent = "참여 연결 중";
+    const result = await request("/assessment/api/join", "POST", {
+      code, nickname: nickname.value.trim(), experience: experience.value,
+    });
+    if (result.ok && result.session) {
+      state.round = result.round ?? state.round;
+      restoreSession(result.session, true);
+      return;
+    }
+    if (result.code === "ROUND_CLOSED") {
+      state.round.open = false;
+      form.remove();
+      info.textContent = "진행자가 평가를 마감했습니다.";
+      return;
+    }
+    info.textContent = errorText(result, "참여할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요.");
+    join.disabled = false;
+    join.textContent = "동의하고 참여";
+  });
+  $("assessment-load").append(form);
+}
+
+async function loadAssessment() {
+  $("assessment-retry").hidden = true;
+  const info = $("assessment-load-status");
+  if (!code) {
+    info.textContent = "진행자가 공유한 평가 링크를 열어 주세요.";
+    return;
+  }
+  info.textContent = "평가를 불러오는 중입니다.";
+  const response = await sessionRequest();
+  if (!response.ok || !response.round) {
+    info.textContent = errorText(response, "평가를 불러올 수 없습니다. 연결 상태와 초대 링크를 확인해 주세요.");
+    $("assessment-retry").hidden = false;
+    return;
+  }
+  state.round = response.round;
+  if (response.session) restoreSession(response.session);
+  else renderJoin();
+}
+
+$("assessment-retry").addEventListener("click", () => void loadAssessment());
+dialog.addEventListener("close", () => {
+  if (dialog.returnValue === "submit") void advance();
+});
+window.addEventListener("online", () => {
+  if (canWrite()) void saveDraft();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
+});
+void loadAssessment();

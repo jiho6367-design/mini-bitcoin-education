@@ -24,7 +24,7 @@ class StaleWriterError(PostgresBackendError):
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}\Z", re.ASCII)
 _PREFIX = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,52}\Z", re.ASCII)
-_KINDS = frozenset(("control", "basic", "education"))
+_KINDS = frozenset(("control", "basic", "education", "survey"))
 
 
 def _quoted(value):

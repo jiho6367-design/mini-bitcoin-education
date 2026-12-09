@@ -11,6 +11,9 @@ import {
 } from "./ui-state.js";
 
 const $ = (selector) => document.querySelector(selector);
+const assessmentLab = location.pathname === "/assessment/lab/basic"
+  ? new URLSearchParams(location.search)
+  : null;
 const queue = createSerialQueue();
 const pages = {
   home: ["시작하기", "블록체인 실습", "지갑 → 거래 → 채굴 → 검증"],
@@ -281,7 +284,13 @@ async function api(path, method = "GET", payload, options = {}) {
               }
             : {}),
         };
-  const { response, data } = await readBasicResponse(path, {
+  const requestUrl = assessmentLab ? new URL(`/assessment/lab${path}`, location.origin) : path;
+  if (assessmentLab) {
+    for (const key of ["code", "variant"]) {
+      if (assessmentLab.has(key)) requestUrl.searchParams.set(key, assessmentLab.get(key));
+    }
+  }
+  const { response, data } = await readBasicResponse(requestUrl, {
     method,
     credentials: "same-origin",
     cache: "no-store",
@@ -291,8 +300,8 @@ async function api(path, method = "GET", payload, options = {}) {
   if (epoch !== model.epoch) throw new Superseded("다른 실습의 응답");
   if (!response.ok)
     throw new ApiError(
-      data.reason || data.error || "요청 처리 실패",
-      data.code,
+      data.reason || data.error?.message || data.error || "요청 처리 실패",
+      data.code || data.error?.code,
       response.status,
     );
   rememberMeta(data, response, options.allowPracticeChange);
@@ -638,7 +647,7 @@ function renderWallets() {
   $("#wallet-list").innerHTML = model.wallets
     .map(
       (w) =>
-        `<tr><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td><td><button class="secondary" data-keys="${esc(w.address)}">키 보기</button> <button class="secondary" data-faucet="${esc(w.address)}">+50 지급 요청</button></td></tr>`,
+        `<tr><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td><td>${assessmentLab ? "" : `<button class="secondary" data-keys="${esc(w.address)}">키 보기</button> `}<button class="secondary" data-faucet="${esc(w.address)}">+50 지급 요청</button></td></tr>`,
     )
     .join("");
   const signature = model.wallets
@@ -1889,6 +1898,17 @@ window.addEventListener("pageshow", () => {
   pageActive = true;
   if (!model.serverReady && !busy()) beginConnectionRecovery();
 });
+if (assessmentLab) {
+  const code = assessmentLab.get("code") ?? "";
+  const returnLink = document.createElement("a");
+  returnLink.href = `/assessment/join/${encodeURIComponent(code)}`;
+  returnLink.textContent = "평가로 돌아가기";
+  const modeLabel = document.createElement("span");
+  modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
+  $(".mode-switch").replaceChildren(returnLink, modeLabel);
+  $("#practice-new").hidden = true;
+  $("#practice-reset").hidden = true;
+}
 setPage(location.hash.slice(1) || "home", false);
 renderControls();
 execute("실습 불러오기", refreshAll);
