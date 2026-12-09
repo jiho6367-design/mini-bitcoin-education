@@ -440,7 +440,7 @@ class PostgresDeploymentTests(unittest.TestCase):
         query = f"?code={round_['code']}"
         participant = {"code": round_["code"], "nickname": "참가자", "experience": "none"}
         session = assessment(original, "POST", "/api/join", participant)["session"]
-        session = advance(original, session, {"answers": ["사전 기록"]})
+        session = advance(original, session, {"choices": ["2"], "answers": ["", "", "사전 코드 비교"]})
         assessment(original, "POST", "/lab/open", {"code": round_["code"]})
         assessment(original, "POST", "/lab/api/wallets" + query, {"name": "평가 지갑"})
         basic = self.call("GET", "/api/wallets")
@@ -465,7 +465,7 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(prepared["height"], 2)
         nonce = advance(replacement, task2, {"outcome": "assisted"})
         post = advance(replacement, nonce, {"outcome": "incomplete"})
-        submitted = advance(replacement, post, {"answers": ["사후 기록"]})
+        submitted = advance(replacement, post, {"choices": ["1"], "answers": ["", "", "사후 코드 비교"]})
         self.assertEqual(submitted["phase"], "submitted")
 
         _, latest = self.make_app()
@@ -473,10 +473,14 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(assessment(latest, "GET", "/api/session" + query)["session"], submitted)
         login(latest)
         row = assessment(latest, "GET", f"/api/admin/rounds/{round_['id']}/responses")["responses"][0]
-        self.assertEqual(row["records"]["pre"]["answers"][0], "사전 기록")
+        self.assertEqual(row["records"]["pre"]["choices"][0], "2")
+        self.assertEqual(row["records"]["pre"]["answers"][2], "사전 코드 비교")
+        self.assertEqual(row["auto_scores"]["pre"][0], 2)
         self.assertEqual(row["records"]["task1"]["pending"], "대기 중")
         self.assertTrue(row["records"]["task2"]["prepared"])
-        self.assertEqual(row["records"]["post"]["answers"][0], "사후 기록")
+        self.assertEqual(row["records"]["post"]["choices"][0], "1")
+        self.assertEqual(row["records"]["post"]["answers"][2], "사후 코드 비교")
+        self.assertEqual(row["auto_scores"]["post"][0], 2)
 
 
 if __name__ == "__main__":
