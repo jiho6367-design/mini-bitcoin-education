@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from assessment import (NONCE_STUDY_MESSAGE, PARTICIPANT_COOKIE,
                         mark_assessment_prepared, register_assessment, require_assessment_participant)
-from assessment_questions import QUESTION_CURRENT, QUESTION_LEGACY, grading_criteria, questions_for
+from assessment_questions import QUESTION_ADVANCED, QUESTION_CURRENT, QUESTION_LEGACY, grading_criteria, questions_for
 
 PREFIX = "/assessment"
 SECRET = "test-assessment-secret-" + "z" * 32
@@ -63,9 +63,9 @@ class AssessmentContractTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         return response.get_json()
 
-    def join(self, client=None, *, status=200):
+    def join(self, client=None, *, status=200, experience="none"):
         return self.request(client or self.learner, "POST", "/api/join",
-                            {"code": self.round["code"], "nickname": "별명", "experience": "none"},
+                            {"code": self.round["code"], "nickname": "별명", "experience": experience},
                             status=status)
 
     def payload(self, session, data):
@@ -106,7 +106,11 @@ class AssessmentContractTests(unittest.TestCase):
         self.assertEqual(second["pre_form"], "B")
         self.assertEqual(second["question_version"], QUESTION_CURRENT)
         self.assertEqual(second["questions"], questions_for("B", QUESTION_CURRENT))
-        self.assertEqual(self.join()["session"]["id"], first["id"])
+        experienced = self.join(self.app.test_client(), experience="some")["session"]
+        self.assertEqual(experienced["question_version"], QUESTION_ADVANCED)
+        self.assertEqual(experienced["questions"], questions_for("A", QUESTION_ADVANCED))
+        self.assertEqual(self.join(self.app.test_client(), experience="some")["session"]["pre_form"], "B")
+        self.assertEqual(self.join(experience="some")["session"], first)
         self.assertEqual(first["pre_form"], "A")
         self.assertEqual(first["question_version"], QUESTION_CURRENT)
         self.assertEqual(first["questions"], questions_for("A", QUESTION_CURRENT))
@@ -116,6 +120,22 @@ class AssessmentContractTests(unittest.TestCase):
         self.assertEqual([question["id"] for question in first["questions"] if question.get("reason")], ["q3", "q4"])
         self.assertNotIn("round_id", first)
         self.assertEqual(self.admin_responses()["round"]["id"], self.round["id"])
+
+    def test_advanced_uses_its_own_keys_and_reason_rubric(self):
+        session = self.join(experience="some")["session"]
+        self.assertEqual([q["id"] for q in session["questions"] if q.get("reason")], ["q3", "q4"])
+        session = self.advance(session, {"choices": ["1", "2", "1", "3", "2", "1"],
+                                         "answers": ["", "", "이전 해시와 실제 해시가 다르다"]})
+        for _ in range(3):
+            session = self.advance(session, {"outcome": "incomplete"})
+        self.assertEqual(session["questions"], questions_for("B", QUESTION_ADVANCED))
+        done = self.advance(session, {"choices": ["2", "3", "2", "1", "3", "2"]})
+        result = self.admin_responses()["responses"][0]
+        self.assertEqual(result["rubric"], grading_criteria(QUESTION_ADVANCED))
+        self.assertEqual(result["auto_scores"], {"pre": [2, 2, 1, 1, 2, 2], "post": [2, 2, 1, 1, 2, 2]})
+        marks = {"pre": [None, None, 1, None, None, None], "post": [None] * 6}
+        scored = self.request(self.admin, "POST", f"/api/admin/responses/{done['id']}/scores", marks)
+        self.assertEqual(scored["response"]["score"]["pre"], [2, 2, 2, 1, 2, 2])
 
     def test_autosave_conflicts_and_idempotent_advance(self):
         first = self.join()["session"]

@@ -30,6 +30,7 @@ RUBRIC = (
 
 QUESTION_COUNT = len(RUBRIC)
 QUESTION_CURRENT = "intro"
+QUESTION_ADVANCED = "advanced"
 QUESTION_LEGACY = "original"
 REASON_INDICES = (2, 3)
 
@@ -139,15 +140,82 @@ INTRO_REASON_CRITERIA = {
     3: "기존 서명은 보낸 사람이 승인한 변경 전 송금 내용에 대응한다. 금액이나 받는 사람이 바뀌면 원래 서명이 새 내용과 일치하지 않는다.",
 }
 
+ADVANCED_QUESTIONS = {
+    "A": (
+        (
+            "Node A가 송금을 검증해 대기열에 넣었습니다. 아직 이 송금이 포함된 블록은 만들어지지 않았습니다. Node A에서 받는 사람의 확정 잔액은 어떻게 되나요?",
+            ("그대로다.", "송금 검증을 통과했으므로 즉시 늘어난다.", "다른 노드가 거래를 받으면 늘어난다."),
+        ),
+        (
+            "채굴 조건이 해시 맨 앞의 0 2개에서 3개로 바뀌었습니다. 평균적으로 필요한 시도 횟수는 어떻게 달라지나요?",
+            ("약 2배로 늘어난다.", "약 16배로 늘어난다.", "그대로다."),
+        ),
+        (
+            "블록 2의 내용을 바꾸고 해시를 다시 계산했습니다. 블록 3에는 블록 2의 예전 해시가 ‘이전 블록 해시’로 적혀 있습니다. 어느 검사가 실패하나요?",
+            ("블록 3이 바로 앞 블록 2에 연결되는지 확인하는 검사", "블록 3에 담긴 거래 금액을 확인하는 검사", "두 검사 모두 통과"),
+        ),
+        (
+            "실습에서 이미 서명된 송금의 금액을 바꿨습니다. 블록 해시를 다시 계산해 작업증명 조건도 맞췄습니다. 기존 전자서명을 검사하면 어떻게 되나요?",
+            ("작업증명 조건을 다시 맞췄으므로 서명이 검사를 통과한다.", "받는 사람이 새 금액에 동의하면 기존 서명이 검사를 통과한다.", "기존 서명은 검사를 통과하지 못한다."),
+        ),
+        (
+            "친구가 메시지 끝에 공백 한 칸을 포함해 유효한 넌스를 찾았습니다. 내가 같은 넌스를 쓰면서 끝 공백을 빼고 계산했습니다. 친구의 계산 결과를 어떻게 재현할 수 있나요?",
+            ("넌스가 같으므로 공백을 뺀 상태에서도 같은 결과가 나온다.", "메시지 끝 공백까지 친구가 입력한 대로 맞춰 다시 계산한다.", "난이도만 친구와 같게 맞춰 다시 계산한다."),
+        ),
+        (
+            "실습의 넌스 찾기는 메시지와 넌스를 조합해 해시합니다. 실제 비트코인 채굴에서 작업증명을 확인하기 위해 해시하는 것은 무엇인가요?",
+            ("이전 블록 해시와 거래 목록의 요약값 등이 담긴 블록 헤더", "송금받는 사람의 지갑 주소", "거래 한 건의 전자서명"),
+        ),
+    ),
+    "B": (
+        (
+            "Node A는 송금이 포함된 블록을 장부에 반영했습니다. Node B는 송금 거래를 대기열에 넣었지만 블록은 아직 받지 못했습니다. 받은 금액이 확정 잔액에 반영된 곳은 어디인가요?",
+            ("Node A와 Node B 모두", "Node A만", "Node B만"),
+        ),
+        (
+            "같은 실습에서 난이도 4 탐색이 한 번은 난이도 3보다 적은 시도로 끝났습니다. 난이도 숫자는 해시 맨 앞에 필요한 0의 개수입니다. 어떤 설명이 맞나요?",
+            ("이 한 번의 결과로 난이도 4의 평균 시도 횟수가 더 적다고 볼 수 있다.", "두 난이도의 평균 시도 횟수는 같다.", "한 번은 시도가 더 적을 수 있어도, 난이도 4의 평균 시도 횟수는 난이도 3의 약 16배다."),
+        ),
+        (
+            "Node B가 확인한 블록 3은 자체 작업증명 조건을 만족합니다. 그런데 블록 3의 ‘이전 블록 해시’가 실제 바로 앞 블록 2의 해시와 다릅니다. Node B는 어떻게 판단해야 하나요?",
+            ("작업증명 조건을 만족하므로 연결도 유효하다.", "연결 검사에 실패했으므로 이 체인을 받아들이면 안 된다.", "블록 번호가 연속이면 연결은 유효하다."),
+        ),
+        (
+            "실습에서 이미 서명된 송금의 받는 주소를 바꿨습니다. 블록의 새 해시는 작업증명 조건을 만족합니다. 이 거래가 서명 검사를 통과하려면 무엇이 필요한가요?",
+            ("보낸 사람이 바뀐 거래 내용으로 새로 서명해야 한다.", "채굴 넌스를 한 번 더 바꿔야 한다.", "새로 지정된 받는 사람이 송금을 확인해야 한다."),
+        ),
+        (
+            "한 사람은 CPU로, 다른 사람은 GPU로 계산합니다. 두 사람 모두 메시지의 글자와 공백, 넌스를 똑같이 입력해 SHA-256 해시를 계산합니다. 결과는 어떻게 되나요?",
+            ("GPU에서 계산한 해시가 더 짧다.", "장치가 다르므로 서로 다른 해시가 나온다.", "입력과 계산 방식이 같으므로 같은 해시가 나온다."),
+        ),
+        (
+            "넌스 찾기 실습에서 목표에 맞는 해시를 찾았습니다. 그 결과를 실제 비트코인 블록의 작업증명으로 그대로 쓸 수 있나요?",
+            ("실제 블록에 같은 넌스를 넣으면 쓸 수 있다.", "실제 블록 헤더를 해시한 값이 비트코인 네트워크의 목표값 조건을 만족해야 한다.", "실습 결과가 실제 블록과 같은 개수의 0으로 시작하면 그대로 쓸 수 있다."),
+        ),
+    ),
+}
+
+ADVANCED_CORRECT_CHOICES = {
+    "A": ("1", "2", "1", "3", "2", "1"),
+    "B": ("2", "3", "2", "1", "3", "2"),
+}
+
+ADVANCED_REASON_CRITERIA = {
+    2: "현재 블록에 기록된 이전 해시가 실제 바로 앞 블록의 해시와 다르다고 설명한다.",
+    3: "기존 서명은 변경 전 거래 내용에 대한 승인이라고 설명한다. 금액이나 받는 주소가 바뀌면 기존 서명은 새 내용과 맞지 않는다.",
+}
+
+CHOICE_SETS = {
+    QUESTION_CURRENT: (INTRO_QUESTIONS, INTRO_CORRECT_CHOICES, INTRO_REASON_CRITERIA),
+    QUESTION_ADVANCED: (ADVANCED_QUESTIONS, ADVANCED_CORRECT_CHOICES, ADVANCED_REASON_CRITERIA),
+}
+
 
 def questions_for(form, version=QUESTION_CURRENT):
     if version == QUESTION_LEGACY:
         return [{"id": f"q{i}", "text": value} for i, value in enumerate(QUESTIONS[form], 1)]
-    if version != QUESTION_CURRENT:
-        raise ValueError("Unknown assessment question version")
-
     questions = []
-    for index, (text, options) in enumerate(INTRO_QUESTIONS[form]):
+    for index, (text, options) in enumerate(CHOICE_SETS[version][0][form]):
         question = {
             "id": f"q{index + 1}",
             "text": text,
@@ -162,20 +230,18 @@ def questions_for(form, version=QUESTION_CURRENT):
     return questions
 
 
-def correct_choices(form):
-    return INTRO_CORRECT_CHOICES[form]
+def correct_choices(form, version=QUESTION_CURRENT):
+    return CHOICE_SETS[version][1][form]
 
 
 def grading_criteria(version=QUESTION_CURRENT):
     if version == QUESTION_LEGACY:
         return [{"id": f"q{i}", "points": list(awards)} for i, awards in enumerate(RUBRIC, 1)]
-    if version != QUESTION_CURRENT:
-        raise ValueError("Unknown assessment question version")
-
+    criteria = CHOICE_SETS[version][2]
     rubric = []
-    for index, (choice_a, choice_b) in enumerate(zip(correct_choices("A"), correct_choices("B"))):
+    for index, (choice_a, choice_b) in enumerate(zip(correct_choices("A", version), correct_choices("B", version))):
         points = [f"선택형 정답은 A형 {choice_a}번, B형 {choice_b}번입니다."]
         if index in REASON_INDICES:
-            points.append(INTRO_REASON_CRITERIA[index])
+            points.append(criteria[index])
         rubric.append({"id": f"q{index + 1}", "points": points})
     return rubric

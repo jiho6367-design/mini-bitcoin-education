@@ -114,7 +114,7 @@ function normalize(data, session) {
   if (session.phase === "pre" || session.phase === "post") {
     const answers = Array.from({ length: 6 }, (_, index) => String(data?.answers?.[index] ?? ""));
     const assessment = { answers };
-    if (session.question_version === "intro") {
+    if (session.question_version === "intro" || session.question_version === "advanced") {
       assessment.choices = Array.from({ length: 6 }, (_, index) => String(data?.choices?.[index] ?? ""));
     }
     if (session.phase === "pre") return assessment;
@@ -617,20 +617,20 @@ function nonceFields() {
 
 function usabilityFields(mode, title) {
   const data = state.draft.usability[mode];
-  const intro = state.session.question_version === "intro";
+  const current = state.session.question_version !== "original";
   return node("section", { class: "assessment-box assessment-form" },
     node("h2", {}, title),
     paragraph("1 전혀 그렇지 않다 · 2 그렇지 않다 · 3 보통 · 4 그렇다 · 5 매우 그렇다", "assessment-scale"),
     ...usabilityItems.map((text, index) => {
       const choices = [1, 2, 3, 4, 5].map((value) => [value, String(value)]);
       const guide = index === 1;
-      if (guide) choices.push([0, intro ? "안내를 보지 않음" : "보지 않음"]);
+      if (guide) choices.push([0, current ? "안내를 보지 않음" : "보지 않음"]);
       const options = optionalRadios(mode + "-rating-" + index, choices, data.ratings[index],
         (draft, next) => { draft.usability[mode].ratings[index] = next; });
-      return node("fieldset", { class: "assessment-box" }, node("legend", {}, intro && guide ? introGuideItem : text), options);
+      return node("fieldset", { class: "assessment-box" }, node("legend", {}, current && guide ? introGuideItem : text), options);
     }),
     field("어느 화면에서 막혔나요? (선택)", data.stuck, (draft, value) => { draft.usability[mode].stuck = value; }),
-    field(intro ? "그때 어떤 안내나 도움이 필요했나요? (선택)" : "어떤 도움을 받았나요? (선택)",
+    field(current ? "그때 어떤 안내나 도움이 필요했나요? (선택)" : "어떤 도움을 받았나요? (선택)",
       data.help, (draft, value) => { draft.usability[mode].help = value; }),
   );
 }
@@ -773,8 +773,8 @@ function renderJoin() {
   const nickname = node("input", { type: "text", maxlength: "24", required: "", autocomplete: "nickname" });
   const experience = node("select", { required: "" },
     node("option", { value: "" }, "선택하세요"),
-    node("option", { value: "none" }, "해 본 적 없음"),
-    node("option", { value: "some" }, "해 본 적 있음"));
+    node("option", { value: "none" }, "해 본 적 없음(추천)"),
+    node("option", { value: "some" }, "해 본 적 있음(난이도 상)"));
   const join = node("button", { type: "submit" }, "동의하고 참여");
   const form = node("form", { id: "assessment-join", class: "assessment-form" },
     node("label", { class: "assessment-field" }, "별명", nickname),

@@ -11,7 +11,7 @@ import time
 from flask import Blueprint, jsonify, make_response, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from assessment_questions import (QUESTION_COUNT, QUESTION_CURRENT, QUESTION_LEGACY, REASON_INDICES,
+from assessment_questions import (QUESTION_ADVANCED, QUESTION_COUNT, QUESTION_CURRENT, QUESTION_LEGACY, REASON_INDICES,
                                   correct_choices, grading_criteria, questions_for)
 from assessment_store import AssessmentStore, AssessmentStoreError
 
@@ -106,7 +106,7 @@ def rubric_scores(values, version):
     if (not isinstance(values, list) or len(values) != QUESTION_COUNT
             or any(value is not None and (type(value) is not int or not 0 <= value <= 2) for value in values)):
         raise AssessmentError("INVALID_SCORE", "문항별 점수에 0~2점 또는 미채점을 입력해 주세요.")
-    if version == QUESTION_CURRENT and any(
+    if version != QUESTION_LEGACY and any(
             value is not None and (index not in REASON_INDICES or value > 1) for index, value in enumerate(values)):
         raise AssessmentError("INVALID_SCORE", "3번과 4번의 이유만 0~1점으로 채점할 수 있습니다.")
     return values
@@ -233,17 +233,18 @@ def question_version(session):
 
 
 def choice_questions(session, phase):
-    if question_version(session) == QUESTION_CURRENT and phase in ("pre", "post"):
-        return questions_for(session_form(session, phase))
+    version = question_version(session)
+    if version != QUESTION_LEGACY and phase in ("pre", "post"):
+        return questions_for(session_form(session, phase), version)
     return None
 
 
-def new_session(round_id, nickname, experience, pre_form):
+def new_session(round_id, nickname, experience, pre_form, version):
     stamp = now_ms()
     return {"id": secrets.token_hex(16), "round_id": round_id, "nickname": nickname, "experience": experience,
-            "pre_form": pre_form, "question_version": QUESTION_CURRENT,
+            "pre_form": pre_form, "question_version": version,
             "revision": 0, "phase": "pre", "started_at": stamp, "phase_started_at": stamp,
-            "data": clean_data("pre", {}, questions=questions_for(pre_form)),
+            "data": clean_data("pre", {}, questions=questions_for(pre_form, version)),
             "records": {}, "transition_revisions": {}, "durations": {},
             "prepared": False, "score": {"pre": [None] * QUESTION_COUNT, "post": [None] * QUESTION_COUNT}}
 
@@ -340,13 +341,13 @@ def mark_assessment_prepared(app, participant_id):
         return public_session(session)
 
 
-def intro_scores(session, summary):
+def choice_scores(session, summary, version):
     summary["auto_scores"] = {}
     summary["reason_scores"] = {}
     summary["score"] = {}
     for phase in ("pre", "post"):
         record = session["records"][phase]
-        expected = correct_choices(session_form(session, phase))
+        expected = correct_choices(session_form(session, phase), version)
         auto = [(1 if index in REASON_INDICES else 2) if value == expected[index] else 0
                 for index, value in enumerate(record["choices"])]
         reasons = [None] * QUESTION_COUNT
@@ -369,8 +370,8 @@ def admin_response(session):
         summary["records"] = session["records"]
         summary["questions"] = {phase: questions_for(session_form(session, phase), version) for phase in ("pre", "post")}
         summary["rubric"] = grading_criteria(version)
-        if version == QUESTION_CURRENT:
-            intro_scores(session, summary)
+        if version != QUESTION_LEGACY:
+            choice_scores(session, summary, version)
     return summary
 
 
@@ -446,12 +447,13 @@ def register_assessment(app):
             session = store.session_for_owner(connection, round_row["id"], owner)
             if session is None:
                 require_open(round_row)
+                version = QUESTION_ADVANCED if experience == "some" else QUESTION_CURRENT
                 counts = {"A": 0, "B": 0}
                 for previous in store.sessions(connection, round_row["id"]):
-                    if not previous.get("deleted_at") and question_version(previous) == QUESTION_CURRENT:
+                    if not previous.get("deleted_at") and question_version(previous) == version:
                         counts[previous["pre_form"]] += 1
                 session = new_session(round_row["id"], nickname, experience,
-                                      "A" if counts["A"] <= counts["B"] else "B")
+                                      "A" if counts["A"] <= counts["B"] else "B", version)
                 store.add_session(connection, session, owner)
         response = jsonify(ok=True, round=public_round(round_row), session=public_session(session))
         return cookie(response, PARTICIPANT_COOKIE, issued, PARTICIPANT_MAX_AGE) if issued else response
@@ -535,7 +537,7 @@ def register_assessment(app):
                 raise AssessmentError("RESPONSE_INCOMPLETE", "제출된 응답만 채점할 수 있습니다.", 409)
             version = question_version(session)
             marks = {phase: rubric_scores(body.get(phase), version) for phase in ("pre", "post")}
-            if version == QUESTION_CURRENT:
+            if version != QUESTION_LEGACY:
                 for phase, values in marks.items():
                     for index in REASON_INDICES:
                         if values[index] == 1 and not session["records"][phase]["answers"][index].strip():

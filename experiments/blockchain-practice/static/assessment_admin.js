@@ -10,6 +10,7 @@ const taskNames = { task1: "송금·채굴", task2: "변조·복구", nonce: "�
 const items = ["다음 버튼 찾기", "실습 안내", "결과 이해"];
 const questionSets = {
   intro: { label: "입문형", guideLabel: "실습 안내" },
+  advanced: { label: "심화형", guideLabel: "실습 안내" },
   original: { label: "기존 자유응답형", guideLabel: "안내와 사진" },
 };
 const topics = ["대기와 확정", "작업증명", "체인 연결", "전자서명", "해시 재검증", "Bitcoin과의 차이"];
@@ -117,7 +118,7 @@ function submitted() {
 }
 
 function questionVersion(row) {
-  return row.question_version === "intro" ? "intro" : "original";
+  return Object.hasOwn(questionSets, row.question_version) ? row.question_version : "original";
 }
 
 function addStat(list, label, value) {
@@ -140,17 +141,20 @@ function addScoreStats(block, mode, rows, version) {
   const pairs = rows.map((row) => [scoreFor(row, "pre", mode), scoreFor(row, "post", mode)])
     .filter(([pre, post]) => pre !== null && post !== null);
   const maximum = (mode.max - mode.min) * 2;
-  block.append(element("p", `${label} · 채점된 대응 표본 ${pairs.length}명 · ${maximum}점 만점`, "secondary"));
-  block.append(element("p", `사전 ${average(pairs.map((p) => p[0]))} / 사후 ${average(pairs.map((p) => p[1]))} / 변화 ${average(pairs.map((p) => p[1] - p[0]))}`, "averages"));
+  const group = element("div");
+  group.dataset.questionVersion = version;
+  group.append(element("p", `${label} · 채점된 대응 표본 ${pairs.length}명 · ${maximum}점 만점`, "secondary"));
+  group.append(element("p", `사전 ${average(pairs.map((p) => p[0]))} / 사후 ${average(pairs.map((p) => p[1]))} / 변화 ${average(pairs.map((p) => p[1] - p[0]))}`, "averages"));
+  block.append(group);
 }
 
 function statsFor(mode, complete) {
   const block = element("section", null, "card");
   block.append(element("h2", mode.name));
-  const versionRows = Object.keys(questionSets).map((version) => [version, complete.filter((row) => questionVersion(row) === version)])
-    .filter(([, rows]) => rows.length);
-  if (!versionRows.length) versionRows.push(["intro", []]);
-  for (const [version, rows] of versionRows) addScoreStats(block, mode, rows, version);
+  const versionRows = Object.keys(questionSets).map((version) => [version, complete.filter((row) => questionVersion(row) === version)]);
+  for (const [version, rows] of versionRows) {
+    if (version !== "original" || rows.length) addScoreStats(block, mode, rows, version);
+  }
   const tasks = element("dl", null, "stats");
   for (const task of mode.tasks) {
     const rows = complete.filter((row) => taskStarted(row, task));
@@ -164,9 +168,10 @@ function statsFor(mode, complete) {
     if (task === "nonce") addStat(tasks, "해시 두 건 모두 확인", rows.filter((row) => row.proof?.[2] && row.proof?.[3]).length + "명");
   }
   block.append(tasks, element("h3", "사용 편의성"));
-  for (const [version, rows] of versionRows) {
+  const ratingRows = versionRows.filter(([, rows]) => rows.length);
+  for (const [version, rows] of ratingRows.length ? ratingRows : [["intro", []]]) {
     const { label, guideLabel } = questionSets[version];
-    if (versionRows.length > 1) block.append(element("p", label, "secondary rating-group"));
+    if (ratingRows.length > 1) block.append(element("p", label, "secondary rating-group"));
     const ratings = element("dl", null, "stats");
     items.forEach((item, i) => {
       const values = rows.map((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[i])
@@ -249,15 +254,15 @@ function renderPeople() {
 
 function addResponse(form, row, phase, index) {
   const group = element("div", null, "response");
-  const intro = questionVersion(row) === "intro";
-  const graded = (intro ? row.reason_scores : row.score)?.[phase]?.[index];
+  const autoGraded = questionVersion(row) !== "original";
+  const graded = (autoGraded ? row.reason_scores : row.score)?.[phase]?.[index];
   const answer = row.records?.[phase]?.answers?.[index] ?? "";
   const selection = row.records?.[phase]?.choices?.[index];
   const left = element("div");
   left.append(element("strong", `${index + 1}. ${topics[index]}`));
   const question = row.questions?.[phase]?.[index];
   if (question) left.append(element("p", question.text ?? question, "prompt"));
-  if (intro) {
+  if (autoGraded) {
     const choice = question?.choices?.find((candidate) => candidate.id === selection);
     left.append(element("p", `선택 · ${choice?.text ?? "무응답"}`, "answer"));
     if (question?.reason) left.append(element("p", `이유 · ${answer || "무응답"}`, "answer"));
@@ -273,21 +278,21 @@ function addResponse(form, row, phase, index) {
     left.append(details);
   }
   const gradeArea = element("div", null, "response-grade");
-  if (intro) {
+  if (autoGraded) {
     gradeArea.append(element("p", `선택 자동 채점 · ${row.auto_scores?.[phase]?.[index] ?? "—"}점`, "automatic-score"));
   }
-  if (!intro || (question?.reason && answer.trim())) {
-    const label = element("label", `${index + 1}번 ${intro ? "이유 " : ""}점수`);
+  if (!autoGraded || (question?.reason && answer.trim())) {
+    const label = element("label", `${index + 1}번 ${autoGraded ? "이유 " : ""}점수`);
     const select = element("select");
     select.name = phase + "-" + index;
     const options = [["", "미채점"], ["0", "0점"], ["1", "1점"]];
-    if (!intro) options.push(["2", "2점"]);
+    if (!autoGraded) options.push(["2", "2점"]);
     for (const [value, text] of options) {
       const option = element("option", text);
       option.value = value;
       select.append(option);
     }
-    select.value = Number.isInteger(graded) ? String(graded) : (!intro && !answer.trim() ? "0" : "");
+    select.value = Number.isInteger(graded) ? String(graded) : (!autoGraded && !answer.trim() ? "0" : "");
     label.append(select);
     gradeArea.append(label);
   } else if (question?.reason) {

@@ -18,6 +18,8 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     const title = (name: string) => phone.getByRole("heading", { name, level: 1, exact: true });
     const next = phone.getByRole("button", { name: "다음 단계", exact: true });
     await phone.goto(url);
+    await expect(phone.getByRole("option", { name: "해 본 적 없음(추천)", exact: true })).toHaveCount(1);
+    await expect(phone.getByRole("option", { name: "해 본 적 있음(난이도 상)", exact: true })).toHaveCount(1);
     await phone.getByLabel("별명", { exact: true }).fill("테스트 별명");
     await phone.getByLabel("블록체인 실습 경험").selectOption("none");
     await phone.getByRole("button", { name: "동의하고 참여" }).click();
@@ -30,7 +32,11 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await second.getByRole("button", { name: "동의하고 참여" }).click();
     await expect(second.getByRole("heading", { name: "사전 평가", level: 1 })).toBeVisible();
     const secondState = await (await other.request.get("/assessment/api/session?code=" + code)).json();
-    expect(secondState.session.pre_form).not.toBe(firstState.session.pre_form);
+    expect(firstState.session.question_version).toBe("intro");
+    expect(secondState.session.question_version).toBe("advanced");
+    expect(secondState.session.pre_form).toBe(firstState.session.pre_form);
+    await expect(second.getByText(/Node A가 송금을 검증해 대기열에 넣었습니다/)).toBeVisible();
+    await expect(second.getByLabel("이유 (선택)", { exact: true })).toHaveCount(2);
     expect((await other.request.get("/assessment/api/admin/rounds")).status()).toBe(401);
 
     const choice = (number: number, value: string) =>
@@ -160,6 +166,22 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("0");
     await page.getByRole("button", { name: "테스트 별명 응답 복원", exact: true }).click();
     await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("1");
+
+    let advanced = secondState.session;
+    for (const data of [
+      { choices: ["1", "2", "1", "3", "2", "1"] },
+      { outcome: "incomplete" }, { outcome: "incomplete" }, { outcome: "incomplete" },
+      { choices: ["2", "4", "4", "4", "4", "4"] },
+    ]) {
+      const response = await other.request.post("/assessment/api/advance", {
+        data: { code, phase: advanced.phase, revision: advanced.revision, data },
+      });
+      expect(response.ok()).toBe(true);
+      advanced = (await response.json()).session;
+    }
+    const basicStats = page.locator("#mode-stats section").first();
+    await expect(basicStats.locator('[data-question-version="intro"]')).toContainText("사전 6.00 / 사후 7.00");
+    await expect(basicStats.locator('[data-question-version="advanced"]')).toContainText("사전 6.00 / 사후 2.00");
   } finally {
     await visitor.close();
     await other.close();
