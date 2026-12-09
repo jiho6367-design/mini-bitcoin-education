@@ -6,6 +6,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
   await page.getByRole("button", { name: "로그인", exact: true }).click();
   await page.getByLabel("새 회차 이름").fill("브라우저 확인 " + testInfo.project.name);
   await page.getByRole("button", { name: "회차 만들기" }).click();
+  await expect(page.locator("#status")).toHaveText("평가 회차를 열었습니다. 팀원 링크를 복사할 수 있습니다.");
   const invite = page.getByLabel("팀원에게 보낼 링크");
   await expect(invite).toHaveValue(/\/assessment\/join\//);
   const url = await invite.inputValue();
@@ -34,7 +35,8 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     const secondState = await (await other.request.get("/assessment/api/session?code=" + code)).json();
     expect(firstState.session.question_version).toBe("intro");
     expect(secondState.session.question_version).toBe("advanced");
-    expect(secondState.session.pre_form).toBe(firstState.session.pre_form);
+    expect(firstState.session.pre_form).toBe("A");
+    expect(secondState.session.pre_form).toBe("A");
     await expect(second.getByText(/Node A가 송금을 검증해 대기열에 넣었습니다/)).toBeVisible();
     await expect(second.getByLabel("이유 (선택)", { exact: true })).toHaveCount(2);
     expect((await other.request.get("/assessment/api/admin/rounds")).status()).toBe(401);
