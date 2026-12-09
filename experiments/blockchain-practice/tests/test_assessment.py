@@ -208,7 +208,7 @@ class AssessmentContractTests(unittest.TestCase):
                 restarted.extensions["assessment_store"].close()
 
     def test_default_sqlite_path_is_separate_and_lazy_beside_basic_storage(self):
-        with TemporaryDirectory() as folder, patch.dict(os.environ, {"ASSESSMENT_DATABASE": ""}):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"ASSESSMENT_DATABASE": "", "TEAM_EDUCATION_DB": ""}):
             basic = Path(folder, "basic.sqlite3")
             separate = Path(folder, "assessment.sqlite3")
             app = build_app(TESTING=False, DATABASE=str(basic))
@@ -225,6 +225,9 @@ class AssessmentContractTests(unittest.TestCase):
                 build_app(DATABASE=str(basic), ASSESSMENT_DATABASE=str(basic))
             with self.assertRaises(ValueError):
                 build_app(DATABASE=str(basic), ASSESSMENT_DATABASE=str(basic.with_name("education.sqlite3")))
+            other = basic.with_name("configured-education.sqlite3")
+            with patch.dict(os.environ, {"TEAM_EDUCATION_DB": str(other)}), self.assertRaises(ValueError):
+                build_app(DATABASE=str(basic), ASSESSMENT_DATABASE=str(other))
 
     def test_facilitator_secret_prefers_dedicated_setting_then_teacher_setting(self):
         with patch.dict(os.environ, {"ASSESSMENT_ADMIN_SECRET": ""}):
