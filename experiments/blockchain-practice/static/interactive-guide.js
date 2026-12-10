@@ -51,7 +51,9 @@ export function makeGuide(id, toggle, incompleteReturn) {
     card.style.left = Math.max(8,x) + "px";
     card.style.top = Math.max(8,Math.min(y,innerHeight-card.offsetHeight-8)) + "px";
 
-    const scroller = highlighted?.closest("#primary-nav, .table-scroll")?.getBoundingClientRect();
+    const scrollArea = highlighted?.closest("#primary-nav, .table-scroll");
+    const scroller = scrollArea?.getBoundingClientRect();
+    const horizontalLabel = scrollArea?.id === "primary-nav" ? "탭 줄을" : "표를";
     const overlayTop = phone() ? card.getBoundingClientRect().top : bottom;
     const top = rect ? Math.max(rect.top - 4, 0, scroller?.top - 4 || 0) : 0;
     const left = rect ? Math.max(rect.left - 4, 0, scroller?.left - 4 || 0) : 0;
@@ -79,14 +81,15 @@ export function makeGuide(id, toggle, incompleteReturn) {
       if (rect.bottom < 12) { y = 9; arrow = "↑"; hint = "화면 위쪽을 보세요."; }
       else if (rect.top >= overlayTop - 9) { y = Math.max(12,overlayTop - 36); arrow = "↓"; hint = "화면 아래쪽을 보세요."; }
       else if (mid < leftBound) {
-        x = leftBound; y = Math.max(9,yBase - 14); arrow = "←"; hint = "탭 줄을 오른쪽으로 밀어 왼쪽을 보세요.";
+        x = leftBound; y = Math.max(9,yBase - 14); arrow = "←"; hint = `${horizontalLabel} 오른쪽으로 밀어 왼쪽을 보세요.`;
       } else if (mid > rightBound) {
-        x = rightBound - 27; y = Math.max(9,yBase - 14); arrow = "→"; hint = "탭 줄을 왼쪽으로 밀어 오른쪽을 보세요.";
+        x = rightBound - 27; y = Math.max(9,yBase - 14); arrow = "→"; hint = `${horizontalLabel} 왼쪽으로 밀어 오른쪽을 보세요.`;
       }
       pointer.textContent = arrow;
       pointer.style.top = Math.max(8,y) + "px";
       pointer.style.left = x + "px";
     }
+    link.querySelector(".manual-action-arrow").hidden = !pointer.hidden;
     locationHint.hidden = !hint;
     if (locationHint.textContent !== hint) locationHint.textContent = hint;
   }

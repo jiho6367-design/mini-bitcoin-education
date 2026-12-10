@@ -89,3 +89,11 @@
 @media (forced-colors:active) {
   .manual-action-target::after { mask:none; background:transparent; border:2px solid Highlight; }
 }
+
+.manual-action-arrow[hidden] { display: none; }
+.survey-reason { margin: .9rem 0; scroll-margin: 4rem 0 10rem; }
+.survey-reason > figcaption {
+  width: fit-content; padding: .15rem .55rem; border-radius: .35rem;
+  background: #214fc5; color: white; font-weight: 700; font-size: .88rem;
+}
+.survey-reason .reason { margin-top: .3rem; }

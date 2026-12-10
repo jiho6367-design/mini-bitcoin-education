@@ -14,12 +14,14 @@ export function mountBasicGuide({ model, params }) {
     back ? {url:back,host:document.querySelector("#guide-return-host")} : undefined);
   let practice = null, evidence = {}, transferId, highlightedPayment = null, lastResult = "";
   let retrying = false, retrySawFailure = false, repeated = false;
+  let seenFailure = false, failureObserver, observedReason;
+  let viewedBalances = false;
   const retryButton = document.querySelector("#guide-retry-tamper");
   const note = document.querySelector("#chain-survey-evidence");
   const noteText = note.querySelector("span");
   retryButton.addEventListener("click", () => {
     retrying = true;
-    repeated = false;
+    repeated = seenFailure = false;
     document.querySelector("#tamper-value").value = "";
     render();
   });
@@ -55,7 +57,7 @@ export function mountBasicGuide({ model, params }) {
       evidence = {};
       transferId = undefined;
       lastResult = "";
-      retrying = retrySawFailure = repeated = false;
+      retrying = retrySawFailure = repeated = seenFailure = viewedBalances = false;
       if (!params) mode = "task1";
       restore();
     }
@@ -81,6 +83,21 @@ export function mountBasicGuide({ model, params }) {
     if (!params && mode === "task1" && confirmed && model.page === "chain") mode = "task2";
     const failedBlock = chain.valid === false && model.node === "B" ? blocks.find(b => b.valid === false) : null;
     const isQuestionEvidence = Boolean(params && mode === "task2" && failedBlock);
+    const reason = isQuestionEvidence ? document.querySelector(`#verified-block-${failedBlock.index} [data-failure-reasons]`) : null;
+    if (!reason) seenFailure = false;
+    if (reason !== observedReason) {
+      failureObserver?.disconnect();
+      observedReason = reason;
+      if (reason && !seenFailure && typeof IntersectionObserver === "function") {
+        failureObserver = new IntersectionObserver(entries => {
+          if (observedReason !== reason || !entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= .35)) return;
+          seenFailure = true;
+          failureObserver.disconnect();
+          render();
+        }, {threshold:.35, rootMargin:"0px 0px -165px 0px"});
+        failureObserver.observe(reason);
+      }
+    }
     note.hidden = !isQuestionEvidence;
     if (isQuestionEvidence)
       noteText.textContent = `블록 #${failedBlock.index}에서 × 표시가 붙은 검사와 그 아래의 실제 이유를 확인하세요. 이유는 설문에 본인 말로 적어 주세요.`;
@@ -120,6 +137,10 @@ export function mountBasicGuide({ model, params }) {
             : " ‘노드·동기화’ 탭에서 비교한 뒤 설문으로 돌아가세요.")});
       }
       if (failedBlock) {
+        if (reason && !seenFailure)
+          return show(action("failure-reason","chain",`#verified-block-${failedBlock.index} [data-failure-reasons]`,
+            "‘실패 이유’ 아래에 표시된 검사 결과를 확인하세요. 이어서 동기화할 차례예요.",
+            {result:true, navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
         return show(action("invalid","chain","#chain-sync",
           params ? "‘설문에 기록할 곳’의 표시와 실패 이유를 읽은 뒤 ‘다른 노드와 동기화’를 누르세요."
             : "실패한 검사와 그 아래 이유를 확인한 뒤 ‘다른 노드와 동기화’를 누르세요.",
@@ -141,7 +162,7 @@ export function mountBasicGuide({ model, params }) {
         return show(action("tamper-mode","chain","#tamper-mode","변경 방식을 ‘내용만 변경’으로 고르세요."));
       const nextAmount = document.querySelector("#tamper-value").value.trim();
       if (!/^\d+$/.test(nextAmount) || Number(nextAmount) <= 0 || Number(nextAmount) === tx.amount)
-        return show(action("tamper-input","chain","#tamper-value","현재 거래 금액과 다른 양의 정수를 입력하세요."));
+        return show(action("tamper-input","chain","#tamper-value",`현재 금액(${tx.amount}코인)과 다른 양의 정수를 입력하세요.`));
       return show(action("tamper","chain","#tamper-start",
         retrying ? "‘대상 확인 후 변조’를 눌러 실패한 검사를 다시 관찰하세요. 설문에 적은 답은 유지됩니다."
           : "‘대상 확인 후 변조’를 눌러 실패한 검사를 확인하세요."));
@@ -158,14 +179,15 @@ export function mountBasicGuide({ model, params }) {
     if (model.looping || (model.mining?.status === "running" && model.mining?.node === model.node))
       return show(action("mining-active","mining","#mining-status",`Node ${model.node}의 계산 상태를 확인하세요.`,{result:true}));
     if (confirmed) {
-      if (model.page === "wallet") highlightedPayment = confirmed.tx.receiver_address;
+      highlightedPayment = confirmed.tx.receiver_address;
+      if (model.page === "wallet") viewedBalances = true;
       const row = [...document.querySelectorAll("#wallet-list [data-wallet-address]")]
         .find(x => x.dataset.walletAddress === highlightedPayment);
       if (row) row.id = "guide-receiving-wallet";
       const resultText = params ? "송금이 블록에 기록됐어요. 설문에 기록할 두 지갑의 확정 잔액을 확인하세요."
         : "송금이 블록에 기록됐어요. 지갑에서 확정 잔액을 확인하고, 변조도 해보려면 ‘블록·변조’ 탭을 누르세요.";
-      return show(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet" : "#wallet-list", resultText,
-        {result:true,returnTo:back,navHint:params ? "실습 결과로 지갑의 확정 잔액을 확인하세요." : "확정 잔액을 확인할 수 있어요."}));
+      return show(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet [data-confirmed-balance]" : "#wallet-list", resultText,
+        {result:true,returnTo:viewedBalances ? back : undefined,navHint:params ? "실습 결과로 지갑의 확정 잔액을 확인하세요." : "확정 잔액을 확인할 수 있어요."}));
     }
     if (pending) {
       if (model.page === "mempool") lastResult = pending.txid;
@@ -219,5 +241,5 @@ export function mountBasicGuide({ model, params }) {
           : "보내는 지갑과 받는 지갑, 금액을 정한 뒤 거래를 작성하세요.",
       {result:tx === "prepared" || tx === "signed"}));
   }
-  return {render,reset() { evidence = {}; transferId = undefined; lastResult = ""; retrying = retrySawFailure = repeated = false; if (!params) mode = "task1"; }};
+  return {render,reset() { evidence = {}; transferId = undefined; lastResult = ""; retrying = retrySawFailure = repeated = seenFailure = viewedBalances = false; if (!params) mode = "task1"; }};
 }

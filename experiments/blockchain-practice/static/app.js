@@ -649,7 +649,7 @@ function renderWallets() {
   $("#wallet-list").innerHTML = model.wallets
     .map(
       (w) =>
-        `<tr data-wallet-address="${esc(w.address)}"><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td>${assessmentLab ? "" : `<td><button class="secondary" data-keys="${esc(w.address)}">키 보기</button> <button class="secondary" data-faucet="${esc(w.address)}">연습 코인 50개 추가</button></td>`}</tr>`,
+        `<tr data-wallet-address="${esc(w.address)}"><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong data-confirmed-balance class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td>${assessmentLab ? "" : `<td><button class="secondary" data-keys="${esc(w.address)}">키 보기</button> <button class="secondary" data-faucet="${esc(w.address)}">연습 코인 50개 추가</button></td>`}</tr>`,
     )
     .join("");
   const signature = model.wallets
@@ -884,6 +884,7 @@ function renderChain() {
       <h3>${block.index === 0 ? "Genesis" : "블록"} #${block.index}<span class="subtle">${block.transactions.length}개 거래</span></h3>
       ${surveyEvidence ? '<div class="survey-evidence-callout"><strong>설문에 기록 · 아래 × 검사와 실패 이유</strong></div>' : ""}
       <div class="check-badges">${badges}</div>
+      ${surveyEvidence && block.reasons?.length ? `<figure class="survey-reason"><figcaption>실패 이유</figcaption><p class="reason survey-evidence-callout" data-failure-reasons>${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
       <dl>
         <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
         <dt>앞 블록 해시</dt><dd>${esc(block.previous_hash)}</dd>
@@ -894,7 +895,7 @@ function renderChain() {
       ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
         ${block.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}
       </details>` : ""}
-      ${block.reasons?.length ? `<p class="reason${surveyEvidence ? " survey-evidence-callout" : ""}">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
+      ${!surveyEvidence && block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
     </article>`;
   }).join("");
   renderTamperOptions();
