@@ -23,18 +23,25 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await page.getByRole("button", {name:"동의하고 참여"}).click();
   await page.getByRole("button", {name:"다음 단계",exact:true}).click();
   await expect(page.getByText(/50코인은 각 지갑에 자동 지급되는 시작 코인/)).toBeVisible();
-  const [lab]=await Promise.all([page.context().waitForEvent("page"),
-    page.getByRole("button",{name:"평가용 기초 실습 열기 (새 탭)"}).click()]);
+  await expect(page.getByText("50코인을 직접 송금하는 단계는 없어요", {exact:false})).toHaveCount(0);
+  const entry = page.getByRole("button",{name:"평가용 기초 실습 열기 (새 탭)"});
+  await expect(entry.locator(".manual-action-arrow")).toBeVisible();
+  expect(await entry.evaluate(el => getComputedStyle(el,"::after").backgroundImage)).toContain("linear-gradient");
+  const [lab]=await Promise.all([page.context().waitForEvent("page"), entry.click()]);
   await lab.setViewportSize({width:390,height:844});
   const guide=lab.getByRole("complementary",{name:"실습 가이드"});
-  await expect(guide).toContainText("첫 지갑을 만드세요");
+  await expect(guide).toContainText("첫 지갑의 이름을 입력하세요");
+  await expect(lab.locator("#wallet-name")).toHaveClass(/guide-anchor/);
+  await expect(guide.getByRole("button")).toHaveCount(1); // Only the close control.
   const basicReturn = guide.getByRole("link",{name:"설문으로 돌아가기",exact:true});
   await expect(basicReturn).toBeHidden();
   const anchored = await guide.evaluate(el => getComputedStyle(el).bottom);
   expect(anchored).not.toBe("auto");
   for(const name of ["Alice","Bob"]){
     await lab.locator("#wallet-name").fill(name);
+    await expect(lab.locator("#wallet-create")).toHaveClass(/guide-anchor/);
     await lab.locator("#wallet-create").click();
+    await expect(lab).toHaveURL(/#wallet$/);
     await expect(lab.locator("#wallet-list").getByText(name,{exact:true})).toBeVisible();
   }
   await expect(lab.locator("#wallet-list [data-faucet]")).toHaveCount(0);
@@ -42,12 +49,16 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const nav = (name:string) => lab.locator("#primary-nav [data-page="+name+"]").click();
   await expect(lab.locator("#primary-nav [data-page=mining]")).toHaveClass(/guide-anchor/);
   await expect(lab.locator(".guide-pointer")).toBeVisible();
-  await expect(lab.locator(".guide-ring")).toHaveCSS("background-image", /linear-gradient/);
-  await guide.getByRole("button",{name:"채굴 화면으로"}).click();
+  await expect(guide.getByRole("button",{name:"채굴 화면으로"})).toHaveCount(0);
+  await expect(lab).toHaveURL(/#wallet$/);
+  await nav("mining");
   await expect(lab).toHaveURL(/#mining$/);
   await lab.locator("#mining-fast").click();
   await expect(lab.locator("#mining-status")).toContainText("성공");
+  await expect(lab).toHaveURL(/#mining$/);
+  await expect(lab.locator("#primary-nav [data-page=transaction]")).toHaveClass(/guide-anchor/);
   await nav("transaction");
+  await expect(lab.locator(".guide-ring")).toHaveCSS("background-image", /linear-gradient/);
   await lab.locator("#tx-from").selectOption({label:"Alice"});
   await lab.locator("#tx-to").selectOption({label:"Bob"});
   await expect(lab.locator("#tx-from option")).toHaveText(["Alice","Bob"]);
@@ -59,6 +70,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(guide).toContainText("서명");
   await lab.locator("#tx-sign").click();
   await lab.locator("#tx-submit").click();
+  await expect(lab).toHaveURL(/#transaction$/);
   await expect(page.locator("#auto-pending")).toHaveValue(/Alice: 50코인.*Bob: 50코인/);
   await expect(basicReturn).toBeHidden();
   await nav("mempool");
@@ -66,6 +78,8 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await lab.locator("#mining-fast").click();
   await expect(page.locator("#auto-confirmed")).toHaveValue(/Alice: 30코인.*Bob: 70코인/);
   await expect(guide).toContainText("확정 잔액");
+  await expect(lab).toHaveURL(/#mining$/);
+  await nav("wallet");
   await expect(guide).toContainText("이 단계 실습 완료");
   const basicClosed = lab.waitForEvent("close");
   await basicReturn.click();
@@ -78,28 +92,43 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await tamper.setViewportSize({width:390,height:844});
   const tamperReturn = tamper.getByRole("link",{name:"설문으로 돌아가기",exact:true});
   await expect(tamperReturn).toBeHidden();
+  await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"변조 실습 다시 열기 (새 탭)"})).toHaveCount(0);
   await tamper.locator("#node-select").selectOption("B");
+  await expect(tamper).toHaveURL(/#chain$/);
   await tamper.locator("#tamper-block").selectOption("2");
   await tamper.locator("#tamper-tx").selectOption("1");
   await tamper.locator("#tamper-value").fill("21");
   await tamper.locator("#tamper-start").click();
+  await expect(tamper.locator("#confirm-accept .manual-action-arrow")).toBeVisible();
   await tamper.locator("#confirm-accept").click();
+  await expect(tamper.locator("#chain-survey-evidence")).toContainText("실패한 검사와 이유");
+  await expect(tamper.locator(".block-card.invalid .reason").first()).toBeVisible();
   await expect(page.locator("#auto-failure")).toHaveValue(/^실패 검사:/);
   await expect(tamperReturn).toBeHidden();
   await tamper.locator("#chain-sync").click();
   await expect(page.locator("#auto-recovery")).toHaveValue(/끝 블록 해시가 일치/);
   await expect(tamperReturn).toBeVisible();
   const reason = page.getByLabel("왜 실패했나요? 한 문장으로 적어 주세요.");
-  await expect(reason).toHaveAttribute("placeholder","잘 모르겠다면 비워두셔도 됩니다.");
+  await expect(reason).toHaveAttribute("placeholder",/비워두거나, 실습을 다시 열어/);
   await expect(reason).toHaveValue("");
+  await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
+  const task2Closed = tamper.waitForEvent("close");
+  await tamperReturn.click();
+  await task2Closed;
   await reason.fill("내가 직접 쓴 관찰");
-  await tamper.close();
-  const [retryLab] = await Promise.all([page.context().waitForEvent("page"),
-    page.getByRole("button",{name:"앞 단계의 기초 실습 열기 (새 탭)"}).click()]);
+  const retryEntry = page.getByRole("button",{name:"변조 실습 다시 열기 (새 탭)"});
+  await expect(retryEntry.locator(".manual-action-arrow")).toBeVisible();
+  const [retryLab] = await Promise.all([page.context().waitForEvent("page"), retryEntry.click()]);
   const retryGuide = retryLab.getByRole("complementary",{name:"실습 가이드"});
-  await retryGuide.getByRole("button",{name:"변조 다시 해보기"}).click();
-  await expect(retryLab).toHaveURL(/#chain$/);
-  await expect(retryLab.locator("#node-select")).toHaveValue("B");
+  await expect(retryLab).toHaveURL(/retry=1#chain$/);
+  const retryButton = retryLab.getByRole("button",{name:"변조 다시 해보기"});
+  await expect(retryButton).toHaveClass(/guide-anchor/);
+  await expect(retryGuide.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
+  await retryButton.click();
+  await expect(retryLab).toHaveURL(/retry=1#chain$/);
+  await expect(retryLab.locator("#node-select")).toHaveValue("A");
+  await retryLab.locator("#node-select").selectOption("B");
   await expect(retryLab.locator("#tamper-value")).toHaveValue("");
   await expect(retryGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   await retryLab.locator("#tamper-value").fill("22");
@@ -107,9 +136,12 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await retryLab.locator("#confirm-accept").click();
   await expect(retryLab.locator("#chain-sync")).toHaveClass(/guide-anchor/);
   await retryLab.locator("#chain-sync").click();
-  await expect(retryGuide.getByRole("button",{name:"변조 다시 해보기"})).toBeVisible();
+  await expect(retryGuide).toContainText("재실습을 마쳤어요");
+  await expect(retryLab.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
+  const retryClosed = retryLab.waitForEvent("close");
+  await retryGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true}).click();
+  await retryClosed;
   await expect(reason).toHaveValue("내가 직접 쓴 관찰");
-  await retryLab.close();
   await page.getByRole("radio", {name:"독립 완료",exact:true}).check();
   await page.getByRole("button",{name:"다음 단계",exact:true}).click();
   const [nonce]=await Promise.all([page.context().waitForEvent("page"),
@@ -124,7 +156,12 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
     await nonce.locator("#nonce-difficulty").fill(String(d));
     await nonce.locator("#nonce-run").click();
     await expect(page.locator("#d"+d+"-nonce")).toHaveValue(/^[0-9]+$/);
-    if (d === 2) await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
+    if (d === 2) {
+      await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
+      await expect(nonce.locator("#nonce-difficulty")).toHaveValue("2");
+      await expect(nonce.locator("#nonce-difficulty")).toHaveClass(/guide-anchor/);
+      await expect(nonce.getByText("설문에 기록",{exact:true})).toBeVisible();
+    }
   }
   await expect(nonceGuide).toContainText("설문으로 돌아가");
   const returned = nonce.waitForEvent("close");

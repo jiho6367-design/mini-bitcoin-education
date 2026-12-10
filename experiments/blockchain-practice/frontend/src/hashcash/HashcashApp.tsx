@@ -79,13 +79,13 @@ function readName() {
 
 type GuideStep = {
   key: string; selector?: string; text: string; intro?: boolean; result?: boolean; returnTo?: string;
-  action?: {label: string; run(): void};
 };
-type Walkthrough = {update(step: GuideStep, scroll?: boolean): void; destroy(): void};
+type Walkthrough = {update(step: GuideStep): void; destroy(): void};
 
 export function HashcashApp() {
   const { preference, selectTheme } = useTheme();
   const [message, setMessage] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [difficulty, setDifficulty] = useState(3);
   const [mode, setMode] = useState<HashcashMode>("auto");
   const [startNonce, setStartNonce] = useState("0");
@@ -139,7 +139,7 @@ export function HashcashApp() {
   useEffect(() => {
     if (!walkthrough) return;
     const missing = [2, 3].find(d => !completedTargets.includes(d));
-    const set = (step: GuideStep) => walkthrough.update(step, true);
+    const set = (step: GuideStep) => walkthrough.update(step);
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
     if (linkedAssessment && missing === undefined)
@@ -150,15 +150,12 @@ export function HashcashApp() {
     if (!message && !linkedAssessment)
       return set({key:"message-empty", selector:"#nonce-message", intro:true, text:"실습에 사용할 메시지를 입력하세요."});
     if (linkedAssessment && startNonce !== "0")
-      return set({key:"start-value", selector:".nonce-options", text:"‘추가 설정’을 펼쳐 시작 넌스를 0으로 바꾸세요."});
+      return set({key:"start-value", selector:optionsOpen ? "#nonce-start" : ".nonce-options summary",
+        text:optionsOpen ? "시작 넌스를 0으로 바꾸세요." : "‘추가 설정’을 직접 펼치세요."});
     if (linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty)
         && search.settings.difficulty === difficulty && missing !== undefined)
-      return set({key:"proof-" + search.id, selector:".nonce-proof", result:true,
-        text:"방금 찾은 넌스와 해시예요. 확인하고 다음 난이도로 넘어가세요.",
-        action:{label:"난이도 " + missing + "으로 바꾸기", run:() => {
-          setDifficulty(missing);
-          document.getElementById("nonce-difficulty")?.focus();
-        }}});
+      return set({key:"proof-" + search.id, selector:"#nonce-difficulty", result:true,
+        text:"‘설문에 기록’ 표시에서 찾은 넌스와 해시를 확인한 뒤, 목표 난이도를 " + missing + "으로 직접 바꾸세요."});
     if (linkedAssessment && difficulty !== missing)
       return set({key:"target-" + missing, selector:"#nonce-difficulty", result:completedTargets.length > 0,
         text:"다음은 목표 난이도 " + missing + "예요. 난이도를 바꾸고 탐색하세요."});
@@ -169,7 +166,7 @@ export function HashcashApp() {
       text:error ? "화면의 오류 안내를 확인한 뒤 다시 탐색하세요."
         : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
         : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
-  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, error]);
+  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
@@ -425,7 +422,7 @@ export function HashcashApp() {
                 <optgroup label="PC 고급 모드"><option value="python-native">Python CPU+GPU · PC 전용</option><option value="c-native">C CPU+GPU · PC 전용</option></optgroup>
               </select></label>
               <small id="nonce-mode-hint">{modeHints[mode]}</small>
-              <details className="nonce-options"><summary>추가 설정</summary>
+              <details className="nonce-options" onToggle={(event) => setOptionsOpen(event.currentTarget.open)}><summary>추가 설정</summary>
                 <label htmlFor="nonce-start">시작 넌스<input id="nonce-start" inputMode="numeric" value={startNonce} onChange={(event) => setStartNonce(event.target.value)} disabled={active} autoComplete="off" /></label>
                 <label htmlFor="nonce-name">기록 이름<input id="nonce-name" value={participantName} maxLength={60} onChange={(event) => setParticipantName(event.target.value)} disabled={active} autoComplete="nickname" /></label>
               </details>
@@ -447,6 +444,9 @@ export function HashcashApp() {
               <div><dt>경과 시간</dt><dd>{decimalText((search?.elapsedMs ?? 0) / 1000)}<small>초</small></dd></div>
               <div><dt>평균 속도</dt><dd>{search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
             </dl>
+            {linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty) && (
+              <p className="survey-evidence-callout"><strong>설문에 기록</strong>아래 넌스와 SHA-256 해시, 위쪽의 계산한 횟수를 확인하세요.</p>
+            )}
             <div className={`nonce-proof ${search?.status === "found" ? "nonce-proof-found" : ""}`}>
               <span>{search?.status === "found" ? "발견한 넌스" : "최근 계산한 넌스"}</span>
               <strong data-testid="nonce-value">{search?.nonce ?? "—"}</strong>

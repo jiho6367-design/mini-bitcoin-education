@@ -48,3 +48,44 @@
 .guide-leave summary { cursor: pointer; width: fit-content; }
 .guide-leave p { margin: .2rem 0; }
 .guide-leave a { display: inline-block; min-height: 2rem; text-decoration: underline; }
+
+.guide-location { display: block; margin: .15rem 0 .2rem; color: #234cab; }
+.guide-location[hidden] { display: none; }
+[data-theme="dark"] .guide-location { color: #b1caff; }
+.guide-card .guide-return-link {
+  display: inline-flex; align-items: center; min-height: 42px; padding: .35rem .7rem;
+  border-radius: .55rem; color: #fff; background: #214fc5; font-weight: 700; text-decoration: none;
+}
+.guide-card .guide-return-link[hidden] { display: none; }
+
+.survey-evidence-callout {
+  margin: .55rem 0; padding: .5rem .65rem; border-radius: .55rem; color: inherit;
+  border: 2px solid transparent;
+  background: linear-gradient(var(--surface, #eaf6ff) 0 0) padding-box,
+    linear-gradient(105deg,#2858da,#11838a,#713ad3) border-box;
+}
+.survey-evidence-callout strong { display: block; font-size: .88rem; }
+[data-theme="dark"] .survey-evidence-callout { background:
+  linear-gradient(#24364e 0 0) padding-box, linear-gradient(105deg,#9bb4ff,#72e1ce,#d3b2ff) border-box; }
+
+.manual-action-target {
+  position: relative; isolation: isolate;
+}
+.manual-action-target::after {
+  content: ""; position: absolute; inset: -4px; z-index: -1;
+  border-radius: .75rem; padding: 3px; pointer-events: none;
+  background: linear-gradient(105deg,#2858da,#16898a,#713ad3);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.manual-action-arrow {
+  display: inline-grid; place-items: center; flex: none; width: 1.3em; height: 1.3em;
+  margin-inline-end: .42em; border-radius: 50%; background: #214fc5; color: #fff;
+  font-size: 1.13em; line-height: 1;
+}
+[data-theme="dark"] .manual-action-target::after {
+  background: linear-gradient(105deg,#8ba8ff,#72e5df,#c4a7ff);
+}
+@media (forced-colors:active) {
+  .manual-action-target::after { mask:none; background:transparent; border:2px solid Highlight; }
+}

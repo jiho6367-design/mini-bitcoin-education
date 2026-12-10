@@ -1,17 +1,28 @@
 import { makeGuide } from "./interactive-guide.js";
 
 // No preset answers: only report observations from the actual wallet, pool and validated chain snapshots.
-export function mountBasicGuide({ model, params, go, observe }) {
+export function mountBasicGuide({ model, params }) {
   let mode = params?.get("guide") === "task2" ? "task2" : "task1";
   const participant = params?.get("participant") ?? "";
   const key = /^[a-f0-9]{32}$/.test(participant)
     ? "blockchain-assessment-basic:" + participant + ":" + mode : "";
   const code = params?.get("code");
+  const retryRequested = mode === "task2" && params?.get("retry") === "1";
   const back = code ? "/assessment/join/" + encodeURIComponent(code) : undefined;
   const guide = makeGuide("basic:" + (params ? participant + ":" + mode : "general"),
     document.querySelector("#interactive-guide-toggle"),
     back ? {url:back,host:document.querySelector("#guide-return-host")} : undefined);
-  let practice = null, evidence = {}, transferId, highlightedPayment = null, lastResult = "", retrying = false, retrySawFailure = false;
+  let practice = null, evidence = {}, transferId, highlightedPayment = null, lastResult = "";
+  let retrying = false, retrySawFailure = false, repeated = false;
+  const retryButton = document.querySelector("#guide-retry-tamper");
+  const note = document.querySelector("#chain-survey-evidence");
+  const noteText = note.querySelector("span");
+  retryButton.addEventListener("click", () => {
+    retrying = true;
+    repeated = false;
+    document.querySelector("#tamper-value").value = "";
+    render();
+  });
   function restore() {
     try {
       const saved = key ? JSON.parse(localStorage.getItem(key) || "{}") : {};
@@ -30,12 +41,12 @@ export function mountBasicGuide({ model, params, go, observe }) {
     }
   }
   const nav = p => '#primary-nav [data-page="' + p + '"]';
-  const help = (page, label) => ({label, run: () => go(page)});
-  const action = (key, page, selector, text, extra = {}) => ({
-    key, selector: model.page === page ? selector : nav(page),
-    text, ...extra, direction: model.page !== page,
-    ...(model.page !== page ? {action: help(page, extra.label || "해당 화면으로 가기")} : {}),
-  });
+  const names = {wallet:"지갑",transaction:"거래·서명",mining:"채굴",mempool:"거래 대기열",chain:"블록·변조",network:"노드·동기화"};
+  const action = (key, page, selector, text, extra = {}) => {
+    const onPage = model.page === page;
+    return {key, selector:onPage ? selector : nav(page), ...extra,
+      text:onPage ? text : `상단 ‘${names[page]}’ 탭을 직접 누르세요. ${extra.navHint ?? ""}`.trim()};
+  };
   function render() {
     const {state, chain, wallets, mempool} = model;
     if (!state || !chain || !model.serverReady) return;
@@ -44,7 +55,7 @@ export function mountBasicGuide({ model, params, go, observe }) {
       evidence = {};
       transferId = undefined;
       lastResult = "";
-      retrying = retrySawFailure = false;
+      retrying = retrySawFailure = repeated = false;
       if (!params) mode = "task1";
       restore();
     }
@@ -66,6 +77,14 @@ export function mountBasicGuide({ model, params, go, observe }) {
         ? `${from.name}: ${from.balance}코인 · ${to.name}: ${to.balance}코인` : "";
     };
     const observing = !params || model.node === "A";
+    // Follow the learner's click on the real navigation tab; never change the tab here.
+    if (!params && mode === "task1" && confirmed && model.page === "chain") mode = "task2";
+    const failedBlock = chain.valid === false && model.node === "B" ? blocks.find(b => b.valid === false) : null;
+    const isQuestionEvidence = Boolean(params && mode === "task2" && failedBlock);
+    note.hidden = !isQuestionEvidence;
+    if (isQuestionEvidence)
+      noteText.textContent = `블록 #${failedBlock.index}에서 × 표시가 붙은 검사와 그 아래의 실제 이유를 확인하세요. 이유는 설문에 본인 말로 적어 주세요.`;
+    retryButton.hidden = true;
     if (mode === "task1" && observing && pending && chain.valid && balance(pending) && !evidence.pending) {
       transferId = pending.txid;
       record({transferId, pending:`Node ${model.node} 대기열: ${pending.amount}코인 송금 · ${balance(pending)}`});
@@ -83,118 +102,122 @@ export function mountBasicGuide({ model, params, go, observe }) {
     if (mode === "task2" && evidence.failure && restored) {
       if (!retrying || retrySawFailure)
         record({recovery:"Node B 체인 유효 · Node A와 B의 끝 블록 해시가 일치합니다."});
-      if (retrySawFailure) retrying = retrySawFailure = false;
+      if (retrySawFailure) { repeated = true; retrying = retrySawFailure = false; }
     }
-    const scroll = (step) => guide.update(step, true);
+    const show = step => guide.update(step);
     if (mode === "task2") {
-      if (!retrying && evidence.recovery && chain.valid !== false)
-        return scroll({key:"recovered", selector:model.page === "network" ? "#network-list .observed dd.mono" : nav("network"),
-          text:evidence.recovery + " ‘노드·동기화’에서 확인하거나 변조를 다시 해보세요.",
-          result:true, direction:model.page !== "network", returnTo:back,
-          action:{label:"변조 다시 해보기",run:async () => {
-            retrying = true;
-            if (model.node !== "B") await observe("B");
-            document.querySelector("#tamper-value").value = "";
-            go("chain");
-          }},
-        });
-      if (chain.valid === false && model.node === "B")
-        return scroll(action("invalid","chain","#chain-sync",
-          params ? "실패한 검사를 확인한 뒤 ‘다른 노드와 동기화’를 누르세요."
-            : "바뀐 내용이 기존 검증 정보와 맞지 않아요. 다른 노드와 동기화하면 정상 장부를 다시 가져올 수 있어요.",
-          {label:"실패 검사·복구 보기"}));
-      if (model.node !== "B") return scroll({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",intro:true,direction:true});
+      if (retryRequested && evidence.recovery && chain.valid !== false && !retrying && !repeated) {
+        retryButton.hidden = false;
+        return show(action("retry-ready","chain","#guide-retry-tamper",
+          "앞서 본 실패 이유를 확인하려면 실습 화면의 ‘변조 다시 해보기’를 누르세요.",
+          {navHint:"‘변조 다시 해보기’가 그 화면에 있어요."}));
+      }
+      if (!retrying && evidence.recovery && chain.valid !== false) {
+        const result = model.page === "network" ? "#network-list .observed dd.mono" : nav("network");
+        return show({key:"recovered", selector:result, result:true, returnTo:back,
+          text:evidence.recovery + (repeated
+            ? " 재실습을 마쳤어요. 설문으로 돌아가 확인한 이유를 적어 주세요."
+            : " ‘노드·동기화’ 탭에서 비교한 뒤 설문으로 돌아가세요.")});
+      }
+      if (failedBlock) {
+        return show(action("invalid","chain","#chain-sync",
+          params ? "‘설문에 기록할 곳’의 표시와 실패 이유를 읽은 뒤 ‘다른 노드와 동기화’를 누르세요."
+            : "실패한 검사와 그 아래 이유를 확인한 뒤 ‘다른 노드와 동기화’를 누르세요.",
+          {navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
+      }
+      if (model.node !== "B") return show({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",intro:true});
       if (model.page !== "chain")
-        return scroll(action("go-tamper","chain","#tamper-block","‘블록·변조’ 탭으로 가세요.",{label:"블록·변조로 가기"}));
+        return show(action("go-tamper","chain","#tamper-block","‘블록·변조’ 탭으로 가세요."));
       const blockControl = document.querySelector("#tamper-block");
       const target = blocks.find(x => x.index === Number(blockControl.value));
       const tx = target?.transactions[Number(document.querySelector("#tamper-tx").value)];
       if (!target?.transactions.some(t => t.type === "transfer"))
-        return scroll(action("tamper-block","chain","#tamper-block","송금이 담긴 블록을 고르세요."));
+        return show(action("tamper-block","chain","#tamper-block","송금이 담긴 블록을 고르세요."));
       if (!tx || tx.type !== "transfer")
-        return scroll(action("tamper-target","chain","#tamper-tx","‘서명된 송금’ 거래를 고르세요."));
+        return show(action("tamper-target","chain","#tamper-tx","‘서명된 송금’ 거래를 고르세요."));
       if (document.querySelector("#tamper-field").value !== "amount")
-        return scroll(action("tamper-field","chain","#tamper-field","바꿀 항목을 ‘거래 금액’으로 고르세요."));
+        return show(action("tamper-field","chain","#tamper-field","바꿀 항목을 ‘거래 금액’으로 고르세요."));
       if (document.querySelector("#tamper-mode").value !== "simple")
-        return scroll(action("tamper-mode","chain","#tamper-mode","변경 방식을 ‘내용만 변경’으로 고르세요."));
+        return show(action("tamper-mode","chain","#tamper-mode","변경 방식을 ‘내용만 변경’으로 고르세요."));
       const nextAmount = document.querySelector("#tamper-value").value.trim();
       if (!/^\d+$/.test(nextAmount) || Number(nextAmount) <= 0 || Number(nextAmount) === tx.amount)
-        return scroll(action("tamper-input","chain","#tamper-value","현재 거래 금액과 다른 양의 정수를 입력하세요."));
-      return scroll(action("tamper","chain","#tamper-start",
+        return show(action("tamper-input","chain","#tamper-value","현재 거래 금액과 다른 양의 정수를 입력하세요."));
+      return show(action("tamper","chain","#tamper-start",
         retrying ? "‘대상 확인 후 변조’를 눌러 실패한 검사를 다시 관찰하세요. 설문에 적은 답은 유지됩니다."
           : "‘대상 확인 후 변조’를 눌러 실패한 검사를 확인하세요."));
     }
     if (params && model.node !== "A")
-      return scroll({key:"node-a",selector:"#node-select",text:"관찰 노드를 Node A로 돌려주세요.",direction:true});
+      return show({key:"node-a",selector:"#node-select",text:"관찰 노드를 Node A로 돌려주세요."});
     if (users.length < 2) {
-      return scroll(action("wallet-" + users.length, "wallet", "#wallet-create",
-        users.length ? "첫 지갑이 생겼어요. 받을 지갑도 만들어 주세요." : "지갑 화면에서 이름을 적고 첫 지갑을 만드세요.",
-        {intro:!users.length,result:users.length === 1,label:"지갑 만들러 가기"}));
+      const hasName = Boolean(document.querySelector("#wallet-name").value.trim());
+      return show(action("wallet-" + users.length + (hasName ? "-create" : "-name"), "wallet",
+        hasName ? "#wallet-create" : "#wallet-name",
+        hasName ? "‘지갑 생성’을 누르세요." : users.length ? "받을 지갑의 이름을 입력하세요." : "첫 지갑의 이름을 입력하세요.",
+        {intro:!users.length && model.page === "wallet",navHint:"송금할 지갑 두 개를 만들어요."}));
     }
     if (model.looping || (model.mining?.status === "running" && model.mining?.node === model.node))
-      return scroll(action("mining-active","mining","#mining-status",`Node ${model.node}의 계산 상태를 확인하세요.`,{result:true}));
+      return show(action("mining-active","mining","#mining-status",`Node ${model.node}의 계산 상태를 확인하세요.`,{result:true}));
     if (confirmed) {
       if (model.page === "wallet") highlightedPayment = confirmed.tx.receiver_address;
       const row = [...document.querySelectorAll("#wallet-list [data-wallet-address]")]
         .find(x => x.dataset.walletAddress === highlightedPayment);
       if (row) row.id = "guide-receiving-wallet";
-      return scroll(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet" : "#wallet-list",
-        params ? "송금이 블록에 기록됐어요. 두 지갑의 확정 잔액을 확인한 뒤 설문으로 돌아가세요."
-          : "송금이 블록에 기록됐어요. 지갑을 보면 송금액이 이제 확정 잔액에 반영된 것을 확인할 수 있어요.",
-        {result:true,returnTo:back,label:"바뀐 잔액 보기",...(!params && model.page === "wallet" ? {
-          action:{label:"변조·복구도 해보기",run:() => { mode = "task2"; go("chain"); }},
-        } : {})}));
+      const resultText = params ? "송금이 블록에 기록됐어요. 설문에 기록할 두 지갑의 확정 잔액을 확인하세요."
+        : "송금이 블록에 기록됐어요. 지갑에서 확정 잔액을 확인하고, 변조도 해보려면 ‘블록·변조’ 탭을 누르세요.";
+      return show(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet" : "#wallet-list", resultText,
+        {result:true,returnTo:back,navHint:params ? "실습 결과로 지갑의 확정 잔액을 확인하세요." : "확정 잔액을 확인할 수 있어요."}));
     }
     if (pending) {
       if (model.page === "mempool") lastResult = pending.txid;
       if (lastResult !== pending.txid)
-        return scroll(action("pool-result","mempool","#mempool-list",
-          params ? "거래 대기열과 채굴 전 잔액을 비교해 보세요." : "송금이 대기열에 들어갔어요. 아직 블록에 없어서 확정 잔액은 그대로예요.",
-          {result:true,label:"대기열 보기"}));
-      if (model.page === "mempool") return scroll({key:"pool-seen",selector:"#mempool-list",
-        text:"대기열을 확인했으면 채굴 화면에서 다음 블록을 만드세요.",result:true,action:help("mining","채굴 화면으로")});
+        return show(action("pool-result","mempool","#mempool-list",
+          params ? "설문에 기록할 송금과 채굴 전 잔액을 확인하세요." : "송금은 대기 중이라 확정 잔액에 아직 반영되지 않았어요.",
+          {result:true,navHint: params ? "여기서 설문에 기록할 채굴 전 송금을 확인하세요." : "제출한 송금을 확인할 수 있어요."}));
+      if (model.page === "mempool") return show({key:"pool-seen",selector:nav("mining"),
+        text:params ? "설문에 기록할 채굴 전 대기열을 확인했으면 상단 ‘채굴’ 탭을 누르세요."
+          : "대기열을 확인했으면 상단 ‘채굴’ 탭을 누르세요."});
     }
     const hasFunds = w => (w.balance ?? 0) > 0;
     const funds = params ? users.slice(0, 2).every(hasFunds) : users.some(hasFunds);
     if (!funds || pending) {
       if (model.page !== "mining")
-        return scroll(action(pending ? "go-mine-transfer" : "go-mine-funding","mining","#mining-fast",
+        return show(action(pending ? "go-mine-transfer" : "go-mine-funding","mining","#mining-fast",
           pending ? "‘채굴’ 탭으로 가서 송금을 블록에 기록하세요."
             : "‘채굴’ 탭으로 가세요. 새 지갑에 자동 지급된 50코인을 첫 채굴로 확정합니다.",
-          {label:"채굴 화면으로"}));
+          {navHint:pending ? "송금을 블록에 기록할 차례예요." : "자동 지급된 시작 코인을 첫 채굴로 확정하세요."}));
       if (model.page === "mining" && model.miningView !== "single")
-        return scroll(action("mine-mode","mining","#mining-view-single","‘한 노드 채굴’을 선택하세요."));
+        return show(action("mine-mode","mining","#mining-view-single","‘한 노드 채굴’을 선택하세요."));
       if (params && node?.wallet && document.querySelector("#mining-wallet").value !== node.wallet)
-        return scroll(action("mine-reward","mining","#mining-wallet","‘보상을 받을 지갑’을 ‘Node A 채굴자’로 선택하세요."));
+        return show(action("mine-reward","mining","#mining-wallet","‘보상을 받을 지갑’을 ‘Node A 채굴자’로 선택하세요."));
       if (params && state.difficulty !== 2) {
         const setToTwo = document.querySelector("#difficulty").value === "2";
-        return scroll(action(setToTwo ? "confirm-difficulty" : "set-difficulty","mining",
+        return show(action(setToTwo ? "confirm-difficulty" : "set-difficulty","mining",
           setToTwo ? "#difficulty-apply" : "#difficulty",
           setToTwo ? "‘적용’을 눌러 난이도 2를 확정하세요." : "목표 난이도를 2로 바꾸세요."));
       }
-      return scroll(action(pending ? "mine-transfer" : "mine-funding","mining","#mining-fast",
+      return show(action(pending ? "mine-transfer" : "mine-funding","mining","#mining-fast",
         pending ? "‘연속 실행’으로 대기 중인 송금이 반영되는지 관찰하세요."
           : params ? "보상 지갑을 ‘Node A 채굴자’, 난이도를 2로 두고 ‘연속 실행’을 누르세요."
             : "두 지갑에 아직 확정 코인이 없어요. 첫 채굴에서 지급 요청을 블록에 넣어 보세요.",
-        {label:"채굴 화면으로"}));
+        {navHint:pending ? "송금을 블록에 기록할 차례예요." : "자동 지급된 시작 코인을 첫 채굴로 확정하세요."}));
     }
     const tx = model.txStage;
     if (model.page === "transaction" && tx !== "prepared" && tx !== "signed") {
       if (!document.querySelector("#tx-from").value)
-        return scroll(action("pick-sender","transaction","#tx-from","보내는 지갑을 고르세요."));
+        return show(action("pick-sender","transaction","#tx-from","보내는 지갑을 고르세요."));
       if (!document.querySelector("#tx-to").value ||
           document.querySelector("#tx-from").value === document.querySelector("#tx-to").value)
-        return scroll(action("pick-recipient","transaction","#tx-to","보내는 지갑과 다른 받는 지갑을 고르세요."));
+        return show(action("pick-recipient","transaction","#tx-to","보내는 지갑과 다른 받는 지갑을 고르세요."));
       if (params && document.querySelector("#tx-amount").value !== "20")
-        return scroll(action("amount","transaction","#tx-amount","송금액을 20코인으로 맞춰 주세요."));
+        return show(action("amount","transaction","#tx-amount","송금액을 20코인으로 맞춰 주세요."));
     }
     const id = tx === "prepared" ? "#tx-sign" : tx === "signed" ? "#tx-submit" : "#tx-prepare";
-    return scroll(action("transaction-" + tx,"transaction",id,
+    return show(action("transaction-" + tx,"transaction",id,
       tx === "prepared" ? "작성됐어요. ‘개인키로 서명’을 누르세요."
         : tx === "signed" ? "서명됐어요. ‘검증·제출’을 누르세요."
         : params ? "보내는 지갑과 받는 지갑을 골라 20코인 거래를 작성하세요."
           : "보내는 지갑과 받는 지갑, 금액을 정한 뒤 거래를 작성하세요.",
-      {result:tx === "prepared" || tx === "signed",label:"거래·서명으로"}));
+      {result:tx === "prepared" || tx === "signed"}));
   }
-  return {render,reset() { evidence = {}; transferId = undefined; lastResult = ""; retrying = retrySawFailure = false; if (!params) mode = "task1"; }};
+  return {render,reset() { evidence = {}; transferId = undefined; lastResult = ""; retrying = retrySawFailure = repeated = false; if (!params) mode = "task1"; }};
 }

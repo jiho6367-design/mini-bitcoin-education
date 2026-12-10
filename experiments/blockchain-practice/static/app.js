@@ -236,7 +236,7 @@ function clearTransient() {
   $("#tx-amount").value = "20";
   $("#tx-tamper").checked = false;
   $("#tamper-result").textContent = "";
-  $("#tamper-value").value = "1000";
+  $("#tamper-value").value = assessmentLab?.get("guide") === "task2" ? "" : "1000";
   $("#tamper-mode").value = "simple";
   $("#wallet-public-key").textContent = "";
   $("#wallet-private-key").textContent = "";
@@ -395,7 +395,6 @@ async function refreshAll(retry = 0) {
   if (comparison?.comparison_id !== model.comparison?.comparison_id ||
       !["running", "paused"].includes(comparison?.status)) stopComparisonLoop();
   model.comparison = comparison;
-  if (activeComparison()) model.miningView = "compare";
   if (
     model.tx?.signed &&
     ["submitted", "confirmed", "unconfirmed"].includes(model.txStage)
@@ -630,8 +629,6 @@ function renderGuide() {
   $("#guide-title").textContent = guide[0];
   $("#guide-action").textContent = guide[1];
   $("#guide-observe").textContent = guide[2];
-  $("#guide-next").textContent = guide[4];
-  $("#guide-next").dataset.destination = guide[3];
 }
 
 function fillWalletSelect(id, values, preferred) {
@@ -879,11 +876,13 @@ function renderChain() {
   };
   $("#chain-list").innerHTML = (chain?.blocks ?? []).map((block, index, blocks) => {
     const previous = blocks[index - 1];
+    const surveyEvidence = assessmentLab?.get("guide") === "task2" && model.node === "B" && !block.valid && chain.valid === false;
     const badges = Object.entries(checks).map(([key, label]) =>
       `<span class="${block.checks[key] ? "" : "failed"}">${block.checks[key] ? "✓" : "×"} ${label}</span>`,
     ).join("");
     return `<article id="verified-block-${block.index}" class="block-card${block.valid ? "" : " invalid"}" tabindex="-1">
       <h3>${block.index === 0 ? "Genesis" : "블록"} #${block.index}<span class="subtle">${block.transactions.length}개 거래</span></h3>
+      ${surveyEvidence ? '<div class="survey-evidence-callout"><strong>설문에 기록 · 아래 × 검사와 실패 이유</strong></div>' : ""}
       <div class="check-badges">${badges}</div>
       <dl>
         <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
@@ -895,7 +894,7 @@ function renderChain() {
       ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
         ${block.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}
       </details>` : ""}
-      ${block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
+      ${block.reasons?.length ? `<p class="reason${surveyEvidence ? " survey-evidence-callout" : ""}">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
     </article>`;
   }).join("");
   renderTamperOptions();
@@ -1462,7 +1461,12 @@ function confirmAction(title, description, action, danger = false) {
   $("#confirm-title").textContent = uiMessage(title);
   $("#confirm-description").textContent = uiMessage(description);
   $("#confirm-accept").textContent = danger ? "실행" : "계속";
-  $("#confirm-accept").className = danger ? "danger-button" : "";
+  $("#confirm-accept").className = danger ? "danger-button manual-action-target" : "manual-action-target";
+  const arrow = document.createElement("span");
+  arrow.className = "manual-action-arrow";
+  arrow.setAttribute("aria-hidden","true");
+  arrow.textContent = "➜";
+  $("#confirm-accept").prepend(arrow);
   $("#confirm-dialog").showModal();
   $("#confirm-cancel").focus();
 }
@@ -1811,7 +1815,6 @@ $("#practice-new").addEventListener("click", () =>
           clearTransient();
           model.node = "A";
           await refreshAll();
-          setPage("home");
           notice("새 실습 준비 완료", "success");
         },
         { queued: true, control: true },
@@ -1857,32 +1860,6 @@ $("#events-export").addEventListener("click", () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-$("#guide-next").addEventListener("click", () => {
-  const destination = $("#guide-next").dataset.destination;
-  if (destination !== model.page) setPage(destination);
-  else {
-    const target = {
-      home: "#wallet-name",
-      wallet: "#wallet-name",
-      transaction:
-        model.txStage === "prepared"
-          ? "#tx-sign"
-          : model.txStage === "signed"
-            ? "#tx-submit"
-            : "#tx-from",
-      mining: model.miningView === "compare"
-        ? activeComparison() ? model.comparisonLooping ? "#comparison-pause" : "#comparison-resume" : "#comparison-start"
-        : jobIsActive(model.mining) ? "#mining-pause" : "#mining-step",
-      chain: "#chain-validation-guide summary",
-      network: "#network-list",
-      events: "#events-filter",
-      mempool: "#mempool-list",
-    }[destination];
-    if (destination === "chain") $("#chain-validation-guide").open = true;
-    $(target)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    $(target)?.focus();
-  }
-});
 window.addEventListener("hashchange", () => {
   const page = location.hash.slice(1);
   if (pages[page]) setPage(page, false);
@@ -1920,9 +1897,10 @@ if (assessmentLab) {
   $("#practice-reset").hidden = true;
   $("#wallet-assessment-note").hidden = false;
   $("#wallet-actions-heading").hidden = true;
+  if (assessmentLab.get("guide") === "task2") $("#tamper-value").value = "";
 }
-interactiveGuide = mountBasicGuide({model, params:assessmentLab, go:setPage, observe:changeNode});
-for (const id of ["tamper-value","difficulty"])
+interactiveGuide = mountBasicGuide({model, params:assessmentLab});
+for (const id of ["wallet-name","tamper-value","difficulty"])
   document.getElementById(id).addEventListener("input", () => interactiveGuide.render());
 $("#mining-wallet").addEventListener("change", () => interactiveGuide.render());
 for (const id of ["tamper-block","tamper-tx","tamper-field","tamper-value","tamper-mode","mining-view-single","mining-view-compare"])

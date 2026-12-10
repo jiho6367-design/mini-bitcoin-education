@@ -202,7 +202,6 @@
                   <strong>확인</strong>
                   <p id="guide-observe">거래 제출·블록 포함·노드별 반영 상태</p>
                 </div>
-                <button class="secondary" id="guide-next">지갑 생성 →</button>
               </div>
             </section>
             <details class="panel demo-panel" id="demo-video-panel">
@@ -719,6 +718,7 @@
                   <li><b>실패와 복구 확인하기.</b> A를 정상 기준으로 남겨 두고 관찰 노드를 B로 바꾸세요. 아래에서 서명된 송금의 금액만 바꿔 보세요. 실패한 검사와 이유를 기록한 뒤 <b>다른 노드와 동기화</b>하고, 체인 유효 표시와 각 노드의 끝 해시를 다시 확인하세요.</li>
                 </ol>
               </details>
+              <div id="chain-survey-evidence" class="survey-evidence-callout" hidden><strong>설문에 기록할 곳: 변조 뒤 실패한 검사와 이유</strong><span></span></div>
               <div class="chain-grid" id="chain-list"></div>
             </article>
             <article class="panel tamper-panel">
@@ -766,6 +766,7 @@
                   </select></label
                 >
               </div>
+              <button type="button" class="secondary" id="guide-retry-tamper" hidden>변조 다시 해보기</button>
               <p class="target-summary" id="tamper-target">채굴한 블록 필요</p>
               <div class="actions">
                 <button
