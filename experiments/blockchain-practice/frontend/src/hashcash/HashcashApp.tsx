@@ -85,7 +85,7 @@ type Walkthrough = {update(step: GuideStep, scroll?: boolean): void; destroy(): 
 
 export function HashcashApp() {
   const { preference, selectTheme } = useTheme();
-  const [message, setMessage] = useState("You are the best of best!!!!");
+  const [message, setMessage] = useState("");
   const [difficulty, setDifficulty] = useState(3);
   const [mode, setMode] = useState<HashcashMode>("auto");
   const [startNonce, setStartNonce] = useState("0");
@@ -145,6 +145,8 @@ export function HashcashApp() {
         text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
     if (linkedAssessment && message !== assessmentMessage)
       return set({key:"message", selector:"#nonce-message", intro:true, text:"설문에 표시된 메시지를 복사해 여기에 붙여넣으세요."});
+    if (!message && !linkedAssessment)
+      return set({key:"message-empty", selector:"#nonce-message", intro:true, text:"실습에 사용할 메시지를 입력하세요."});
     if (linkedAssessment && startNonce !== "0")
       return set({key:"start-value", selector:".nonce-options", text:"‘추가 설정’을 펼쳐 시작 넌스를 0으로 바꾸세요."});
     if (linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty)
@@ -269,6 +271,11 @@ export function HashcashApp() {
 
   function start() {
     if (active) return;
+    if (!message) {
+      setError("메시지를 먼저 입력해 주세요.");
+      document.getElementById("nonce-message")?.focus();
+      return;
+    }
     if (!globalThis.crypto?.subtle || typeof Worker === "undefined") {
       setError("이 브라우저에서는 해시 계산을 사용할 수 없습니다 최신 브라우저로 HTTPS 주소에 접속해 주세요");
       return;
@@ -405,7 +412,7 @@ export function HashcashApp() {
           <section className="panel nonce-settings" aria-labelledby="nonce-settings-title">
             <h2 id="nonce-settings-title">1 조건 입력</h2>
             <form onSubmit={(event) => { event.preventDefault(); start(); }}>
-              <label htmlFor="nonce-message">메시지<textarea id="nonce-message" aria-describedby="nonce-message-hint" value={message} onChange={(event) => setMessage(event.target.value)} rows={3} disabled={active} /></label>
+              <label htmlFor="nonce-message">메시지<textarea id="nonce-message" aria-describedby="nonce-message-hint" value={message} onChange={(event) => { setMessage(event.target.value); setError(""); }} rows={3} disabled={active} /></label>
               <small id="nonce-message-hint">공백과 줄바꿈도 그대로 계산합니다</small>
               <label htmlFor="nonce-difficulty">목표 난이도<input id="nonce-difficulty" type="number" min={1} max={64} step={1} value={Number.isNaN(difficulty) ? "" : difficulty} onChange={(event) => setDifficulty(event.target.value === "" ? NaN : Number(event.target.value))} disabled={active} aria-describedby="nonce-difficulty-hint" /></label>
               <small id="nonce-difficulty-hint">해시 앞의 16진수 0 개수 · 처음에는 2~3을 추천합니다</small>

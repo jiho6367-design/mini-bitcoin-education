@@ -1,16 +1,35 @@
-// Pass only the actual, currently visible workflow state to this presentation helper.
+// Present the actual step without changing the state of an exercise.
 export function makeGuide(id, toggle) {
   let open = true, active = null, highlighted = null, first = true;
   try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch {}
   const card = document.createElement("aside");
   card.className = "guide-card";
+  card.id = "interactive-guide-card";
   card.setAttribute("aria-label", "실습 가이드");
   card.innerHTML = '<button type="button" class="secondary guide-dismiss">닫기</button><strong></strong><p role="status"></p><button type="button" class="secondary guide-action" hidden></button><a data-guide-return hidden></a>';
-  document.body.append(card);
+  const reopen = document.createElement("button");
+  reopen.type = "button";
+  reopen.className = "guide-reopen";
+  reopen.textContent = "실습 가이드 다시 열기";
+  reopen.setAttribute("aria-controls", card.id);
+  const pointer = document.createElement("span");
+  pointer.className = "guide-pointer";
+  pointer.setAttribute("aria-hidden", "true");
+  const ring = document.createElement("span");
+  ring.className = "guide-ring";
+  ring.setAttribute("aria-hidden", "true");
+  ring.hidden = pointer.hidden = reopen.hidden = true;
+  document.body.append(card, reopen, ring, pointer);
+  toggle.setAttribute("aria-controls", card.id);
   const close = card.querySelector(".guide-dismiss"), action = card.querySelector(".guide-action");
   const heading = card.querySelector("strong"), copy = card.querySelector("p"), link = card.querySelector("a");
+  const viewport = window.visualViewport;
+  const phone = () => innerWidth <= 700;
+
   function position() {
     if (card.hidden) return;
+    const bottom = viewport ? viewport.height + viewport.offsetTop : innerHeight;
+    card.style.setProperty("--guide-keyboard", Math.max(0, innerHeight - bottom) + "px");
     const rect = highlighted?.getBoundingClientRect();
     const room = rect ? innerWidth - rect.right - card.offsetWidth : -1;
     const x = !rect ? innerWidth - card.offsetWidth - 12
@@ -23,12 +42,32 @@ export function makeGuide(id, toggle) {
       : rect.bottom + 10;
     card.style.left = Math.max(8,x) + "px";
     card.style.top = Math.max(8,Math.min(y,innerHeight-card.offsetHeight-8)) + "px";
+
+    const nav = highlighted?.closest("#primary-nav")?.getBoundingClientRect();
+    const top = rect ? Math.max(rect.top - 4, 0, nav?.top - 4 || 0) : 0;
+    const left = rect ? Math.max(rect.left - 4, 0, nav?.left - 4 || 0) : 0;
+    const right = rect ? Math.min(rect.right + 4, innerWidth, nav?.right + 4 || innerWidth) : 0;
+    const edge = rect ? Math.min(rect.bottom + 4, bottom, nav?.bottom + 4 || bottom) : 0;
+    ring.hidden = !rect || right - left < 12 || edge - top < 10 || rect.height > (bottom - 28);
+    if (!ring.hidden) {
+      ring.classList.toggle("guide-result-ring", !!active.result);
+      Object.assign(ring.style, {top:top+"px",left:left+"px",width:(right-left)+"px",height:(edge-top)+"px"});
+    }
+    pointer.hidden = ring.hidden || !active?.direction;
+    if (!pointer.hidden) {
+      const beneath = top < 33;
+      pointer.textContent = beneath ? "↑" : "↓";
+      pointer.style.top = (beneath ? edge + 4 : top - 31) + "px";
+      pointer.style.left = Math.min(innerWidth - 32, Math.max(4,(left + right) / 2 - 13)) + "px";
+    }
   }
-  function update(step, scroll = false) {
+
+  function update(step, scroll = false, reveal = false) {
     const changed = active?.key !== step?.key;
     active = step;
     toggle.setAttribute("aria-expanded", String(open));
     card.hidden = !open || !step;
+    reopen.hidden = open || !step;
     const target = step?.selector && document.querySelector(step.selector);
     const next = !card.hidden && target?.getClientRects().length ? target : null;
     if (highlighted !== next || changed || card.hidden) {
@@ -41,7 +80,7 @@ export function makeGuide(id, toggle) {
       }
       if (step?.result) next?.classList.add("guide-observed");
     }
-    if (card.hidden) return;
+    if (card.hidden) { ring.hidden = pointer.hidden = true; return; }
     const title = step.result ? "방금 바뀜" : "실습 가이드";
     if (heading.textContent !== title) heading.textContent = title;
     if (copy.textContent !== step.text) copy.textContent = step.text;
@@ -49,24 +88,31 @@ export function makeGuide(id, toggle) {
     if (step.action) action.textContent = step.action.label;
     link.hidden = !step.returnTo;
     if (step.returnTo) { link.href = step.returnTo; link.textContent = "설문으로 돌아가기"; }
-    if (scroll && changed && next) {
+    const editing = document.activeElement?.matches("textarea, input:not([type=button]):not([type=submit])");
+    if (scroll && (changed || reveal) && next && (!editing || reveal)) {
       const box = next.getBoundingClientRect();
-      if (box.top < 24 || box.bottom > innerHeight - (innerWidth <= 700 ? 145 : 20))
-        next.scrollIntoView({block:"center",behavior:"instant"});
+      const nav = next.closest("#primary-nav")?.getBoundingClientRect();
+      if (box.top < 37 || box.bottom > innerHeight - (phone() ? card.offsetHeight + 20 : 20)
+          || (nav && (box.left < nav.left + 3 || box.right > nav.right - 3))) {
+        next.scrollIntoView({block:"center",inline:"center",behavior:"instant"});
+      }
     }
     position();
   }
+
   function show(value) {
     open = value;
     try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch {}
-    update(active);
+    update(active, value, value);
+    (value ? close : reopen).focus({preventScroll:true});
   }
   const toggleClick = () => show(!open);
   toggle.addEventListener("click", toggleClick);
-  close.addEventListener("click", () => { show(false); toggle.focus(); });
+  reopen.addEventListener("click", () => show(true));
+  close.addEventListener("click", () => show(false));
   action.addEventListener("click", () => active?.action?.run());
   const escape = (event) => {
-    if (event.key === "Escape" && open && card.contains(document.activeElement)) { show(false); toggle.focus(); }
+    if (event.key === "Escape" && open && card.contains(document.activeElement)) show(false);
   };
   const returnToSurvey = (event) => {
     const anchor = event.target.closest?.("a[data-guide-return]");
@@ -79,15 +125,19 @@ export function makeGuide(id, toggle) {
   };
   document.addEventListener("click", returnToSurvey);
   document.addEventListener("keydown", escape);
-  window.addEventListener("scroll", position, {passive:true});
+  window.addEventListener("scroll", position, {passive:true,capture:true});
   window.addEventListener("resize", position);
+  viewport?.addEventListener("resize", position);
+  viewport?.addEventListener("scroll", position);
   return {update, destroy() {
     highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
-    card.remove();
+    [card,ring,pointer,reopen].forEach(el => el.remove());
     toggle.removeEventListener("click", toggleClick);
     document.removeEventListener("keydown", escape);
     document.removeEventListener("click", returnToSurvey);
-    window.removeEventListener("scroll", position);
+    window.removeEventListener("scroll", position, true);
     window.removeEventListener("resize", position);
+    viewport?.removeEventListener("resize", position);
+    viewport?.removeEventListener("scroll", position);
   }};
 }

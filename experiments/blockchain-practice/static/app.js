@@ -508,8 +508,8 @@ function setPage(page, updateHash = true) {
   container.prepend(guide);
   if (updateHash) history.replaceState(null, "", `#${page}`);
   renderGuide();
-  interactiveGuide?.render();
   window.scrollTo({ top: 0, behavior: "instant" });
+  interactiveGuide?.render();
 }
 function renderGuide() {
   const users = model.wallets.filter((w) => !w.is_node_wallet);
@@ -652,7 +652,7 @@ function renderWallets() {
   $("#wallet-list").innerHTML = model.wallets
     .map(
       (w) =>
-        `<tr><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td><td>${assessmentLab ? "" : `<button class="secondary" data-keys="${esc(w.address)}">키 보기</button> `}<button class="secondary" data-faucet="${esc(w.address)}">+50 지급 요청</button></td></tr>`,
+        `<tr data-wallet-address="${esc(w.address)}"><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td>${assessmentLab ? "" : `<td><button class="secondary" data-keys="${esc(w.address)}">키 보기</button> <button class="secondary" data-faucet="${esc(w.address)}">연습 코인 50개 추가</button></td>`}</tr>`,
     )
     .join("");
   const signature = model.wallets
@@ -660,10 +660,11 @@ function renderWallets() {
     .join("|");
   if (signature !== model.walletSignature) {
     const users = model.wallets.filter((w) => !w.is_node_wallet);
-    fillWalletSelect("#tx-from", model.wallets, users[0]?.address);
+    const transferWallets = assessmentLab?.get("guide") === "task1" ? users : model.wallets;
+    fillWalletSelect("#tx-from", transferWallets, users[0]?.address);
     fillWalletSelect(
       "#tx-to",
-      model.wallets,
+      transferWallets,
       users[1]?.address ?? users[0]?.address,
     );
     fillWalletSelect("#mining-wallet", model.wallets, currentNode()?.wallet);
@@ -1148,6 +1149,10 @@ async function prepareTransaction() {
   if (!input.from || !input.to)
     throw new Error("보내는 지갑과 받는 지갑을 선택하세요");
   if (amount === null) throw new Error("금액은 1 이상의 정수로 입력하세요");
+  if (assessmentLab?.get("guide") === "task1" && amount !== 20) {
+    $("#tx-amount").focus();
+    throw new Error("이 평가에서는 20코인을 송금하세요. 50코인은 지갑 생성 때 자동 지급됩니다.");
+  }
   const generation = ++model.txGeneration;
   const fingerprint = draftFingerprint(input);
   const result = await api("/api/tx/prepare", "POST", {
@@ -1582,15 +1587,15 @@ document.addEventListener("click", (event) => {
     return;
   }
   const faucet = event.target.closest("[data-faucet]");
-  if (faucet) {
-    execute("지급 요청", async () => {
-      await api("/api/faucet", "POST", {
-        address: faucet.dataset.faucet,
-        node: model.node,
-      });
-      await refreshAll();
-      notice("지급 등록 완료 · 채굴 후 잔액 반영", "success");
-    });
+  if (faucet && !assessmentLab) {
+    const address = faucet.dataset.faucet;
+    confirmAction("연습 코인 50개 추가",
+      `${nameOf(address)} 지갑에 연습 코인을 추가합니다. 다른 지갑에서 보내는 송금은 아닙니다. 채굴 후 잔액에 반영됩니다.`,
+      () => execute("지급 요청", async () => {
+        await api("/api/faucet", "POST", { address, node: model.node });
+        await refreshAll();
+        notice("지급 등록 완료 · 채굴 후 잔액 반영", "success");
+      }));
     return;
   }
   const sample = event.target.closest("[data-sample]");
@@ -1918,8 +1923,13 @@ if (assessmentLab) {
   $(".mode-switch").replaceChildren(returnLink, modeLabel);
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
+  $("#wallet-assessment-note").hidden = false;
+  $("#wallet-actions-heading").hidden = true;
 }
-interactiveGuide = mountBasicGuide({model, params:assessmentLab, go:setPage});
+interactiveGuide = mountBasicGuide({model, params:assessmentLab, go:setPage, observe:changeNode});
+for (const id of ["tamper-value","difficulty"])
+  document.getElementById(id).addEventListener("input", () => interactiveGuide.render());
+$("#mining-wallet").addEventListener("change", () => interactiveGuide.render());
 for (const id of ["tamper-block","tamper-tx","tamper-field","tamper-value","tamper-mode","mining-view-single","mining-view-compare"])
   document.getElementById(id).addEventListener("change", () => interactiveGuide.render());
 for (const id of ["mining-view-single","mining-view-compare"])

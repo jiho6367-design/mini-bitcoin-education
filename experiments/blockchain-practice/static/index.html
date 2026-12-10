@@ -272,6 +272,7 @@
                   </button>
                 </form>
                 <p class="field-hint" id="wallet-feedback" role="status"></p>
+                <p class="field-hint" id="wallet-assessment-note" hidden>새 지갑에 50코인이 자동으로 지급 대기됩니다. 첫 채굴에서 확정한 뒤, ‘거래·서명’에서 20코인을 보내세요.</p>
                 <details class="explanation">
                   <summary>자세히 보기<span class="sr-only"> · 지갑 구성과 초기 코인</span></summary>
                   <ul>
@@ -317,7 +318,7 @@
                       <th>주소</th>
                       <th class="numeric">확정 잔액</th>
                       <th>대기 거래</th>
-                      <th>지갑 정보</th>
+                      <th id="wallet-actions-heading">지갑 정보</th>
                     </tr>
                   </thead>
                   <tbody id="wallet-list"></tbody>

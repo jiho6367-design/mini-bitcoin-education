@@ -511,3 +511,8 @@ dialog::backdrop {
     width: 100%;
   }
 }
+
+.assessment-field textarea::placeholder {
+  color: var(--muted, #58677a);
+  opacity: .88;
+}

@@ -375,9 +375,10 @@ function restoreSession(session, focusStage = false) {
 }
 
 function field(labelText, value, handler, options = {}) {
-  const { long = true, maxLength = 1000, numeric = false, rows = 3, id = "" } = options;
+  const { long = true, maxLength = 1000, numeric = false, rows = 3, id = "", placeholder = "" } = options;
   const input = node(long ? "textarea" : "input", { maxlength: String(maxLength) });
   if (id) input.id = id;
+  if (placeholder) input.placeholder = placeholder;
   if (long) input.rows = rows;
   else input.type = "text";
   if (numeric) input.inputMode = "numeric";
@@ -525,9 +526,9 @@ function taskFields(phase) {
   if (phase === "task1") {
     return [
       taskGuide("20코인 송금을 블록에 기록하기", [
-        "‘지갑’ 탭에서 지갑 두 개를 만드세요. 각 지갑에 50코인이 지급 대기로 표시됩니다.",
-        "‘채굴’ 탭에서 ‘보상을 받을 지갑’을 ‘Node A 채굴자’로 설정하세요. ‘목표 난이도’를 2로 두고 ‘연속 실행’을 눌러 두 지갑의 첫 50코인 지급을 확정하세요.",
-        "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. ‘송금액’에 20을 입력하고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
+        "‘지갑’ 탭에서 지갑 두 개를 만드세요. 50코인은 각 지갑에 자동 지급되는 시작 코인입니다. 50코인을 직접 송금하는 단계는 없어요.",
+        "‘채굴’ 탭에서 ‘보상을 받을 지갑’을 ‘Node A 채굴자’로 설정하세요. ‘목표 난이도’를 2로 두고 ‘연속 실행’을 눌러 각 지갑의 시작 코인 50개를 확정하세요.",
+        "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. 실제로 보낼 금액은 20코인입니다. ‘송금액’을 20으로 두고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
         "‘거래 대기열’ 탭에서 20코인 송금을, ‘지갑’ 탭에서 채굴 전 확정 잔액을 확인하세요.",
         "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
       ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
@@ -554,9 +555,9 @@ function taskFields(phase) {
     links,
     ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
     paragraph(afterAction, "assessment-note"),
-    field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure"}),
-    field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; }),
-    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }, {id:"auto-recovery"}),
+    field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure", placeholder:"검사 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
+    field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; }, {placeholder:"잘 모르겠다면 비워두셔도 됩니다."}),
+    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }, {id:"auto-recovery", placeholder:"비교 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
     outcomeField(), helpField(),
   ];
 }
@@ -683,7 +684,7 @@ function nonceFields() {
   });
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
-      "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요.",
+      "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요. 실습 탭의 메시지 칸은 처음에 비어 있습니다.",
       "난이도 2로 탐색하세요. 찾은 결과가 확인되면 이 탭의 해당 입력칸이 자동으로 채워집니다.",
       "난이도만 3으로 바꿔 다시 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
     ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),

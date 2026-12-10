@@ -59,8 +59,8 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(choice(1, "2")).toBeChecked();
     await next.click();
     await expect(title("거래·채굴")).toBeVisible();
-    await expect(phone.getByText(/‘채굴’ 탭에서.*첫 50코인 지급을 확정하세요/)).toBeVisible();
-    await expect(phone.getByText(/‘거래·서명’ 탭에서.*‘송금액’에 20을 입력하고/)).toBeVisible();
+    await expect(phone.getByText(/‘채굴’ 탭에서.*시작 코인 50개를 확정하세요/)).toBeVisible();
+    await expect(phone.getByText(/‘거래·서명’ 탭에서.*‘송금액’을 20으로 두고/)).toBeVisible();
     await phone.getByText("채굴 화면 사진 안내", { exact: true }).click();
     await expect.poll(() => phone.locator("img[src*=mining]").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     const assessmentPageStartedAt = await phone.evaluate(() => performance.timeOrigin);
