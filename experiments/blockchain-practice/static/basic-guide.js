@@ -7,6 +7,7 @@ export function mountBasicGuide({ model, params }) {
   const key = /^[a-f0-9]{32}$/.test(participant)
     ? "blockchain-assessment-basic:" + participant + ":" + mode : "";
   const code = params?.get("code");
+  const repairing = params?.get("repair") === "1";
   const retryRequested = mode === "task2" && params?.get("retry") === "1";
   const back = code ? "/assessment/join/" + encodeURIComponent(code) : undefined;
   const guide = makeGuide("basic:" + (params ? participant + ":" + mode : "general"),
@@ -152,6 +153,9 @@ export function mountBasicGuide({ model, params }) {
       if (model.node !== "B") return show({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",intro:true});
       if (model.page !== "chain")
         return show(action("go-tamper","chain","#tamper-block","‘블록·변조’ 탭으로 가세요."));
+      if (params && !allTx.some(({tx}) => eligible(tx) && tx.signature))
+        return show(action("sync-payment", "chain", "#chain-sync",
+          "Node B에 송금 기록이 아직 없어요. ‘다른 노드와 동기화’를 눌러 채굴된 기록을 가져오세요."));
       const blockControl = document.querySelector("#tamper-block");
       const target = blocks.find(x => x.index === Number(blockControl.value));
       const tx = target?.transactions[Number(document.querySelector("#tamper-tx").value)];
@@ -187,7 +191,9 @@ export function mountBasicGuide({ model, params }) {
       const row = [...document.querySelectorAll("#wallet-list [data-wallet-address]")]
         .find(x => x.dataset.walletAddress === highlightedPayment);
       if (row) row.id = "guide-receiving-wallet";
-      const resultText = params ? "송금이 블록에 기록됐어요. 설문에 기록할 두 지갑의 확정 잔액을 확인하세요."
+      const resultText = repairing
+        ? "송금이 블록에 기록됐어요. 두 지갑의 확정 잔액을 확인한 뒤 설문으로 돌아가면 변조 실습을 열 수 있어요."
+        : params ? "송금이 블록에 기록됐어요. 설문에 기록할 두 지갑의 확정 잔액을 확인하세요."
         : "송금이 블록에 기록됐어요. 지갑에서 확정 잔액을 확인하고, 변조도 해보려면 ‘블록·변조’ 탭을 누르세요.";
       return show(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet [data-confirmed-balance]" : "#wallet-list", resultText,
         {result:true,returnTo:viewedBalances ? back : undefined,navHint:params ? "실습 결과로 지갑의 확정 잔액을 확인하세요." : "확정 잔액을 확인할 수 있어요."}));

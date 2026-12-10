@@ -5,18 +5,17 @@ from pathlib import Path
 
 from flask import g, request, send_from_directory, url_for
 
-from assessment import mark_assessment_prepared, require_assessment_participant
-from blockchain import FAUCET_AMOUNT
+from assessment import require_assessment_participant
 from node import Network
 from operations import OperationError, PracticeManager
 from storage import PracticeStore
-from transaction import FAUCET, TRANSFER, Transaction
+from transaction import TRANSFER
 
 
 PREFIX = "/assessment/lab"
 API_ENDPOINT_PREFIX = "assessment_lab_api_"
 LAB_PHASES = ("task1", "task2")
-FALLBACK_OUTCOME = "incomplete"
+PREREQUISITE_NOTICE = "먼저 거래·채굴에서 20코인 송금을 블록에 기록해 주세요."
 LAB_API_ENDPOINTS = {
     "state", "wallets", "create_wallet", "faucet", "prepare", "sign", "submit",
     "mempool", "mine_start", "mine_step", "mine_control", "comparison_start",
@@ -29,49 +28,25 @@ def _practice_id(participant_id, variant):
     return sha256(f"assessment-lab:{participant_id}:{variant}".encode()).hexdigest()
 
 
-def _prepared_network():
-    network = Network(difficulty=2)
-    miner = network.nodes["A"]
-    alice = network.create_wallet("Alice")
-    bob = network.create_wallet("Bob")
-
-    def submit(tx):
-        accepted, _ = miner.receive_transaction(tx)
-        if not accepted:
-            raise RuntimeError("평가 준비 체인의 거래 검증에 실패했습니다.")
-
-    def mine():
-        candidate = miner.start_mining()
-        for _ in range(4):
-            result = miner.mine_step(5000, job_id=candidate["job_id"])
-            if result.get("found") and result.get("accepted"):
-                return
-            if not result.get("ok"):
-                break
-        raise RuntimeError("평가 준비 체인의 블록 생성에 실패했습니다.")
-
-    submit(Transaction(FAUCET, "", alice.address, FAUCET_AMOUNT))
-    submit(Transaction(FAUCET, "", bob.address, FAUCET_AMOUNT))
-    mine()
-    nonce = miner.pending_state().nonces.get(alice.address, 0)
-    payment = Transaction(TRANSFER, alice.public_key, bob.address, 20, nonce)
-    payment.sign(alice)
-    submit(payment)
-    mine()
-
-    tip = miner.blockchain.tip
-    for node in network.nodes.values():
-        blockchain = node.blockchain
-        balances = blockchain.state()
-        if (tip.index != 2 or blockchain.tip.hash != tip.hash or not blockchain.is_valid()
-                or balances.balance(alice.address) != 30 or balances.balance(bob.address) != 70):
-            raise RuntimeError("평가 준비 체인의 노드별 장부가 일치하지 않습니다.")
-    return network
+def _has_confirmed_payment(practice):
+    if practice is None:
+        return False
+    with practice.lock:
+        net = practice.network
+        learners = set(net.wallets) - {node.wallet.address for node in net.nodes.values()}
+        for node in net.nodes.values():
+            chain = node.blockchain
+            if any(tx.tx_type == TRANSFER and tx.amount == 20 and tx.signature
+                   and tx.sender_address in learners and tx.receiver_address in learners
+                   and tx.sender_address != tx.receiver_address
+                   for block in chain.chain for tx in block.transactions) and chain.is_valid():
+                return True
+        return False
 
 
 def _require_prepared_access(participant):
-    if participant["phase"] != "task2" or participant.get("prior_outcome") != FALLBACK_OUTCOME:
-        raise OperationError("ASSESSMENT_PREPARED_UNAVAILABLE", "과제 1이 미완료일 때 준비된 체인을 열 수 있습니다.", 409)
+    if participant["phase"] != "task2" or not participant["data"].get("prepared"):
+        raise OperationError("ASSESSMENT_PREPARED_UNAVAILABLE", PREREQUISITE_NOTICE, 409)
 
 
 def _lab_store(app):
@@ -92,17 +67,39 @@ def register_assessment_lab(app):
     manager = PracticeManager(_lab_store(app))
     app.extensions["assessment_lab_manager"] = manager
 
+    def get_practice(participant, variant="original"):
+        return manager.find(_practice_id(participant["id"], variant))
+
+    def ready_variant(participant):
+        if _has_confirmed_payment(get_practice(participant)):
+            return "original"
+        # Previously opened fallback labs remain usable, but new ones are no longer created.
+        if participant["data"].get("prepared") and _has_confirmed_payment(get_practice(participant, "prepared")):
+            return "prepared"
+        return None
+
+    def require_prerequisite(practice):
+        if not _has_confirmed_payment(practice):
+            raise OperationError("ASSESSMENT_MINING_REQUIRED", PREREQUISITE_NOTICE, 409)
+
     def resolve():
         participant = require_assessment_participant(app, LAB_PHASES)
         variant = request.args.get("variant", "original")
+        repair = request.args.get("repair") == "1"
         if variant == "prepared":
             _require_prepared_access(participant)
         elif variant != "original":
             raise OperationError("ASSESSMENT_BAD_LAB", "평가 실습 유형을 확인하세요.", 400)
-        elif (request.method == "POST" and participant["phase"] == "task2"
-              and participant.get("prior_outcome") == FALLBACK_OUTCOME):
-            raise OperationError("ASSESSMENT_ORIGINAL_READ_ONLY", "과제 1 기록은 보존됩니다. 준비된 체인에서 과제 2를 진행하세요.", 409)
-        practice = manager.find(_practice_id(participant["id"], variant))
+        if repair and (participant["phase"] != "task2" or variant != "original"):
+            raise OperationError("ASSESSMENT_BAD_LAB", "거래·채굴 보완은 변조 단계에서 열 수 있습니다.", 409)
+        practice = get_practice(participant, variant)
+        mutation = request.endpoint in {API_ENDPOINT_PREFIX + action for action in
+                                       ("tamper", "tamper_step", "tamper_cancel", "sync")}
+        if repair and mutation and request.endpoint != API_ENDPOINT_PREFIX + "sync":
+            raise OperationError("ASSESSMENT_MINING_REQUIRED", "보완 실습에서는 송금을 채굴한 뒤 설문으로 돌아가세요.", 409)
+        if participant["phase"] == "task2" and not repair and (
+                request.endpoint == "assessment_lab_basic" or request.method == "POST"):
+            require_prerequisite(practice)
         if practice is None:
             raise OperationError("ASSESSMENT_LAB_NOT_OPEN", "평가 화면에서 실습을 먼저 열어 주세요.", 404)
         return practice
@@ -117,31 +114,51 @@ def register_assessment_lab(app):
             g.practice = resolve()
             g.practice_manager = manager
 
-    def open_lab(variant):
+    def open_lab(kind):
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not isinstance(data.get("code"), str) or not data["code"]:
             raise OperationError("ASSESSMENT_BAD_CODE", "평가 참가 코드를 확인하세요.", 400)
         code = data["code"]
         participant = require_assessment_participant(app, LAB_PHASES, code=code)
-        practice_id = _practice_id(participant["id"], variant)
-        if variant == "prepared":
+        phase = participant["phase"]
+        repair = kind == "repair"
+        if repair and phase != "task2":
+            raise OperationError("ASSESSMENT_BAD_LAB", "변조 단계에서 거래·채굴 보완을 열 수 있습니다.", 409)
+        if kind == "prepare":
             _require_prepared_access(participant)
-            manager.create_named(practice_id, _prepared_network)
-            mark_assessment_prepared(app, participant["id"])
-        elif participant["phase"] == "task1":
-            manager.create_named(practice_id, lambda: Network(difficulty=2))
-        elif manager.find(practice_id) is None:
-            raise OperationError("ASSESSMENT_LAB_NOT_OPEN", "과제 1에서 시작한 실습이나 준비된 체인을 열어 주세요.", 404)
-        anchor = "wallet" if participant["phase"] == "task1" else "chain"
-        return {"ok": True, "url": url_for("assessment_lab_basic", code=code, variant=variant, guide=participant["phase"], participant=participant["id"], _anchor=anchor)}
+        variant = "original"
+        if repair or phase == "task1":
+            manager.create_named(_practice_id(participant["id"], variant), lambda: Network(difficulty=2))
+        else:
+            variant = "prepared" if kind == "prepare" else ready_variant(participant)
+            if variant is None:
+                raise OperationError("ASSESSMENT_MINING_REQUIRED", PREREQUISITE_NOTICE, 409)
+            require_prerequisite(get_practice(participant, variant))
+        guide = "task1" if repair else phase
+        return {"ok": True, "url": url_for("assessment_lab_basic", code=code, variant=variant,
+                                          guide=guide, participant=participant["id"], repair="1" if repair else None,
+                                          _anchor="wallet" if guide == "task1" else "chain")}
 
     @app.post(PREFIX + "/open")
     def assessment_lab_open():
-        return open_lab("original")
+        return open_lab("open")
+
+    @app.post(PREFIX + "/repair")
+    def assessment_lab_repair():
+        return open_lab("repair")
+
+    @app.get(PREFIX + "/readiness")
+    def assessment_lab_readiness():
+        if not request.args.get("code"):
+            raise OperationError("ASSESSMENT_BAD_CODE", "평가 참가 코드를 확인하세요.", 400)
+        participant = require_assessment_participant(app, ("task2",))
+        result = app.json.response(ok=True, ready=ready_variant(participant) is not None)
+        result.headers["Cache-Control"] = "no-store"
+        return result
 
     @app.post(PREFIX + "/prepare")
     def assessment_lab_prepare():
-        return open_lab("prepared")
+        return open_lab("prepare")
 
     @app.get(PREFIX + "/basic")
     def assessment_lab_basic():

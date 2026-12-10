@@ -95,17 +95,56 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
     await expect(phone.getByText(/화면 사진 안내/)).toHaveCount(0);
     const recovery = phone.getByLabel("동기화 뒤 Node A와 B의 비교 결과");
-    await recovery.fill("준비 실습을 열기 전에 적은 메모");
-    const [prepared] = await Promise.all([
+    await recovery.fill("보완 실습을 열기 전에 적은 메모");
+    const tamperEntry = phone.getByRole("button", { name: "변조 실습 열기", exact: true });
+    await expect(tamperEntry).toBeDisabled();
+    await expect(phone.getByText(/변조할 송금이 아직 블록에 없습니다/)).toBeVisible();
+    const blocked = await phone.request.post("/assessment/lab/open", {
+      data: {code}, headers: {Origin:new URL(url).origin},
+    });
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).code).toBe("ASSESSMENT_MINING_REQUIRED");
+    const [repair] = await Promise.all([
       visitor.waitForEvent("page"),
-      phone.getByRole("button", { name: "변조 실습 열기", exact: true }).click(),
+      phone.getByRole("button", { name: "거래·채굴 다시 열기", exact: true }).click(),
     ]);
-    await expect(prepared).toHaveURL(/\/assessment\/lab\/basic\?.*variant=prepared/);
-    await expect(prepared.getByRole("heading", { name: "블록·변조", level: 1, exact: true })).toBeVisible();
+    await expect(repair).toHaveURL(/repair=1#wallet$/);
+    await expect(repair.getByRole("complementary",{name:"실습 가이드"})).toContainText("첫 지갑의 이름을 입력");
+    await expect(tamperEntry).toBeDisabled();
+    for (const name of ["보내는 지갑","받는 지갑"]) {
+      await repair.locator("#wallet-name").fill(name);
+      await repair.locator("#wallet-create").click();
+      await expect(repair.locator("#wallet-list").getByText(name,{exact:true})).toBeVisible();
+    }
+    const pickTab = (tab:string) => repair.locator("#primary-nav [data-page="+tab+"]").click();
+    await pickTab("mining");
+    await repair.locator("#mining-fast").click();
+    await expect(repair.locator("#mining-status")).toContainText("성공");
+    await pickTab("transaction");
+    await repair.locator("#tx-from").selectOption({label:"보내는 지갑"});
+    await repair.locator("#tx-to").selectOption({label:"받는 지갑"});
+    await repair.locator("#tx-amount").fill("20");
+    await repair.locator("#tx-prepare").click();
+    await repair.locator("#tx-sign").click();
+    await repair.locator("#tx-submit").click();
+    expect((await phone.request.get("/assessment/lab/readiness?code="+code)).status()).toBe(200);
+    expect((await (await phone.request.get("/assessment/lab/readiness?code="+code)).json()).ready).toBe(false);
+    await pickTab("mempool");
+    await pickTab("mining");
+    await repair.locator("#mining-fast").click();
+    await expect(repair.getByRole("complementary",{name:"실습 가이드"})).toContainText("확정 잔액");
+    await pickTab("wallet");
+    const closeRepair = repair.waitForEvent("close");
+    await Promise.all([closeRepair, repair.getByRole("link",{name:"설문으로 돌아가기",exact:true}).click().catch(error => {
+      if (!repair.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+    })]);
     await expect(phone).toHaveURL(url);
-    await expect(recovery).toHaveValue("준비 실습을 열기 전에 적은 메모");
-    await prepared.close();
-    await expect(phone.getByText("이번 과제는 준비된 정상 체인에서 시작했습니다.")).toBeVisible();
+    await expect(tamperEntry).toBeEnabled();
+    await expect(recovery).toHaveValue("보완 실습을 열기 전에 적은 메모");
+    const [tamperLab] = await Promise.all([visitor.waitForEvent("page"), tamperEntry.click()]);
+    await expect(tamperLab).toHaveURL(/variant=original.*guide=task2.*#chain$/);
+    await expect(tamperLab.getByRole("heading", { name: "블록·변조", level: 1, exact: true })).toBeVisible();
+    await tamperLab.close();
     await phone.getByRole("radio", { name: "도움 후 완료" }).check();
     await recovery.fill("끝 블록 해시가 일치했다.");
     await next.click();

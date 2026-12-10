@@ -489,15 +489,32 @@ dialog::backdrop {
   opacity: .88;
 }
 
-.assessment-box.assessment-outcome-highlight {
-  border: 2px solid transparent;
-  background: linear-gradient(var(--surface, #fff) 0 0) padding-box,
-    linear-gradient(110deg, #2858da, #16898a, #713ad3) border-box;
+.assessment-result-frame {
+  padding: 2px;
+  border-radius: 12px;
 }
-[data-theme="dark"] .assessment-box.assessment-outcome-highlight {
-  background: linear-gradient(var(--surface, #19273a) 0 0) padding-box,
-    linear-gradient(110deg, #9bb4ff, #72e1ce, #d3b2ff) border-box;
+.assessment-result-frame.assessment-outcome-highlight > fieldset { border-color: transparent; }
+.assessment-outcome-highlight {
+  position: relative;
+}
+.assessment-outcome-highlight::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(110deg, #2858da, #16898a, #713ad3);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+[data-theme="dark"] .assessment-outcome-highlight::after {
+  background: linear-gradient(110deg, #9bb4ff, #72e1ce, #d3b2ff);
 }
 @media (forced-colors: active) {
-  .assessment-box.assessment-outcome-highlight { border: 2px solid Highlight; }
+  .assessment-outcome-highlight::after {
+    background: transparent;
+    mask: none;
+    border: 2px solid Highlight;
+  }
 }

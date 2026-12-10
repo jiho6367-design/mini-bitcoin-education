@@ -37,7 +37,9 @@ const state = {
   conflict: null,
   retryMessage: "",
 };
-let activeCue, recordsObserver;
+let activeCue, recordsObserver, readinessRequest;
+let tamperReadiness = null;
+const firstTaskEvidenceKey = () => "blockchain-assessment-basic:" + state.session?.id + ":task1";
 const cueSteps = new Set();
 const cueKey = (step) => `assessment-cue:${state.session?.id}:${step}`;
 function reached(step) {
@@ -236,6 +238,10 @@ function updateControls() {
   if (next) next.disabled = disabled || needsOutcome;
   const hint = $("assessment-next-hint");
   if (hint) hint.hidden = !needsOutcome;
+  for (const id of ["assessment-first-tamper", "assessment-retry-tamper"]) {
+    const button = $(id)?.querySelector("button");
+    if (button) button.disabled = disabled || tamperReadiness !== "ready";
+  }
 }
 
 function summarizeDraft(phase, draft, questions = []) {
@@ -444,13 +450,14 @@ function optionalRadios(name, choices, selected, onChange, clearLabel, stacked =
 function outcomeField() {
   const options = node("div", { class: "assessment-options" }, ...outcomes.map(([value, label]) =>
     radio("outcome", value, label, state.draft.outcome, (draft, next) => { draft.outcome = next; }, true)));
-  return node("fieldset", { id:"assessment-outcome-group", class:"assessment-box",
+  return node("div", {id:"assessment-outcome-frame",class:"assessment-result-frame"},
+    node("fieldset", { id:"assessment-outcome-group", class:"assessment-box",
     "aria-describedby":"assessment-outcome-instruction" },
     node("legend", {}, "실습 결과"),
     node("p", {id:"assessment-outcome-instruction", class:"assessment-note"},
       "아래 결과 중 하나를 선택하면 ‘다음 단계’ 버튼이 활성화됩니다."),
     paragraph("화면 안내는 모두 사용할 수 있습니다. 팀원이나 진행자의 개별 도움을 받았다면 ‘도움 후 완료’를 선택하세요.", "assessment-note"),
-    options);
+    options));
 }
 
 function questionFields() {
@@ -507,9 +514,21 @@ function refreshSurveyCue() {
       const label = reached("task2-opened") || state.draft.prepared ? "변조 실습 다시 열기" : "변조 실습 열기";
       if (launcher.lastChild.textContent !== label) launcher.lastChild.textContent = label;
     }
+    const recovery = $("assessment-mining-required");
+    if (recovery) recovery.hidden = !["blocked","error"].includes(tamperReadiness);
+    const status = $("assessment-mining-status");
+    if (status) status.hidden = tamperReadiness !== null;
+    const explanation = $("assessment-mining-explanation");
+    if (explanation) explanation.textContent = tamperReadiness === "error"
+      ? "채굴 기록을 확인하지 못했어요. 연결을 확인한 뒤 다시 확인해 주세요."
+      : "변조할 송금이 아직 블록에 없습니다. 거래·채굴에서 20코인 송금을 블록에 기록하고 돌아오세요. 끝내기 어렵다면 아래에서 ‘미완료’를 선택할 수 있어요.";
+    if ($("assessment-repair-mining")) $("assessment-repair-mining").hidden = tamperReadiness !== "blocked";
+    if ($("assessment-refresh-mining")) $("assessment-refresh-mining").hidden = tamperReadiness !== "error";
     if (!state.draft.outcome) {
-      if (first && !first.hidden) target = launcher;
-      else highlightOutcome = true;
+      if (tamperReadiness === "blocked") target = $("assessment-repair-mining");
+      else if (tamperReadiness === "error") target = $("assessment-refresh-mining");
+      else if (tamperReadiness === "ready" && first && !first.hidden) target = launcher;
+      else if (tamperReadiness === "ready") highlightOutcome = true;
     }
   } else if (phase === "nonce") {
     const resultReady = nonceResultsReady();
@@ -523,7 +542,7 @@ function refreshSurveyCue() {
       else if (!reached("nonce-opened")) target = $(reached("nonce-copied") ? "assessment-open-nonce" : "assessment-copy-nonce");
     }
   }
-  $("assessment-outcome-group")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
+  $("assessment-outcome-frame")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
   $("assessment-records")?.classList.toggle("assessment-outcome-highlight", highlightRecords);
   if (target || ["pre","post","submitted"].includes(phase) ||
       (["task1","task2","nonce"].includes(phase) && state.draft.outcome)) {
@@ -555,8 +574,26 @@ function openPracticeTab() {
   return null;
 }
 
+async function checkTamperReadiness() {
+  if (state.session?.phase !== "task2" || !canWrite()) return;
+  const participant = state.session.id;
+  if (readinessRequest?.participant === participant) return readinessRequest.promise;
+  const current = {participant};
+  readinessRequest = current;
+  current.promise = request("/assessment/lab/readiness?" + new URLSearchParams({code})).then(result => {
+    if (state.session?.id !== participant || state.session.phase !== "task2" || readinessRequest !== current) return;
+    tamperReadiness = !result.ok ? "error" : result.ready ? "ready" : "blocked";
+    refreshSurveyCue();
+    updateControls();
+  }).finally(() => {
+    if (readinessRequest === current) readinessRequest = null;
+  });
+  return current.promise;
+}
+
 async function launchLab(kind, retry = false) {
   if (!canWrite() || state.busy) return;
+  if (state.session.phase === "task2" && kind !== "repair" && tamperReadiness !== "ready") return;
   const tab = openPracticeTab();
   if (!tab) return;
   tab.document.title = "평가용 기초 실습";
@@ -572,22 +609,20 @@ async function launchLab(kind, retry = false) {
     const result = await request("/assessment/lab/" + kind, "POST", { code });
     if (result.ok && typeof result.url === "string" && result.url.startsWith("/assessment/lab/basic?")) {
       state.retryMessage = "";
-      if (kind === "prepare") {
-        state.session.can_prepare = false;
-        state.session.data.prepared = state.draft.prepared = true;
-        renderStage();
-      }
       if (!tab.closed) {
         const destination = new URL(result.url, window.location.origin);
         if (retry && state.session.phase === "task2") destination.searchParams.set("retry", "1");
         tab.location.replace(destination.href);
         opened = true;
-        if (["task1","task2"].includes(state.session.phase)) {
+        if (kind !== "repair" && ["task1","task2"].includes(state.session.phase)) {
           markReached(state.session.phase + "-opened");
           refreshSurveyCue();
         }
       }
       showIssue();
+    } else if (result.code === "ASSESSMENT_MINING_REQUIRED") {
+      tamperReadiness = "blocked";
+      refreshSurveyCue();
     } else if (result.httpStatus === 409) {
       handleWriteError(result);
     } else {
@@ -598,6 +633,7 @@ async function launchLab(kind, retry = false) {
     if (!opened && !tab.closed) tab.close();
     state.busy = false;
     updateControls();
+    if (kind === "repair") void checkTamperReadiness();
   }
 }
 
@@ -629,10 +665,12 @@ function taskFields(phase) {
       outcomeField(), helpField(),
     ];
   }
-  const canPrepare = state.session.can_prepare === true;
-  const openKind = () => state.draft.prepared || canPrepare ? "prepare" : "open";
-  const open = action("변조 실습 열기", () => void launchLab(openKind()), false);
-  const reopen = action("변조 실습 다시 열기", () => void launchLab(openKind(), true), false);
+  const open = action("변조 실습 열기", () => void launchLab("open"), false);
+  const reopen = action("변조 실습 다시 열기", () => void launchLab("open", true), false);
+  const repair = action("거래·채굴 다시 열기", () => void launchLab("repair"), false);
+  repair.id = "assessment-repair-mining";
+  const refresh = action("채굴 기록 다시 확인", () => void checkTamperReadiness());
+  refresh.id = "assessment-refresh-mining";
   open.setAttribute("aria-describedby", "assessment-tamper-launch-note");
   reopen.setAttribute("aria-describedby", "assessment-tamper-launch-note");
   const links = node("div", { class: "assessment-actions", id:"assessment-first-tamper" }, open);
@@ -644,7 +682,9 @@ function taskFields(phase) {
       "‘다른 노드와 동기화’를 누르세요. ‘노드·동기화’에서 Node B의 체인 유효 여부와 Node A와 B의 끝 블록 해시를 비교하세요.",
     ]),
     links,
-    ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
+    node("p", {id:"assessment-mining-status",class:"assessment-note",role:"status"}, "거래·채굴 기록을 확인하고 있어요."),
+    node("section", {id:"assessment-mining-required",class:"assessment-callout",hidden:""},
+      node("p", {id:"assessment-mining-explanation",role:"status"}), repair, refresh),
     node("p", {id:"assessment-tamper-launch-note",class:"assessment-note"}, afterAction),
     field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure", placeholder:"검사 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
     field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; },
@@ -890,6 +930,7 @@ function renderStage(focusStage = false) {
   recordsObserver?.disconnect();
   activeCue = null;
   const { phase, nickname } = state.session;
+  if (phase !== "task2") { tamperReadiness = null; readinessRequest = null; }
   const index = phases.findIndex((item) => item.key === phase);
   const page = phases[index];
   $("assessment-round").textContent = state.round.title;
@@ -955,6 +996,7 @@ function renderStage(focusStage = false) {
     }, {threshold:.5});
     recordsObserver.observe(confirmed);
   }
+  if (phase === "task2") void checkTamperReadiness();
   if (focusStage) title.focus();
 }
 
@@ -1061,11 +1103,14 @@ window.addEventListener("online", () => {
 });
 window.addEventListener("storage", (event) => {
   if (state.session && event.key === basicTransferKey() && event.newValue) receiveBasicResults();
+  if (state.session?.phase === "task2" && event.key === firstTaskEvidenceKey() && event.newValue)
+    void checkTamperReadiness();
   if (state.session?.phase === "nonce" && event.newValue
       && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
-  if (document.visibilityState === "visible") { receiveNonceResults(); receiveBasicResults(); }
+  if (document.visibilityState === "visible") { receiveNonceResults(); receiveBasicResults(); void checkTamperReadiness(); }
 });
+window.addEventListener("focus", () => void checkTamperReadiness());
 void loadAssessment();
