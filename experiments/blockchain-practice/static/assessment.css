@@ -408,34 +408,6 @@ textarea {
   accent-color: var(--accent);
 }
 
-.assessment-guide {
-  margin-top: 9px;
-}
-
-.assessment-guide summary {
-  padding: 6px 2px;
-  color: var(--accent);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.assessment-guide figure {
-  margin: 6px 0;
-}
-
-.assessment-guide img {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.assessment-guide figcaption {
-  padding-top: 4px;
-  color: var(--muted);
-  font-size: .9rem;
-}
-
 .assessment-actions {
   display: flex;
   flex-wrap: wrap;
@@ -510,4 +482,22 @@ dialog::backdrop {
   .assessment-finish button {
     width: 100%;
   }
+}
+
+.assessment-field textarea::placeholder {
+  color: var(--muted, #58677a);
+  opacity: .88;
+}
+
+.assessment-box.assessment-outcome-highlight {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--surface, #fff) 0 0) padding-box,
+    linear-gradient(110deg, #2858da, #16898a, #713ad3) border-box;
+}
+[data-theme="dark"] .assessment-box.assessment-outcome-highlight {
+  background: linear-gradient(var(--surface, #19273a) 0 0) padding-box,
+    linear-gradient(110deg, #9bb4ff, #72e1ce, #d3b2ff) border-box;
+}
+@media (forced-colors: active) {
+  .assessment-box.assessment-outcome-highlight { border: 2px solid Highlight; }
 }

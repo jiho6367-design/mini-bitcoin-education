@@ -10,6 +10,9 @@ import {
   confirmedBlockIndex,
 } from "./ui-state.js";
 
+import { mountBasicGuide } from "./basic-guide.js";
+
+let interactiveGuide;
 const $ = (selector) => document.querySelector(selector);
 const assessmentLab = location.pathname === "/assessment/lab/basic"
   ? new URLSearchParams(location.search)
@@ -233,7 +236,7 @@ function clearTransient() {
   $("#tx-amount").value = "20";
   $("#tx-tamper").checked = false;
   $("#tamper-result").textContent = "";
-  $("#tamper-value").value = "1000";
+  $("#tamper-value").value = assessmentLab?.get("guide") === "task2" ? "" : "1000";
   $("#tamper-mode").value = "simple";
   $("#wallet-public-key").textContent = "";
   $("#wallet-private-key").textContent = "";
@@ -392,7 +395,6 @@ async function refreshAll(retry = 0) {
   if (comparison?.comparison_id !== model.comparison?.comparison_id ||
       !["running", "paused"].includes(comparison?.status)) stopComparisonLoop();
   model.comparison = comparison;
-  if (activeComparison()) model.miningView = "compare";
   if (
     model.tx?.signed &&
     ["submitted", "confirmed", "unconfirmed"].includes(model.txStage)
@@ -453,6 +455,7 @@ async function refreshAll(retry = 0) {
   }
   model.serverReady = navigator.onLine !== false;
   renderAll();
+  interactiveGuide?.render();
 }
 function renderSaveStatus(label = "") {
   const p = model.practice;
@@ -505,6 +508,7 @@ function setPage(page, updateHash = true) {
   if (updateHash) history.replaceState(null, "", `#${page}`);
   renderGuide();
   window.scrollTo({ top: 0, behavior: "instant" });
+  interactiveGuide?.render();
 }
 function renderGuide() {
   const users = model.wallets.filter((w) => !w.is_node_wallet);
@@ -625,8 +629,6 @@ function renderGuide() {
   $("#guide-title").textContent = guide[0];
   $("#guide-action").textContent = guide[1];
   $("#guide-observe").textContent = guide[2];
-  $("#guide-next").textContent = guide[4];
-  $("#guide-next").dataset.destination = guide[3];
 }
 
 function fillWalletSelect(id, values, preferred) {
@@ -647,7 +649,7 @@ function renderWallets() {
   $("#wallet-list").innerHTML = model.wallets
     .map(
       (w) =>
-        `<tr><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td><td>${assessmentLab ? "" : `<button class="secondary" data-keys="${esc(w.address)}">키 보기</button> `}<button class="secondary" data-faucet="${esc(w.address)}">+50 지급 요청</button></td></tr>`,
+        `<tr data-wallet-address="${esc(w.address)}"><td><div class="wallet-name"><strong>${esc(w.name)}</strong>${w.is_node_wallet ? '<span class="tiny-tag">노드 지갑</span>' : ""}</div></td><td class="mono" title="${esc(w.address)}">${esc(short(w.address, 15))}</td><td class="numeric"><strong data-confirmed-balance class="${w.balance_valid === false ? "bad" : ""}">${w.balance_valid === false || w.balance == null ? "검증 필요" : number(w.balance)}</strong></td><td>${w.pending_in ? `<span class="ok">+${number(w.pending_in)}</span> ` : ""}${w.pending_out ? `<span class="bad">−${number(w.pending_out)}</span>` : ""}${!w.pending_in && !w.pending_out ? '<span class="subtle">—</span>' : ""}</td>${assessmentLab ? "" : `<td><button class="secondary" data-keys="${esc(w.address)}">키 보기</button> <button class="secondary" data-faucet="${esc(w.address)}">연습 코인 50개 추가</button></td>`}</tr>`,
     )
     .join("");
   const signature = model.wallets
@@ -655,10 +657,11 @@ function renderWallets() {
     .join("|");
   if (signature !== model.walletSignature) {
     const users = model.wallets.filter((w) => !w.is_node_wallet);
-    fillWalletSelect("#tx-from", model.wallets, users[0]?.address);
+    const transferWallets = assessmentLab?.get("guide") === "task1" ? users : model.wallets;
+    fillWalletSelect("#tx-from", transferWallets, users[0]?.address);
     fillWalletSelect(
       "#tx-to",
-      model.wallets,
+      transferWallets,
       users[1]?.address ?? users[0]?.address,
     );
     fillWalletSelect("#mining-wallet", model.wallets, currentNode()?.wallet);
@@ -873,12 +876,15 @@ function renderChain() {
   };
   $("#chain-list").innerHTML = (chain?.blocks ?? []).map((block, index, blocks) => {
     const previous = blocks[index - 1];
+    const surveyEvidence = assessmentLab?.get("guide") === "task2" && model.node === "B" && !block.valid && chain.valid === false;
     const badges = Object.entries(checks).map(([key, label]) =>
       `<span class="${block.checks[key] ? "" : "failed"}">${block.checks[key] ? "✓" : "×"} ${label}</span>`,
     ).join("");
     return `<article id="verified-block-${block.index}" class="block-card${block.valid ? "" : " invalid"}" tabindex="-1">
       <h3>${block.index === 0 ? "Genesis" : "블록"} #${block.index}<span class="subtle">${block.transactions.length}개 거래</span></h3>
+      ${surveyEvidence ? '<div class="survey-evidence-callout"><strong>설문에 기록 · 아래 × 검사와 실패 이유</strong></div>' : ""}
       <div class="check-badges">${badges}</div>
+      ${surveyEvidence && block.reasons?.length ? `<figure class="survey-reason"><figcaption>실패 이유</figcaption><p class="reason survey-evidence-callout" data-failure-reasons>${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
       <dl>
         <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
         <dt>앞 블록 해시</dt><dd>${esc(block.previous_hash)}</dd>
@@ -889,7 +895,7 @@ function renderChain() {
       ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
         ${block.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}
       </details>` : ""}
-      ${block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
+      ${!surveyEvidence && block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
     </article>`;
   }).join("");
   renderTamperOptions();
@@ -1143,6 +1149,10 @@ async function prepareTransaction() {
   if (!input.from || !input.to)
     throw new Error("보내는 지갑과 받는 지갑을 선택하세요");
   if (amount === null) throw new Error("금액은 1 이상의 정수로 입력하세요");
+  if (assessmentLab?.get("guide") === "task1" && amount !== 20) {
+    $("#tx-amount").focus();
+    throw new Error("이 평가에서는 20코인을 송금하세요. 50코인은 지갑 생성 때 자동 지급됩니다.");
+  }
   const generation = ++model.txGeneration;
   const fingerprint = draftFingerprint(input);
   const result = await api("/api/tx/prepare", "POST", {
@@ -1166,6 +1176,7 @@ async function prepareTransaction() {
   model.txStage = "prepared";
   model.txFeedback = "거래 작성 완료 · 내용을 확인하고 서명하세요";
   renderTransaction();
+  interactiveGuide?.render();
 }
 async function signTransaction() {
   const tx = model.tx;
@@ -1182,6 +1193,7 @@ async function signTransaction() {
   model.txStage = "signed";
   model.txFeedback = "서명 완료 · 검증·제출을 누르세요";
   renderTransaction();
+  interactiveGuide?.render();
 }
 async function submitTransaction() {
   const tx = model.tx;
@@ -1378,6 +1390,7 @@ async function startMiningLoop(mode) {
   scheduleMine(model.loopToken, 0);
   renderMining();
   renderControls();
+  interactiveGuide?.render();
 }
 function scheduleMine(token, delay) {
   model.loopTimer = sleepTimer(() => {
@@ -1449,7 +1462,12 @@ function confirmAction(title, description, action, danger = false) {
   $("#confirm-title").textContent = uiMessage(title);
   $("#confirm-description").textContent = uiMessage(description);
   $("#confirm-accept").textContent = danger ? "실행" : "계속";
-  $("#confirm-accept").className = danger ? "danger-button" : "";
+  $("#confirm-accept").className = danger ? "danger-button manual-action-target" : "manual-action-target";
+  const arrow = document.createElement("span");
+  arrow.className = "manual-action-arrow";
+  arrow.setAttribute("aria-hidden","true");
+  arrow.textContent = "➜";
+  $("#confirm-accept").prepend(arrow);
   $("#confirm-dialog").showModal();
   $("#confirm-cancel").focus();
 }
@@ -1574,15 +1592,15 @@ document.addEventListener("click", (event) => {
     return;
   }
   const faucet = event.target.closest("[data-faucet]");
-  if (faucet) {
-    execute("지급 요청", async () => {
-      await api("/api/faucet", "POST", {
-        address: faucet.dataset.faucet,
-        node: model.node,
-      });
-      await refreshAll();
-      notice("지급 등록 완료 · 채굴 후 잔액 반영", "success");
-    });
+  if (faucet && !assessmentLab) {
+    const address = faucet.dataset.faucet;
+    confirmAction("연습 코인 50개 추가",
+      `${nameOf(address)} 지갑에 연습 코인을 추가합니다. 다른 지갑에서 보내는 송금은 아닙니다. 채굴 후 잔액에 반영됩니다.`,
+      () => execute("지급 요청", async () => {
+        await api("/api/faucet", "POST", { address, node: model.node });
+        await refreshAll();
+        notice("지급 등록 완료 · 채굴 후 잔액 반영", "success");
+      }));
     return;
   }
   const sample = event.target.closest("[data-sample]");
@@ -1766,6 +1784,7 @@ $("#practice-reset").addEventListener("click", () =>
           assertConfirmedContext(context);
           await api("/api/reset", "POST", {});
           clearTransient();
+          interactiveGuide?.reset();
           model.node = "A";
           await refreshAll();
           notice("실습 초기화 완료");
@@ -1797,7 +1816,6 @@ $("#practice-new").addEventListener("click", () =>
           clearTransient();
           model.node = "A";
           await refreshAll();
-          setPage("home");
           notice("새 실습 준비 완료", "success");
         },
         { queued: true, control: true },
@@ -1843,32 +1861,6 @@ $("#events-export").addEventListener("click", () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-$("#guide-next").addEventListener("click", () => {
-  const destination = $("#guide-next").dataset.destination;
-  if (destination !== model.page) setPage(destination);
-  else {
-    const target = {
-      home: "#wallet-name",
-      wallet: "#wallet-name",
-      transaction:
-        model.txStage === "prepared"
-          ? "#tx-sign"
-          : model.txStage === "signed"
-            ? "#tx-submit"
-            : "#tx-from",
-      mining: model.miningView === "compare"
-        ? activeComparison() ? model.comparisonLooping ? "#comparison-pause" : "#comparison-resume" : "#comparison-start"
-        : jobIsActive(model.mining) ? "#mining-pause" : "#mining-step",
-      chain: "#chain-validation-guide summary",
-      network: "#network-list",
-      events: "#events-filter",
-      mempool: "#mempool-list",
-    }[destination];
-    if (destination === "chain") $("#chain-validation-guide").open = true;
-    $(target)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    $(target)?.focus();
-  }
-});
 window.addEventListener("hashchange", () => {
   const page = location.hash.slice(1);
   if (pages[page]) setPage(page, false);
@@ -1899,16 +1891,23 @@ window.addEventListener("pageshow", () => {
   if (!model.serverReady && !busy()) beginConnectionRecovery();
 });
 if (assessmentLab) {
-  const code = assessmentLab.get("code") ?? "";
-  const returnLink = document.createElement("a");
-  returnLink.href = `/assessment/join/${encodeURIComponent(code)}`;
-  returnLink.textContent = "평가로 돌아가기";
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
-  $(".mode-switch").replaceChildren(returnLink, modeLabel);
+  $(".mode-switch").replaceChildren(modeLabel);
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
+  $("#wallet-assessment-note").hidden = false;
+  $("#wallet-actions-heading").hidden = true;
+  if (assessmentLab.get("guide") === "task2") $("#tamper-value").value = "";
 }
+interactiveGuide = mountBasicGuide({model, params:assessmentLab});
+for (const id of ["wallet-name","tamper-value","difficulty"])
+  document.getElementById(id).addEventListener("input", () => interactiveGuide.render());
+$("#mining-wallet").addEventListener("change", () => interactiveGuide.render());
+for (const id of ["tamper-block","tamper-tx","tamper-field","tamper-value","tamper-mode","mining-view-single","mining-view-compare"])
+  document.getElementById(id).addEventListener("change", () => interactiveGuide.render());
+for (const id of ["mining-view-single","mining-view-compare"])
+  document.getElementById(id).addEventListener("click", () => interactiveGuide.render());
 setPage(location.hash.slice(1) || "home", false);
 renderControls();
 execute("실습 불러오기", refreshAll);

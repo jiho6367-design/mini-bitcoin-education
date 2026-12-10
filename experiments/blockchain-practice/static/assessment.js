@@ -24,6 +24,7 @@ const code = $("assessment-main").dataset.code;
 const statusArea = $("assessment-status");
 const issueArea = $("assessment-issue");
 const dialog = $("assessment-submit");
+const preDialog = $("assessment-pre-confirm");
 const state = {
   round: null,
   session: null,
@@ -36,6 +37,20 @@ const state = {
   conflict: null,
   retryMessage: "",
 };
+let activeCue, recordsObserver;
+const cueSteps = new Set();
+const cueKey = (step) => `assessment-cue:${state.session?.id}:${step}`;
+function reached(step) {
+  const key = cueKey(step);
+  try { return cueSteps.has(key) || sessionStorage.getItem(key) === "1"; }
+  catch { return cueSteps.has(key); }
+}
+function markReached(step) {
+  const key = cueKey(step);
+  cueSteps.add(key);
+  try { sessionStorage.setItem(key, "1"); } catch {}
+}
+
 
 function node(tag, attrs = {}, ...children) {
   const result = document.createElement(tag);
@@ -133,7 +148,7 @@ function normalize(data, session) {
   }
   if (session.phase === "task2") {
     return {
-      outcome, failure: String(data?.failure ?? ""), recovery: String(data?.recovery ?? ""),
+      outcome, failure: String(data?.failure ?? ""), failure_reason: String(data?.failure_reason ?? ""), recovery: String(data?.recovery ?? ""),
       help, prepared: session.data?.prepared === true,
     };
   }
@@ -200,6 +215,8 @@ function updateDraft(edit) {
   persistLocal();
   setStatus(state.localAvailable ? "이 기기에 임시 저장됨 · 서버 저장 대기" : "서버 저장 대기", "pending");
   updateNonceProof();
+  refreshSurveyCue();
+  updateControls();
   scheduleSave();
 }
 
@@ -215,7 +232,10 @@ function updateControls() {
   const fields = $("assessment-fields");
   if (fields) fields.disabled = disabled;
   const next = $("assessment-next");
-  if (next) next.disabled = disabled;
+  const needsOutcome = Boolean($("assessment-outcome-group")) && !outcomes.some(([value]) => state.draft.outcome === value);
+  if (next) next.disabled = disabled || needsOutcome;
+  const hint = $("assessment-next-hint");
+  if (hint) hint.hidden = !needsOutcome;
 }
 
 function summarizeDraft(phase, draft, questions = []) {
@@ -375,9 +395,10 @@ function restoreSession(session, focusStage = false) {
 }
 
 function field(labelText, value, handler, options = {}) {
-  const { long = true, maxLength = 1000, numeric = false, rows = 3, id = "" } = options;
+  const { long = true, maxLength = 1000, numeric = false, rows = 3, id = "", placeholder = "" } = options;
   const input = node(long ? "textarea" : "input", { maxlength: String(maxLength) });
   if (id) input.id = id;
+  if (placeholder) input.placeholder = placeholder;
   if (long) input.rows = rows;
   else input.type = "text";
   if (numeric) input.inputMode = "numeric";
@@ -423,8 +444,11 @@ function optionalRadios(name, choices, selected, onChange, clearLabel, stacked =
 function outcomeField() {
   const options = node("div", { class: "assessment-options" }, ...outcomes.map(([value, label]) =>
     radio("outcome", value, label, state.draft.outcome, (draft, next) => { draft.outcome = next; }, true)));
-  return node("fieldset", { class: "assessment-box" },
+  return node("fieldset", { id:"assessment-outcome-group", class:"assessment-box",
+    "aria-describedby":"assessment-outcome-instruction" },
     node("legend", {}, "실습 결과"),
+    node("p", {id:"assessment-outcome-instruction", class:"assessment-note"},
+      "아래 결과 중 하나를 선택하면 ‘다음 단계’ 버튼이 활성화됩니다."),
     paragraph("화면 안내는 모두 사용할 수 있습니다. 팀원이나 진행자의 개별 도움을 받았다면 ‘도움 후 완료’를 선택하세요.", "assessment-note"),
     options);
 }
@@ -449,27 +473,78 @@ function questionFields() {
   });
 }
 
-function photoGuide(file, caption, description) {
-  const picture = node("img", {
-    src: "/static/assessment-media/" + file + ".png",
-    alt: description, loading: "lazy",
-  });
-  const figure = node("figure", {}, picture, node("figcaption", {}, description));
-  picture.addEventListener("error", () => {
-    figure.replaceChildren(paragraph("사진을 불러오지 못했습니다. 위의 글 안내를 따라 진행하세요.", "assessment-note"));
-  });
-  return node("details", { class: "assessment-guide" }, node("summary", {}, caption), figure);
+function pointTo(control) {
+  if (!control?.matches("button, a[href]") || activeCue === control) return control;
+  activeCue?.classList.remove("manual-action-target");
+  activeCue?.querySelector(":scope > .manual-action-arrow")?.remove();
+  activeCue = control;
+  control.classList.add("manual-action-target");
+  control.prepend(node("span", {class:"manual-action-arrow", "aria-hidden":"true"}, "➜"));
+  return control;
 }
 
-function taskGuide(title, steps, guide) {
+function refreshSurveyCue() {
+  const phase = state.session?.phase;
+  let target, highlightOutcome = false, highlightRecords = false;
+  if (phase === "task1") {
+    const finished = reached("basic-finished");
+    const entry = $("assessment-open-basic");
+    if (entry) {
+      const label = finished || reached("task1-opened") ? "채굴 실습 다시 열기" : "채굴 실습 열기";
+      if (entry.lastChild.textContent !== label) entry.lastChild.textContent = label;
+    }
+    const status = $("assessment-basic-return-note");
+    if (status) status.hidden = !finished;
+    if (!finished && !state.draft.outcome) target = entry;
+    else if (!state.draft.outcome) {
+      highlightOutcome = reached("basic-records");
+      highlightRecords = !highlightOutcome;
+    }
+  } else if (phase === "task2") {
+    const first = $("assessment-first-tamper");
+    const launcher = first?.querySelector("button");
+    if (launcher) {
+      const label = reached("task2-opened") || state.draft.prepared ? "변조 실습 다시 열기" : "변조 실습 열기";
+      if (launcher.lastChild.textContent !== label) launcher.lastChild.textContent = label;
+    }
+    if (!state.draft.outcome) {
+      if (first && !first.hidden) target = launcher;
+      else highlightOutcome = true;
+    }
+  } else if (phase === "nonce") {
+    const resultReady = nonceResultsReady();
+    const entry = $("assessment-open-nonce");
+    if (entry) {
+      const label = reached("nonce-opened") || resultReady ? "넌스 찾기 다시 열기 (새 탭)" : "넌스 찾기 열기 (새 탭)";
+      if (entry.lastChild.textContent !== label) entry.lastChild.textContent = label;
+    }
+    if (!state.draft.outcome) {
+      if (resultReady) highlightOutcome = true;
+      else if (!reached("nonce-opened")) target = $(reached("nonce-copied") ? "assessment-open-nonce" : "assessment-copy-nonce");
+    }
+  }
+  $("assessment-outcome-group")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
+  $("assessment-records")?.classList.toggle("assessment-outcome-highlight", highlightRecords);
+  if (target || ["pre","post","submitted"].includes(phase) ||
+      (["task1","task2","nonce"].includes(phase) && state.draft.outcome)) {
+    pointTo(target ?? $("assessment-next") ?? $("assessment-home"));
+  } else if (activeCue) {
+    activeCue.classList.remove("manual-action-target");
+    activeCue.querySelector(":scope > .manual-action-arrow")?.remove();
+    activeCue = null;
+  }
+}
+
+function taskGuide(title, steps) {
   return node("section", { class: "assessment-box" }, node("h2", {}, title),
-    node("ol", {}, ...steps.map((step) => node("li", {}, step))), guide);
+    node("ol", {}, ...steps.map((step) => node("li", {}, step))));
 }
 
 function openPracticeTab() {
   // Open while the browser is still handling the click, before any network wait.
   const tab = window.open("about:blank", "_blank");
   if (tab && tab !== window) {
+    tab.name = "assessment-practice-popup";
     tab.opener = null;
     return tab;
   }
@@ -480,7 +555,7 @@ function openPracticeTab() {
   return null;
 }
 
-async function launchLab(kind) {
+async function launchLab(kind, retry = false) {
   if (!canWrite() || state.busy) return;
   const tab = openPracticeTab();
   if (!tab) return;
@@ -503,8 +578,14 @@ async function launchLab(kind) {
         renderStage();
       }
       if (!tab.closed) {
-        tab.location.replace(new URL(result.url, window.location.origin).href);
+        const destination = new URL(result.url, window.location.origin);
+        if (retry && state.session.phase === "task2") destination.searchParams.set("retry", "1");
+        tab.location.replace(destination.href);
         opened = true;
+        if (["task1","task2"].includes(state.session.phase)) {
+          markReached(state.session.phase + "-opened");
+          refreshSurveyCue();
+        }
       }
       showIssue();
     } else if (result.httpStatus === 409) {
@@ -522,39 +603,55 @@ async function launchLab(kind) {
 
 function taskFields(phase) {
   if (phase === "task1") {
+    const open = action("채굴 실습 열기", () => {
+      if (reached("basic-finished") && !window.confirm("기초 실습은 이미 끝났습니다. 설문 아래에서 실습 기록을 확인하고 다음 단계로 갈 수 있어요. 그래도 실습을 다시 여시겠어요?")) return;
+      void launchLab("open");
+    }, false);
+    open.id = "assessment-open-basic";
+    open.setAttribute("aria-describedby", "assessment-basic-launch-note");
     return [
       taskGuide("20코인 송금을 블록에 기록하기", [
-        "‘지갑’ 탭에서 지갑 두 개를 만드세요. 각 지갑에 50코인이 지급 대기로 표시됩니다.",
-        "‘채굴’ 탭에서 ‘보상을 받을 지갑’을 ‘Node A 채굴자’로 설정하세요. ‘목표 난이도’를 2로 두고 ‘연속 실행’을 눌러 두 지갑의 첫 50코인 지급을 확정하세요.",
-        "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. ‘송금액’에 20을 입력하고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
+        "‘지갑’ 탭에서 지갑 두 개를 만드세요. 50코인은 각 지갑에 자동 지급되는 시작 코인입니다.",
+        "‘채굴’ 탭에서 ‘보상을 받을 지갑’을 ‘Node A 채굴자’로 설정하세요. ‘목표 난이도’를 2로 두고 ‘연속 실행’을 눌러 각 지갑의 시작 코인 50개를 확정하세요.",
+        "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. 실제로 보낼 금액은 20코인입니다. ‘송금액’을 20으로 두고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
         "‘거래 대기열’ 탭에서 20코인 송금을, ‘지갑’ 탭에서 채굴 전 확정 잔액을 확인하세요.",
         "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
-      ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
-      node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기 (새 탭)", () => void launchLab("open"), false)),
-      paragraph(afterAction, "assessment-note"),
-      field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }),
-      field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }),
+      ]),
+      node("p", {id:"assessment-basic-return-note", class:"assessment-callout", hidden:"", role:"status"}, "기초 실습을 완료했어요. 아래에서 채굴 대기열과 두 지갑의 잔액을 확인한 뒤, ‘실습 결과’를 선택하고 ‘다음 단계’를 누르세요."),
+      node("div", { class: "assessment-actions" }, open),
+      node("p", {id:"assessment-basic-launch-note",class:"assessment-note"},
+        "실습은 새 탭에서 열립니다. 기록은 빈 입력칸에 자동으로 채워지고, 결과를 확인하면 가이드에 ‘설문으로 돌아가기’가 표시됩니다."),
+      node("section", {id:"assessment-records", class:"assessment-box assessment-form", "aria-labelledby":"assessment-record-heading"},
+        node("h2", {id:"assessment-record-heading"}, "실습 기록 확인"),
+        paragraph("채굴 전 대기열과 두 지갑의 잔액을 확인한 뒤, 아래 ‘실습 결과’에서 해당하는 항목을 선택하세요.", "assessment-note"),
+        field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }, {id:"auto-pending"}),
+        field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }, {id:"auto-confirmed"})),
       outcomeField(), helpField(),
     ];
   }
   const canPrepare = state.session.can_prepare === true;
-  const launch = state.draft.prepared
-    ? "준비된 실습 다시 열기"
-    : canPrepare ? "앞 과제가 미완료라면 준비된 실습 열기" : "앞 단계의 기초 실습 열기";
-  const links = node("div", { class: "assessment-actions" }, action(launch + " (새 탭)",
-    () => void launchLab(state.draft.prepared || canPrepare ? "prepare" : "open"), false));
+  const openKind = () => state.draft.prepared || canPrepare ? "prepare" : "open";
+  const open = action("변조 실습 열기", () => void launchLab(openKind()), false);
+  const reopen = action("변조 실습 다시 열기", () => void launchLab(openKind(), true), false);
+  open.setAttribute("aria-describedby", "assessment-tamper-launch-note");
+  reopen.setAttribute("aria-describedby", "assessment-tamper-launch-note");
+  const links = node("div", { class: "assessment-actions", id:"assessment-first-tamper" }, open);
+  const retry = node("div", { class:"assessment-actions", id:"assessment-retry-tamper", hidden:"" }, reopen);
   return [
     taskGuide("변조 실패와 동기화로 복구 확인하기", [
       "관찰 노드를 Node B로 바꾸고 송금이 담긴 블록과 서명된 송금 거래를 고르세요.",
       "거래 금액을 바꾸고 ‘내용만 변경’을 선택하세요. ‘대상 확인 후 변조’를 눌러 실행하고 표시된 검사 결과와 이유를 읽으세요.",
       "‘다른 노드와 동기화’를 누르세요. ‘노드·동기화’에서 Node B의 체인 유효 여부와 Node A와 B의 끝 블록 해시를 비교하세요.",
-    ], photoGuide("validation", "블록·변조 화면 사진 안내", "블록·변조 메뉴에서 변조할 거래와 항목을 선택합니다.")),
-    photoGuide("recovery", "검증 결과와 복구 화면 사진 안내", "블록과 검증 결과의 다른 노드와 동기화 버튼을 찾습니다."),
+    ]),
     links,
     ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
-    paragraph(afterAction, "assessment-note"),
-    field("변조 뒤 실패한 검사와 이유", state.draft.failure, (draft, value) => { draft.failure = value; }),
-    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }),
+    node("p", {id:"assessment-tamper-launch-note",class:"assessment-note"}, afterAction),
+    field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure", placeholder:"검사 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
+    field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; },
+      {placeholder:"잘 모르겠다면 비워두거나, 실습을 다시 열어 확인해 보세요.", id:"assessment-failure-reason"}),
+    paragraph("왜 실패했는지 아직 모르겠다면 비워두셔도 됩니다. 다시 보고 싶다면 변조 실습을 열어 확인하세요.", "assessment-note"),
+    retry,
+    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }, {id:"auto-recovery", placeholder:"비교 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
     outcomeField(), helpField(),
   ];
 }
@@ -574,6 +671,36 @@ function nonceResultFields(difficulty) {
 
 function nonceTransferKey(difficulty) {
   return "blockchain-assessment-nonce:" + state.session.id + ":" + difficulty;
+}
+
+function basicTransferKey() {
+  return "blockchain-assessment-basic:" + state.session.id + ":" + state.session.phase;
+}
+
+function receiveBasicResults() {
+  const phase = state.session?.phase;
+  if (!(phase === "task1" || phase === "task2") || !canWrite() || state.busy) return;
+  let record;
+  try { record = JSON.parse(localStorage.getItem(basicTransferKey()) ?? "null"); }
+  catch { return; }
+  if (!record || typeof record !== "object") return;
+  if (phase === "task1" && typeof record.confirmed === "string" && record.confirmed && record.confirmed.length <= 1000)
+    markReached("basic-finished");
+  if (phase === "task2" && record.failure && record.recovery) {
+    const retry = $("assessment-retry-tamper");
+    const first = $("assessment-first-tamper");
+    if (retry) retry.hidden = false;
+    if (first) first.hidden = true;
+  }
+  for (const k of phase === "task1" ? ["pending","confirmed"] : ["failure","recovery"]) {
+    if (state.draft[k] || typeof record[k] !== "string" || !record[k] || record[k].length > 1000) continue;
+    updateDraft((draft) => {
+      draft[k] = record[k];
+      const input = $("auto-" + k);
+      if (input) input.value = record[k];
+    });
+  }
+  refreshSurveyCue();
 }
 
 function receiveNonceResults() {
@@ -629,6 +756,10 @@ function updateNonceProof(reported) {
   }
 }
 
+function nonceResultsReady() {
+  return [state.draft.d2, state.draft.d3].every(r => r.nonce !== "" && r.hash !== "");
+}
+
 function nonceFields() {
   const message = node("input", {
     id: "assessment-nonce-message", type: "text", readonly: "", spellcheck: "false",
@@ -642,28 +773,40 @@ function nonceFields() {
     } catch {
       message.focus();
       message.select();
-      copyStatus.textContent = "메시지를 선택했습니다. Ctrl+C 또는 복사 메뉴로 복사하세요.";
+      copyStatus.textContent = "메시지를 선택했습니다. 복사 메뉴 또는 Ctrl+C로 복사한 뒤 넌스 찾기를 열어 주세요.";
     }
+    markReached("nonce-copied");
+    refreshSurveyCue();
   });
+  copy.id = "assessment-copy-nonce";
   const link = node("a", {
-    href: "/hashcash?" + new URLSearchParams({ assessment: state.session.id }),
-    target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
+    href: "/hashcash?" + new URLSearchParams({ assessment: state.session.id, assessmentRound: code }),
+    id: "assessment-open-nonce", target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
   }, "넌스 찾기 열기 (새 탭)");
   link.addEventListener("click", (event) => {
     event.preventDefault();
     if (!canWrite() || state.busy) return;
+    const finished = nonceResultsReady();
+    if (reached("nonce-opened") || finished) {
+      const message = finished
+        ? "넌스 실습 결과가 이미 있어요. 아래 결과를 확인하고 다음 단계로 갈 수 있습니다. 그래도 넌스 찾기를 다시 여시겠어요?"
+        : "넌스 찾기를 이미 열었어요. 열려 있는 실습 탭에서 계속할 수 있습니다. 그래도 새 탭으로 다시 여시겠어요?";
+      if (!window.confirm(message)) return;
+    }
     const tab = openPracticeTab();
     if (!tab) return;
     state.retryMessage = "";
     showIssue();
     tab.location.replace(link.href);
+    markReached("nonce-opened");
+    refreshSurveyCue();
   });
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
-      "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요.",
-      "난이도 2로 탐색하세요. 찾은 결과가 확인되면 이 탭의 해당 입력칸이 자동으로 채워집니다.",
-      "난이도만 3으로 바꿔 다시 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
-    ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),
+      "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요. 실습 탭의 메시지 칸은 처음에 비어 있습니다.",
+      "난이도 2나 3 중 하나를 골라 탐색하세요. 어느 쪽부터 해도 됩니다. 확인한 결과는 이 탭의 해당 입력칸에 자동으로 채워집니다.",
+      "아직 하지 않은 난이도로 바꿔 한 번 더 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
+    ]),
     node("div", { class: "assessment-box assessment-form" },
       node("label", { class: "assessment-field" }, "사용할 메시지", message),
       node("div", { class: "assessment-actions" }, copy),
@@ -744,6 +887,8 @@ function openSubmitDialog() {
 
 function renderStage(focusStage = false) {
   window.clearInterval(state.clock);
+  recordsObserver?.disconnect();
+  activeCue = null;
   const { phase, nickname } = state.session;
   const index = phases.findIndex((item) => item.key === phase);
   const page = phases[index];
@@ -754,7 +899,8 @@ function renderStage(focusStage = false) {
   const region = $("assessment-stage");
   region.replaceChildren(title);
   if (phase === "submitted") {
-    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."));
+    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."),
+      node("a", {id:"assessment-home", href:"/", class:"assessment-button"}, "실습실 첫 화면으로 가기"));
     if (state.session.submitted_at) {
       const submitted = new Intl.DateTimeFormat("ko-KR", {
         dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
@@ -776,13 +922,18 @@ function renderStage(focusStage = false) {
     if (phase === "post") fields.append(usabilityFields("basic", "기초 실습 사용 경험"), usabilityFields("nonce", "넌스 찾기 사용 경험"));
     const form = node("form", { class: "assessment-form" }, fields, node("div", { class: "assessment-finish" },
       paragraph(finishNote(phase), "assessment-note"),
-      node("button", { id: "assessment-next", type: "submit" }, phase === "post" ? "제출 확인" : "다음 단계")));
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (!canWrite() || state.busy) return;
-      if (phase === "post") openSubmitDialog();
+      node("p", {id:"assessment-next-hint", class:"assessment-note", hidden:""},
+        "위의 ‘실습 결과’에서 하나를 선택한 뒤 다음 단계로 넘어가세요."),
+      node("button", { id: "assessment-next", type: "button" }, phase === "post" ? "제출 확인" : "다음 단계")));
+    form.querySelector("#assessment-next").addEventListener("click", () => {
+      if (!canWrite() || state.busy || !form.reportValidity()) return;
+      if (phase === "pre") {
+        preDialog.returnValue = "";
+        preDialog.showModal();
+      } else if (phase === "post") openSubmitDialog();
       else void advance();
     });
+    form.addEventListener("submit", (event) => event.preventDefault());
     region.append(form);
     updateNonceProof();
     if (state.conflict) setStatus("응답 확인 필요", "error");
@@ -793,6 +944,17 @@ function renderStage(focusStage = false) {
   showIssue();
   updateControls();
   receiveNonceResults();
+  receiveBasicResults();
+  refreshSurveyCue();
+  const confirmed = $("auto-confirmed");
+  if (phase === "task1" && confirmed && typeof IntersectionObserver === "function" && !reached("basic-records")) {
+    const onSeen = () => { markReached("basic-records"); recordsObserver?.disconnect(); refreshSurveyCue(); };
+    confirmed.addEventListener("focus", onSeen, {once:true});
+    recordsObserver = new IntersectionObserver(entries => {
+      if (reached("basic-finished") && entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= .5)) onSeen();
+    }, {threshold:.5});
+    recordsObserver.observe(confirmed);
+  }
   if (focusStage) title.focus();
 }
 
@@ -888,6 +1050,9 @@ async function loadAssessment() {
 }
 
 $("assessment-retry").addEventListener("click", () => void loadAssessment());
+preDialog.addEventListener("close", () => {
+  if (preDialog.returnValue === "advance" && state.session?.phase === "pre") void advance();
+});
 dialog.addEventListener("close", () => {
   if (dialog.returnValue === "submit") void advance();
 });
@@ -895,11 +1060,12 @@ window.addEventListener("online", () => {
   if (canWrite()) void saveDraft();
 });
 window.addEventListener("storage", (event) => {
+  if (state.session && event.key === basicTransferKey() && event.newValue) receiveBasicResults();
   if (state.session?.phase === "nonce" && event.newValue
       && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
-  if (document.visibilityState === "visible") receiveNonceResults();
+  if (document.visibilityState === "visible") { receiveNonceResults(); receiveBasicResults(); }
 });
 void loadAssessment();

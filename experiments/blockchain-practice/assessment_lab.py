@@ -133,7 +133,7 @@ def register_assessment_lab(app):
         elif manager.find(practice_id) is None:
             raise OperationError("ASSESSMENT_LAB_NOT_OPEN", "과제 1에서 시작한 실습이나 준비된 체인을 열어 주세요.", 404)
         anchor = "wallet" if participant["phase"] == "task1" else "chain"
-        return {"ok": True, "url": url_for("assessment_lab_basic", code=code, variant=variant, _anchor=anchor)}
+        return {"ok": True, "url": url_for("assessment_lab_basic", code=code, variant=variant, guide=participant["phase"], participant=participant["id"], _anchor=anchor)}
 
     @app.post(PREFIX + "/open")
     def assessment_lab_open():

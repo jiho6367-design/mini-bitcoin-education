@@ -309,7 +309,7 @@ function detailsForTasks(row, node) {
     if (!data?.outcome) continue;
     const time = timeFor(row, key);
     const fields = key === "task1" ? [["대기", data.pending], ["확정", data.confirmed]]
-      : key === "task2" ? [["실패", data.failure], ["복구", data.recovery]]
+      : key === "task2" ? [["실패", data.failure], ["실패 이유", data.failure_reason], ["복구", data.recovery]]
         : [["난이도 2", row.proof?.[2] ? "검증 통과" : "미확인"], ["난이도 3", row.proof?.[3] ? "검증 통과" : "미확인"]];
     if (data.help) fields.push(["도움", data.help]);
     lines.push(element("p", `${label} · ${outcomes[data.outcome]} · ${time ?? "—"}초`, "record"));
@@ -643,4 +643,18 @@ window.setInterval(() => {
 loadRounds().catch((error) => {
   if (error.code === "ADMIN_REQUIRED") showLogin();
   else showError(error, "login-status");
+});
+
+get("start-test").addEventListener("click", async () => {
+  const button = get("start-test");
+  button.disabled = true;
+  try {
+    const data = await request("/test-runs", "POST", {});
+    if (typeof data.url !== "string" || !/^\/assessment\/join\/test-[A-Za-z0-9_-]+$/.test(data.url))
+      throw new Error("테스트 설문 주소를 확인할 수 없습니다.");
+    window.location.assign(data.url);
+  } catch (failure) {
+    showError(failure);
+    button.disabled = false;
+  }
 });

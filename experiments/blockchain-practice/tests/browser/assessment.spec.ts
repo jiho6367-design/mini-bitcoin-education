@@ -57,34 +57,48 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await phone.reload();
     await expect(answer).toHaveValue("연결이 끊긴 동안 적은 코드 비교");
     await expect(choice(1, "2")).toBeChecked();
+    const preConfirm = phone.getByRole("dialog", {name:"사전 평가를 마치고 넘어갈까요?"});
     await next.click();
+    await expect(preConfirm).toBeVisible();
+    await preConfirm.getByRole("button",{name:"계속 작성",exact:true}).click();
+    await expect(title("사전 평가")).toBeVisible();
+    await expect(answer).toHaveValue("연결이 끊긴 동안 적은 코드 비교");
+    await next.click();
+    await preConfirm.getByRole("button",{name:"실습으로 넘어가기",exact:true}).click();
     await expect(title("거래·채굴")).toBeVisible();
-    await expect(phone.getByText(/‘채굴’ 탭에서.*첫 50코인 지급을 확정하세요/)).toBeVisible();
-    await expect(phone.getByText(/‘거래·서명’ 탭에서.*‘송금액’에 20을 입력하고/)).toBeVisible();
-    await phone.getByText("채굴 화면 사진 안내", { exact: true }).click();
-    await expect.poll(() => phone.locator("img[src*=mining]").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(phone.getByText(/‘채굴’ 탭에서.*시작 코인 50개를 확정하세요/)).toBeVisible();
+    await expect(phone.getByText(/‘거래·서명’ 탭에서.*‘송금액’을 20으로 두고/)).toBeVisible();
+    await expect(phone.getByText("채굴 화면 사진 안내", { exact: true })).toHaveCount(0);
+    await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
     const assessmentPageStartedAt = await phone.evaluate(() => performance.timeOrigin);
     const pending = phone.getByLabel("채굴 전 대기열과 두 지갑의 잔액");
     await pending.fill("실습 탭을 열기 전 저장한 대기열 관찰");
     const [basic] = await Promise.all([
       visitor.waitForEvent("page"),
-      phone.getByRole("button", { name: "평가용 기초 실습 열기 (새 탭)", exact: true }).click(),
+      phone.getByRole("button", { name: "채굴 실습 열기", exact: true }).click(),
     ]);
     await expect(basic).toHaveURL(/\/assessment\/lab\/basic\?.*variant=original/);
     await expect(basic.getByRole("heading", { name: "지갑", level: 1, exact: true })).toBeVisible();
     expect((await other.request.get(basic.url())).status()).toBe(409);
     await expect(phone).toHaveURL(url);
     await expect(pending).toHaveValue("실습 탭을 열기 전 저장한 대기열 관찰");
-    await basic.close();
+    await expect(basic.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
+    await basic.getByText("실습을 끝내기 어렵나요?",{exact:true}).click();
+    const earlyReturn = basic.waitForEvent("close");
+    await basic.getByRole("link",{name:"미완료로 설문 돌아가기"}).click();
+    await earlyReturn;
     await expect(title("거래·채굴")).toBeVisible();
+    await expect(pending).toHaveValue("실습 탭을 열기 전 저장한 대기열 관찰");
     await phone.getByRole("radio", { name: "미완료" }).check();
     await next.click();
     await expect(title("변조·복구")).toBeVisible();
+    await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
+    await expect(phone.getByText(/화면 사진 안내/)).toHaveCount(0);
     const recovery = phone.getByLabel("동기화 뒤 Node A와 B의 비교 결과");
     await recovery.fill("준비 실습을 열기 전에 적은 메모");
     const [prepared] = await Promise.all([
       visitor.waitForEvent("page"),
-      phone.getByRole("button", { name: "앞 과제가 미완료라면 준비된 실습 열기 (새 탭)", exact: true }).click(),
+      phone.getByRole("button", { name: "변조 실습 열기", exact: true }).click(),
     ]);
     await expect(prepared).toHaveURL(/\/assessment\/lab\/basic\?.*variant=prepared/);
     await expect(prepared.getByRole("heading", { name: "블록·변조", level: 1, exact: true })).toBeVisible();
@@ -96,6 +110,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await recovery.fill("끝 블록 해시가 일치했다.");
     await next.click();
     await expect(title("넌스 찾기")).toBeVisible();
+    await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
     await expect(phone.getByText(/실습 탭의 ‘메시지’ 칸에 붙여넣고/)).toBeVisible();
     await expect(phone.locator("#assessment-stage").getByText(/CPU/)).toHaveCount(0);
     const studyMessage = phone.getByLabel("사용할 메시지", { exact: true });
@@ -114,7 +129,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
       visitor.waitForEvent("page"),
       phone.getByRole("link", { name: "넌스 찾기 열기 (새 탭)", exact: true }).click(),
     ]);
-    await expect(finder).toHaveURL(new URL("/hashcash?assessment=" + firstState.session.id, url).href);
+    await expect(finder).toHaveURL(new URL("/hashcash?" + new URLSearchParams({ assessment: firstState.session.id, assessmentRound: code! }), url).href);
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
@@ -146,6 +161,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(manualAttempts).toHaveValue("999");
     await finder.close();
     await expect(title("넌스 찾기")).toBeVisible();
+    await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     expect(await phone.evaluate(() => performance.timeOrigin)).toBe(assessmentPageStartedAt);
     await phone.getByRole("radio", { name: "독립 완료" }).check();
@@ -233,9 +249,10 @@ test("a blocked lab tab leaves the assessment draft editable", async ({ page }) 
   await page.getByRole("button", { name: "동의하고 참여" }).click();
   await expect(page.getByRole("heading", { name: "사전 평가", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "다음 단계", exact: true }).click();
+  await page.getByRole("dialog",{name:"사전 평가를 마치고 넘어갈까요?"}).getByRole("button",{name:"실습으로 넘어가기"}).click();
   const notes = page.getByLabel("채굴 전 대기열과 두 지갑의 잔액");
   await notes.fill("팝업 차단 전 초안");
-  await page.getByRole("button", { name: "평가용 기초 실습 열기 (새 탭)", exact: true }).click();
+  await page.getByRole("button", { name: "채굴 실습 열기", exact: true }).click();
   await expect(page.getByText("브라우저에서 새 탭을 열지 못했습니다. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(invite);
   await expect(notes).toHaveValue("팝업 차단 전 초안");

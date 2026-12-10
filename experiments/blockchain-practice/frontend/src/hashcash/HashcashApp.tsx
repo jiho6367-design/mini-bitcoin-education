@@ -77,9 +77,15 @@ function readName() {
   catch { return "나"; }
 }
 
+type GuideStep = {
+  key: string; selector?: string; text: string; intro?: boolean; result?: boolean; returnTo?: string;
+};
+type Walkthrough = {update(step: GuideStep): void; destroy(): void};
+
 export function HashcashApp() {
   const { preference, selectTheme } = useTheme();
-  const [message, setMessage] = useState("You are the best of best!!!!");
+  const [message, setMessage] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [difficulty, setDifficulty] = useState(3);
   const [mode, setMode] = useState<HashcashMode>("auto");
   const [startNonce, setStartNonce] = useState("0");
@@ -93,6 +99,17 @@ export function HashcashApp() {
   const [assessmentStatus, setAssessmentStatus] = useState("");
   const assessmentId = new URLSearchParams(location.search).get("assessment") ?? "";
   const linkedAssessment = /^[a-f0-9]{32}$/.test(assessmentId);
+  const assessmentRound = new URLSearchParams(location.search).get("assessmentRound") ?? "";
+  const returnTo = linkedAssessment && /^[a-zA-Z0-9_-]{8,64}$/.test(assessmentRound)
+    ? "/assessment/join/" + encodeURIComponent(assessmentRound) : undefined;
+  const guideButton = useRef<HTMLButtonElement | null>(null);
+  const returnHost = useRef<HTMLDivElement | null>(null);
+  const [walkthrough, setWalkthrough] = useState<Walkthrough | null>(null);
+  const [completedTargets, setCompletedTargets] = useState<number[]>(() => {
+    if (!linkedAssessment) return [];
+    try { return ([2, 3] as const).filter(d => sessionStorage.getItem("nonce-guide:" + assessmentId + ":" + d) === "verified"); }
+    catch { return []; }
+  });
   const worker = useRef<Worker | null>(null);
   const currentRun = useRef("");
   const historyRef = useRef(history);
@@ -100,6 +117,64 @@ export function HashcashApp() {
   const active = search?.status === "running";
 
   useEffect(() => { searchRef.current = search; }, [search]);
+
+  useEffect(() => {
+    let disposed = false;
+    let instance: Walkthrough | undefined;
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "/static/interactive-guide.css";
+    document.head.append(stylesheet);
+    const modulePath = "/static/interactive-guide.js";
+    void import(/* @vite-ignore */ modulePath).then(({makeGuide}) => {
+      if (!disposed && guideButton.current) {
+        instance = makeGuide("nonce:" + (linkedAssessment ? assessmentId : "general"), guideButton.current,
+          returnTo ? {url:returnTo,host:returnHost.current} : undefined);
+        setWalkthrough(instance ?? null);
+      }
+    }).catch(() => { if (!disposed && guideButton.current) guideButton.current.hidden = true; });
+    return () => { disposed = true; instance?.destroy(); stylesheet.remove(); };
+  }, [assessmentId, linkedAssessment, returnTo]);
+
+  useEffect(() => {
+    if (!walkthrough) return;
+    const remaining = [2, 3].filter(d => !completedTargets.includes(d));
+    const set = (step: GuideStep) => walkthrough.update(step);
+    if (active) return set({key:"running", selector:".nonce-metrics", result:true,
+      text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
+    if (linkedAssessment && remaining.length === 0)
+      return set({key:"done", selector:".nonce-proof", result:true,returnTo,
+        text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
+    if (linkedAssessment && message !== assessmentMessage)
+      return set({key:"message", selector:"#nonce-message", intro:true, text:"설문에 표시된 메시지를 복사해 여기에 붙여넣으세요."});
+    if (!message && !linkedAssessment)
+      return set({key:"message-empty", selector:"#nonce-message", intro:true, text:"실습에 사용할 메시지를 입력하세요."});
+    if (linkedAssessment && startNonce !== "0")
+      return set({key:"start-value", selector:optionsOpen ? "#nonce-start" : ".nonce-options summary",
+        text:optionsOpen ? "시작 넌스를 0으로 바꾸세요." : "‘추가 설정’을 직접 펼치세요."});
+    if (linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty)
+        && search.settings.difficulty === difficulty && remaining.length === 1)
+      return set({key:"proof-" + search.id, selector:"#nonce-difficulty", result:true,
+        text:`‘설문에 기록’ 표시에서 찾은 넌스와 해시를 확인한 뒤, 목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`});
+    if (linkedAssessment && !remaining.includes(difficulty)) {
+      const text = remaining.length === 2 ? "목표 난이도 2나 3 중 하나를 고르세요. 어느 쪽부터 해도 됩니다."
+        : `목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`;
+      return set({key:"target-" + remaining.join("-"), selector:"#nonce-difficulty", result:completedTargets.length > 0, text});
+    }
+    if (linkedAssessment && search?.status === "found" &&
+        !completedTargets.includes(search.settings.difficulty) && !assessmentStatus && search.settings.difficulty === difficulty &&
+        search.settings.message === assessmentMessage && search.settings.startNonce === "0" &&
+        (difficulty === 2 || difficulty === 3))
+      return set({key:"checking-" + search.id, selector:".nonce-proof", result:true, text:"찾은 넌스와 해시를 확인하고 있어요."});
+    if (search?.status === "found" && !linkedAssessment && search.settings.message === message && search.settings.difficulty === difficulty)
+      return set({key:"found-" + search.id, selector:".nonce-proof", result:true,
+        text:"발견한 넌스와 해시를 보세요. 해시 맨 앞의 0 개수가 목표를 만족한 결과예요."});
+    set({key:search?.status === "stopped" || error ? "retry" : "run", selector:"#nonce-run", intro:!search,
+      text:error ? "화면의 오류 안내를 확인한 뒤 다시 탐색하세요."
+        : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
+        : linkedAssessment ? `선택한 난이도: ${difficulty}. ‘탐색 시작’을 누르세요.`
+          : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
+  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, assessmentStatus, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
@@ -191,6 +266,8 @@ export function HashcashApp() {
       localStorage.setItem(`blockchain-assessment-nonce:${assessmentId}:${difficulty}`, JSON.stringify({
         nonce: result.nonce, hash, attempts: result.checked,
       }));
+      setCompletedTargets(prev => prev.includes(difficulty) ? prev : [...prev,difficulty]);
+      try { sessionStorage.setItem("nonce-guide:" + assessmentId + ":" + difficulty, "verified"); } catch { /* transfer already saved */ }
       setAssessmentStatus(`난이도 ${difficulty} 결과를 평가 탭으로 보냈습니다.`);
     } catch {
       if (currentRun.current === result.id) {
@@ -201,6 +278,11 @@ export function HashcashApp() {
 
   function start() {
     if (active) return;
+    if (!message) {
+      setError("메시지를 먼저 입력해 주세요.");
+      document.getElementById("nonce-message")?.focus();
+      return;
+    }
     if (!globalThis.crypto?.subtle || typeof Worker === "undefined") {
       setError("이 브라우저에서는 해시 계산을 사용할 수 없습니다 최신 브라우저로 HTTPS 주소에 접속해 주세요");
       return;
@@ -320,10 +402,13 @@ export function HashcashApp() {
       <header className="classroom-header">
         <div><strong>블록체인 실습실 · 넌스 찾기</strong><p>숫자를 바꾸며 작업 증명 이해하기</p></div>
         <TeamNavigation hashcash />
+        <button ref={guideButton} className="secondary" type="button">실습 가이드</button>
+
         <label>화면 테마<select aria-label="화면 테마" value={preference} onChange={(event) => selectTheme(event.target.value as ThemePreference)}>
           <option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option>
         </select></label>
       </header>
+      {returnTo && <div ref={returnHost} className="guide-return-host" />}
       <main id="nonce-main" tabIndex={-1}>
         <section className="nonce-intro" aria-labelledby="nonce-title">
           <h1 id="nonce-title">넌스 찾기</h1>
@@ -335,7 +420,7 @@ export function HashcashApp() {
           <section className="panel nonce-settings" aria-labelledby="nonce-settings-title">
             <h2 id="nonce-settings-title">1 조건 입력</h2>
             <form onSubmit={(event) => { event.preventDefault(); start(); }}>
-              <label htmlFor="nonce-message">메시지<textarea id="nonce-message" aria-describedby="nonce-message-hint" value={message} onChange={(event) => setMessage(event.target.value)} rows={3} disabled={active} /></label>
+              <label htmlFor="nonce-message">메시지<textarea id="nonce-message" aria-describedby="nonce-message-hint" value={message} onChange={(event) => { setMessage(event.target.value); setError(""); }} rows={3} disabled={active} /></label>
               <small id="nonce-message-hint">공백과 줄바꿈도 그대로 계산합니다</small>
               <label htmlFor="nonce-difficulty">목표 난이도<input id="nonce-difficulty" type="number" min={1} max={64} step={1} value={Number.isNaN(difficulty) ? "" : difficulty} onChange={(event) => setDifficulty(event.target.value === "" ? NaN : Number(event.target.value))} disabled={active} aria-describedby="nonce-difficulty-hint" /></label>
               <small id="nonce-difficulty-hint">해시 앞의 16진수 0 개수 · 처음에는 2~3을 추천합니다</small>
@@ -345,11 +430,11 @@ export function HashcashApp() {
                 <optgroup label="PC 고급 모드"><option value="python-native">Python CPU+GPU · PC 전용</option><option value="c-native">C CPU+GPU · PC 전용</option></optgroup>
               </select></label>
               <small id="nonce-mode-hint">{modeHints[mode]}</small>
-              <details className="nonce-options"><summary>추가 설정</summary>
+              <details className="nonce-options" onToggle={(event) => setOptionsOpen(event.currentTarget.open)}><summary>추가 설정</summary>
                 <label htmlFor="nonce-start">시작 넌스<input id="nonce-start" inputMode="numeric" value={startNonce} onChange={(event) => setStartNonce(event.target.value)} disabled={active} autoComplete="off" /></label>
                 <label htmlFor="nonce-name">기록 이름<input id="nonce-name" value={participantName} maxLength={60} onChange={(event) => setParticipantName(event.target.value)} disabled={active} autoComplete="nickname" /></label>
               </details>
-              <div className="button-row nonce-actions"><button type="submit" disabled={active}>탐색 시작</button><button type="button" className="secondary" onClick={stop} disabled={!active}>중지</button></div>
+              <div className="button-row nonce-actions"><button id="nonce-run" type="submit" disabled={active}>탐색 시작</button><button type="button" className="secondary" onClick={stop} disabled={!active}>중지</button></div>
               {error && <p className="nonce-error" role="alert">{error}</p>}
             </form>
             <p className="nonce-hint">난이도가 1 높아지면 평균 계산량은 16배가 됩니다 발견 시간은 매번 다릅니다</p>
@@ -367,6 +452,9 @@ export function HashcashApp() {
               <div><dt>경과 시간</dt><dd>{decimalText((search?.elapsedMs ?? 0) / 1000)}<small>초</small></dd></div>
               <div><dt>평균 속도</dt><dd>{search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
             </dl>
+            {linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty) && (
+              <p className="survey-evidence-callout"><strong>설문에 기록</strong>아래 넌스와 SHA-256 해시, 위쪽의 계산한 횟수를 확인하세요.</p>
+            )}
             <div className={`nonce-proof ${search?.status === "found" ? "nonce-proof-found" : ""}`}>
               <span>{search?.status === "found" ? "발견한 넌스" : "최근 계산한 넌스"}</span>
               <strong data-testid="nonce-value">{search?.nonce ?? "—"}</strong>
