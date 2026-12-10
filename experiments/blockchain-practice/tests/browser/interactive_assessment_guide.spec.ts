@@ -1,4 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
+
+async function returnFromLab(lab: Page, link: Locator) {
+  const closed = lab.waitForEvent("close");
+  await Promise.all([closed, link.click().catch((error: Error) => {
+    // Chromium can destroy the tab immediately after delivering the successful click.
+    if (!lab.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+  })]);
+}
 
 test("administrator repeats an isolated run; mobile guide transfers observed basic and nonce results", async ({ page, browser, baseURL }) => {
   await page.goto("/assessment/admin");
@@ -86,9 +94,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const balanceTarget = lab.locator("#wallet-list [data-confirmed-balance].guide-anchor");
   await expect(balanceTarget).toHaveText("70");
   await expect(guide.locator(".manual-action-arrow")).toBeHidden();
-  const basicClosed = lab.waitForEvent("close");
-  await basicReturn.click();
-  await basicClosed;
+  await returnFromLab(lab, basicReturn);
   await expect(page.getByRole("heading",{name:"거래·채굴",level:1})).toBeVisible();
   const reopenBasic = page.getByRole("button",{name:"기초 실습 다시 열기 (새 탭)"});
   await expect(reopenBasic.locator(".manual-action-arrow")).toHaveCount(0);
@@ -156,9 +162,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(reason).toHaveAttribute("placeholder",/비워두거나, 실습을 다시 열어/);
   await expect(reason).toHaveValue("");
   await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
-  const task2Closed = tamper.waitForEvent("close");
-  await tamperReturn.click();
-  await task2Closed;
+  await returnFromLab(tamper, tamperReturn);
   await reason.fill("내가 직접 쓴 관찰");
   const retryEntry = page.getByRole("button",{name:"변조 실습 다시 열기 (새 탭)"});
   await expect(retryEntry).toBeVisible();
@@ -186,9 +190,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await retryLab.locator("#primary-nav [data-page=network]").click();
   await expect(retryGuide).toContainText("재실습을 마쳤어요");
   await expect(retryLab.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
-  const retryClosed = retryLab.waitForEvent("close");
-  await retryGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true}).click();
-  await retryClosed;
+  await returnFromLab(retryLab, retryGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true}));
   await expect(reason).toHaveValue("내가 직접 쓴 관찰");
   await page.getByRole("radio", {name:"독립 완료",exact:true}).check();
   await page.getByRole("button",{name:"다음 단계",exact:true}).click();
@@ -233,9 +235,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await startSearch.click();
   await expect(page.locator("#d2-nonce")).toHaveValue(/^[0-9]+$/);
   await expect(nonceGuide).toContainText("설문으로 돌아가");
-  const returned = nonce.waitForEvent("close");
-  await nonceGuide.getByRole("link",{name:"설문으로 돌아가기"}).click();
-  await returned;
+  await returnFromLab(nonce, nonceGuide.getByRole("link",{name:"설문으로 돌아가기"}));
   await expect(page.getByRole("heading",{name:"넌스 찾기",exact:true})).toBeVisible();
   const reopenNonce = page.getByRole("link",{name:"넌스 찾기 다시 열기 (새 탭)",exact:true});
   const [nonceWarning] = await Promise.all([
