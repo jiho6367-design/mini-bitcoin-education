@@ -130,11 +130,14 @@ export function mountBasicGuide({ model, params }) {
           {navHint:"‘변조 다시 해보기’가 그 화면에 있어요."}));
       }
       if (!retrying && evidence.recovery && chain.valid !== false) {
-        const result = model.page === "network" ? "#network-list .observed dd.mono" : nav("network");
-        return show({key:"recovered", selector:result, result:true, returnTo:back,
-          text:evidence.recovery + (repeated
+        if (model.page !== "network") return show({
+          key:"review-recovery", selector:nav("network"), hideIncomplete:true,
+          text:"동기화가 끝났어요. 상단 ‘노드·동기화’ 탭을 눌러 Node A와 B의 끝 블록 해시를 비교하세요.",
+        });
+        return show({key:"recovered", selector:'#network-list article:has([data-sync="B"]) dd.mono',
+          result:true, returnTo:back, text:evidence.recovery + (repeated
             ? " 재실습을 마쳤어요. 설문으로 돌아가 확인한 이유를 적어 주세요."
-            : " ‘노드·동기화’ 탭에서 비교한 뒤 설문으로 돌아가세요.")});
+            : " 비교를 마쳤다면 설문으로 돌아가세요.")});
       }
       if (failedBlock) {
         if (reason && !seenFailure)

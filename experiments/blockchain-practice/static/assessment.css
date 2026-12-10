@@ -516,3 +516,16 @@ dialog::backdrop {
   color: var(--muted, #58677a);
   opacity: .88;
 }
+
+.assessment-box.assessment-outcome-highlight {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--surface, #fff) 0 0) padding-box,
+    linear-gradient(110deg, #2858da, #16898a, #713ad3) border-box;
+}
+[data-theme="dark"] .assessment-box.assessment-outcome-highlight {
+  background: linear-gradient(var(--surface, #19273a) 0 0) padding-box,
+    linear-gradient(110deg, #9bb4ff, #72e1ce, #d3b2ff) border-box;
+}
+@media (forced-colors: active) {
+  .assessment-box.assessment-outcome-highlight { border: 2px solid Highlight; }
+}

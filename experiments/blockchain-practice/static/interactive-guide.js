@@ -100,7 +100,7 @@ export function makeGuide(id, toggle, incompleteReturn) {
     toggle.setAttribute("aria-expanded", String(open));
     card.hidden = !open || !step;
     reopen.hidden = open || !step;
-    if (leave) leave.hidden = Boolean(step?.returnTo);
+    if (leave) leave.hidden = Boolean(step?.returnTo || step?.hideIncomplete);
     const target = step?.selector && document.querySelector(step.selector);
     const next = !card.hidden && target?.getClientRects().length ? target : null;
     if (highlighted !== next || changed || card.hidden) {

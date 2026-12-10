@@ -215,6 +215,7 @@ function updateDraft(edit) {
   setStatus(state.localAvailable ? "이 기기에 임시 저장됨 · 서버 저장 대기" : "서버 저장 대기", "pending");
   updateNonceProof();
   refreshSurveyCue();
+  updateControls();
   scheduleSave();
 }
 
@@ -230,7 +231,10 @@ function updateControls() {
   const fields = $("assessment-fields");
   if (fields) fields.disabled = disabled;
   const next = $("assessment-next");
-  if (next) next.disabled = disabled;
+  const needsOutcome = Boolean($("assessment-outcome-group")) && !outcomes.some(([value]) => state.draft.outcome === value);
+  if (next) next.disabled = disabled || needsOutcome;
+  const hint = $("assessment-next-hint");
+  if (hint) hint.hidden = !needsOutcome;
 }
 
 function summarizeDraft(phase, draft, questions = []) {
@@ -439,8 +443,11 @@ function optionalRadios(name, choices, selected, onChange, clearLabel, stacked =
 function outcomeField() {
   const options = node("div", { class: "assessment-options" }, ...outcomes.map(([value, label]) =>
     radio("outcome", value, label, state.draft.outcome, (draft, next) => { draft.outcome = next; }, true)));
-  return node("fieldset", { class: "assessment-box" },
-    node("legend", {id:"assessment-outcome-heading"}, "실습 결과"),
+  return node("fieldset", { id:"assessment-outcome-group", class:"assessment-box",
+    "aria-describedby":"assessment-outcome-instruction" },
+    node("legend", {}, "실습 결과"),
+    node("p", {id:"assessment-outcome-instruction", class:"assessment-note"},
+      "아래 결과 중 하나를 선택하면 ‘다음 단계’ 버튼이 활성화됩니다."),
     paragraph("화면 안내는 모두 사용할 수 있습니다. 팀원이나 진행자의 개별 도움을 받았다면 ‘도움 후 완료’를 선택하세요.", "assessment-note"),
     options);
 }
@@ -477,7 +484,7 @@ function pointTo(control) {
 
 function refreshSurveyCue() {
   const phase = state.session?.phase;
-  let target;
+  let target, highlightOutcome = false;
   if (phase === "task1") {
     const finished = reached("basic-finished");
     const entry = $("assessment-open-basic");
@@ -488,19 +495,24 @@ function refreshSurveyCue() {
     const status = $("assessment-basic-return-note");
     if (status) status.hidden = !finished;
     if (!finished && !state.draft.outcome) target = entry;
-    else if (!state.draft.outcome) target = $(reached("basic-records") ? "assessment-outcome-heading" : "assessment-record-heading");
+    else if (!state.draft.outcome) {
+      highlightOutcome = reached("basic-records");
+      if (!highlightOutcome) target = $("assessment-record-heading");
+    }
   } else if (phase === "task2") {
     if (!state.draft.outcome) {
       const first = $("assessment-first-tamper");
-      target = first && !first.hidden ? first.querySelector("button") : $("assessment-outcome-heading");
+      if (first && !first.hidden) target = first.querySelector("button");
+      else highlightOutcome = true;
     }
   } else if (phase === "nonce") {
     const resultReady = [state.draft.d2, state.draft.d3].every(r => r.nonce !== "" && r.hash !== "");
     if (!state.draft.outcome) {
-      if (resultReady) target = $("assessment-outcome-heading");
+      if (resultReady) highlightOutcome = true;
       else if (!reached("nonce-opened")) target = $(reached("nonce-copied") ? "assessment-open-nonce" : "assessment-copy-nonce");
     }
   }
+  $("assessment-outcome-group")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
   if (target || ["pre","post","submitted"].includes(phase) ||
       (["task1","task2","nonce"].includes(phase) && state.draft.outcome)) {
     pointTo(target ?? $("assessment-next") ?? $("assessment-home"));
@@ -895,6 +907,8 @@ function renderStage(focusStage = false) {
     if (phase === "post") fields.append(usabilityFields("basic", "기초 실습 사용 경험"), usabilityFields("nonce", "넌스 찾기 사용 경험"));
     const form = node("form", { class: "assessment-form" }, fields, node("div", { class: "assessment-finish" },
       paragraph(finishNote(phase), "assessment-note"),
+      node("p", {id:"assessment-next-hint", class:"assessment-note", hidden:""},
+        "위의 ‘실습 결과’에서 하나를 선택한 뒤 다음 단계로 넘어가세요."),
       node("button", { id: "assessment-next", type: "button" }, phase === "post" ? "제출 확인" : "다음 단계")));
     form.querySelector("#assessment-next").addEventListener("click", () => {
       if (!canWrite() || state.busy || !form.reportValidity()) return;
