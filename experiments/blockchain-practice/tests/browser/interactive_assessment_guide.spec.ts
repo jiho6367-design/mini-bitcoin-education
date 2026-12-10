@@ -28,6 +28,8 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await lab.setViewportSize({width:390,height:844});
   const guide=lab.getByRole("complementary",{name:"실습 가이드"});
   await expect(guide).toContainText("첫 지갑을 만드세요");
+  const basicReturn = guide.getByRole("link",{name:"설문으로 돌아가기",exact:true});
+  await expect(basicReturn).toBeHidden();
   const anchored = await guide.evaluate(el => getComputedStyle(el).bottom);
   expect(anchored).not.toBe("auto");
   for(const name of ["Alice","Bob"]){
@@ -58,17 +60,24 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await lab.locator("#tx-sign").click();
   await lab.locator("#tx-submit").click();
   await expect(page.locator("#auto-pending")).toHaveValue(/Alice: 50코인.*Bob: 50코인/);
+  await expect(basicReturn).toBeHidden();
   await nav("mempool");
   await nav("mining");
   await lab.locator("#mining-fast").click();
   await expect(page.locator("#auto-confirmed")).toHaveValue(/Alice: 30코인.*Bob: 70코인/);
   await expect(guide).toContainText("확정 잔액");
-  await lab.close();
+  await expect(guide).toContainText("이 단계 실습 완료");
+  const basicClosed = lab.waitForEvent("close");
+  await basicReturn.click();
+  await basicClosed;
+  await expect(page.getByRole("heading",{name:"거래·채굴",level:1})).toBeVisible();
   await page.getByRole("radio", {name:"독립 완료",exact:true}).check();
   await page.getByRole("button",{name:"다음 단계",exact:true}).click();
   const [tamper]=await Promise.all([page.context().waitForEvent("page"),
     page.getByRole("button",{name:"앞 단계의 기초 실습 열기 (새 탭)"}).click()]);
   await tamper.setViewportSize({width:390,height:844});
+  const tamperReturn = tamper.getByRole("link",{name:"설문으로 돌아가기",exact:true});
+  await expect(tamperReturn).toBeHidden();
   await tamper.locator("#node-select").selectOption("B");
   await tamper.locator("#tamper-block").selectOption("2");
   await tamper.locator("#tamper-tx").selectOption("1");
@@ -76,8 +85,10 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await tamper.locator("#tamper-start").click();
   await tamper.locator("#confirm-accept").click();
   await expect(page.locator("#auto-failure")).toHaveValue(/^실패 검사:/);
+  await expect(tamperReturn).toBeHidden();
   await tamper.locator("#chain-sync").click();
   await expect(page.locator("#auto-recovery")).toHaveValue(/끝 블록 해시가 일치/);
+  await expect(tamperReturn).toBeVisible();
   const reason = page.getByLabel("왜 실패했나요? 한 문장으로 적어 주세요.");
   await expect(reason).toHaveAttribute("placeholder","잘 모르겠다면 비워두셔도 됩니다.");
   await expect(reason).toHaveValue("");
@@ -90,6 +101,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(retryLab).toHaveURL(/#chain$/);
   await expect(retryLab.locator("#node-select")).toHaveValue("B");
   await expect(retryLab.locator("#tamper-value")).toHaveValue("");
+  await expect(retryGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   await retryLab.locator("#tamper-value").fill("22");
   await retryLab.locator("#tamper-start").click();
   await retryLab.locator("#confirm-accept").click();
@@ -105,12 +117,14 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const nonceGuide=nonce.getByRole("complementary",{name:"실습 가이드"});
   await expect(nonceGuide).toContainText("메시지를 복사");
   await expect(nonce.locator("#nonce-message")).toHaveValue("");
+  await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   await nonce.locator("#nonce-message").fill("mini-bitcoin-nonce-study-01");
   await nonce.locator("#nonce-mode").selectOption("cpu");
   for (const d of [2,3]) {
     await nonce.locator("#nonce-difficulty").fill(String(d));
     await nonce.locator("#nonce-run").click();
     await expect(page.locator("#d"+d+"-nonce")).toHaveValue(/^[0-9]+$/);
+    if (d === 2) await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   }
   await expect(nonceGuide).toContainText("설문으로 돌아가");
   const returned = nonce.waitForEvent("close");

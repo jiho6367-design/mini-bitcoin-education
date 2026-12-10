@@ -103,6 +103,7 @@ export function HashcashApp() {
   const returnTo = linkedAssessment && /^[a-zA-Z0-9_-]{8,64}$/.test(assessmentRound)
     ? "/assessment/join/" + encodeURIComponent(assessmentRound) : undefined;
   const guideButton = useRef<HTMLButtonElement | null>(null);
+  const returnHost = useRef<HTMLDivElement | null>(null);
   const [walkthrough, setWalkthrough] = useState<Walkthrough | null>(null);
   const [completedTargets, setCompletedTargets] = useState<number[]>(() => {
     if (!linkedAssessment) return [];
@@ -127,21 +128,22 @@ export function HashcashApp() {
     const modulePath = "/static/interactive-guide.js";
     void import(/* @vite-ignore */ modulePath).then(({makeGuide}) => {
       if (!disposed && guideButton.current) {
-        instance = makeGuide("nonce:" + (linkedAssessment ? assessmentId : "general"), guideButton.current);
+        instance = makeGuide("nonce:" + (linkedAssessment ? assessmentId : "general"), guideButton.current,
+          returnTo ? {url:returnTo,host:returnHost.current} : undefined);
         setWalkthrough(instance ?? null);
       }
     }).catch(() => { if (!disposed && guideButton.current) guideButton.current.hidden = true; });
     return () => { disposed = true; instance?.destroy(); stylesheet.remove(); };
-  }, [assessmentId, linkedAssessment]);
+  }, [assessmentId, linkedAssessment, returnTo]);
 
   useEffect(() => {
     if (!walkthrough) return;
     const missing = [2, 3].find(d => !completedTargets.includes(d));
-    const set = (step: GuideStep) => walkthrough.update({...step, returnTo}, true);
+    const set = (step: GuideStep) => walkthrough.update(step, true);
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
     if (linkedAssessment && missing === undefined)
-      return set({key:"done", selector:".nonce-proof", result:true,
+      return set({key:"done", selector:".nonce-proof", result:true,returnTo,
         text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
     if (linkedAssessment && message !== assessmentMessage)
       return set({key:"message", selector:"#nonce-message", intro:true, text:"설문에 표시된 메시지를 복사해 여기에 붙여넣으세요."});
@@ -396,11 +398,12 @@ export function HashcashApp() {
         <div><strong>블록체인 실습실 · 넌스 찾기</strong><p>숫자를 바꾸며 작업 증명 이해하기</p></div>
         <TeamNavigation hashcash />
         <button ref={guideButton} className="secondary" type="button">실습 가이드</button>
-        {returnTo && <a href={returnTo} data-guide-return>설문으로 돌아가기</a>}
+
         <label>화면 테마<select aria-label="화면 테마" value={preference} onChange={(event) => selectTheme(event.target.value as ThemePreference)}>
           <option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option>
         </select></label>
       </header>
+      {returnTo && <div ref={returnHost} className="guide-return-host" />}
       <main id="nonce-main" tabIndex={-1}>
         <section className="nonce-intro" aria-labelledby="nonce-title">
           <h1 id="nonce-title">넌스 찾기</h1>

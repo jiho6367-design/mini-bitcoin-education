@@ -1,5 +1,5 @@
 // Present the actual step without changing the state of an exercise.
-export function makeGuide(id, toggle) {
+export function makeGuide(id, toggle, incompleteReturn) {
   let open = true, active = null, highlighted = null, first = true;
   try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch {}
   const card = document.createElement("aside");
@@ -21,6 +21,14 @@ export function makeGuide(id, toggle) {
   ring.hidden = pointer.hidden = reopen.hidden = true;
   document.body.append(card, reopen, ring, pointer);
   toggle.setAttribute("aria-controls", card.id);
+  let leave;
+  if (incompleteReturn?.url && incompleteReturn?.host) {
+    leave = document.createElement("details");
+    leave.className = "guide-leave";
+    leave.innerHTML = '<summary>실습을 끝내기 어렵나요?</summary><p>아직 이 단계는 완료되지 않았어요. 설문으로 돌아가 직접 미완료를 선택할 수 있어요.</p><a data-guide-return>미완료로 설문 돌아가기</a>';
+    leave.querySelector("a").href = incompleteReturn.url;
+    incompleteReturn.host.append(leave);
+  }
   const close = card.querySelector(".guide-dismiss"), action = card.querySelector(".guide-action");
   const heading = card.querySelector("strong"), copy = card.querySelector("p"), link = card.querySelector("a");
   const viewport = window.visualViewport;
@@ -68,6 +76,7 @@ export function makeGuide(id, toggle) {
     toggle.setAttribute("aria-expanded", String(open));
     card.hidden = !open || !step;
     reopen.hidden = open || !step;
+    if (leave) leave.hidden = Boolean(step?.returnTo);
     const target = step?.selector && document.querySelector(step.selector);
     const next = !card.hidden && target?.getClientRects().length ? target : null;
     if (highlighted !== next || changed || card.hidden) {
@@ -81,7 +90,7 @@ export function makeGuide(id, toggle) {
       if (step?.result) next?.classList.add("guide-observed");
     }
     if (card.hidden) { ring.hidden = pointer.hidden = true; return; }
-    const title = step.result ? "방금 바뀜" : "실습 가이드";
+    const title = step.returnTo ? "이 단계 실습 완료" : step.result ? "방금 바뀜" : "실습 가이드";
     if (heading.textContent !== title) heading.textContent = title;
     if (copy.textContent !== step.text) copy.textContent = step.text;
     action.hidden = !step.action;
@@ -132,6 +141,7 @@ export function makeGuide(id, toggle) {
   return {update, destroy() {
     highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
     [card,ring,pointer,reopen].forEach(el => el.remove());
+    leave?.remove();
     toggle.removeEventListener("click", toggleClick);
     document.removeEventListener("keydown", escape);
     document.removeEventListener("click", returnToSurvey);

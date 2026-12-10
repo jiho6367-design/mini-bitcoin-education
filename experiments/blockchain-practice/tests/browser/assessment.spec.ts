@@ -75,8 +75,13 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     expect((await other.request.get(basic.url())).status()).toBe(409);
     await expect(phone).toHaveURL(url);
     await expect(pending).toHaveValue("실습 탭을 열기 전 저장한 대기열 관찰");
-    await basic.close();
+    await expect(basic.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
+    await basic.getByText("실습을 끝내기 어렵나요?",{exact:true}).click();
+    const earlyReturn = basic.waitForEvent("close");
+    await basic.getByRole("link",{name:"미완료로 설문 돌아가기"}).click();
+    await earlyReturn;
     await expect(title("거래·채굴")).toBeVisible();
+    await expect(pending).toHaveValue("실습 탭을 열기 전 저장한 대기열 관찰");
     await phone.getByRole("radio", { name: "미완료" }).check();
     await next.click();
     await expect(title("변조·복구")).toBeVisible();

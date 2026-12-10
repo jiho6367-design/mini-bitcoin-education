@@ -533,7 +533,7 @@ function taskFields(phase) {
         "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
       ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
       node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기 (새 탭)", () => void launchLab("open"), false)),
-      paragraph("실습 기록은 빈 입력칸에 자동으로 채워집니다. 못 불러온 결과는 직접 적을 수 있어요.", "assessment-note"),
+      paragraph("실습 기록은 빈 입력칸에 자동으로 채워집니다. 결과를 확인하면 실습 가이드에 ‘설문으로 돌아가기’가 표시됩니다. 못 불러온 결과는 직접 적을 수 있어요.", "assessment-note"),
       field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }, {id:"auto-pending"}),
       field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }, {id:"auto-confirmed"}),
       outcomeField(), helpField(),

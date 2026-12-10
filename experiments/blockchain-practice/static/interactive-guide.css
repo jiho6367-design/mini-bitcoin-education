@@ -43,3 +43,8 @@
 @media (forced-colors: active) {
   .guide-ring { mask: none; background: transparent; border: 3px solid Highlight; }
 }
+.guide-leave { margin: .3rem 0; padding: .25rem .5rem; color: inherit; font-size: .87rem; }
+.guide-leave[hidden] { display: none; }
+.guide-leave summary { cursor: pointer; width: fit-content; }
+.guide-leave p { margin: .2rem 0; }
+.guide-leave a { display: inline-block; min-height: 2rem; text-decoration: underline; }

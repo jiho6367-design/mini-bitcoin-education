@@ -9,7 +9,8 @@ export function mountBasicGuide({ model, params, go, observe }) {
   const code = params?.get("code");
   const back = code ? "/assessment/join/" + encodeURIComponent(code) : undefined;
   const guide = makeGuide("basic:" + (params ? participant + ":" + mode : "general"),
-    document.querySelector("#interactive-guide-toggle"));
+    document.querySelector("#interactive-guide-toggle"),
+    back ? {url:back,host:document.querySelector("#guide-return-host")} : undefined);
   let practice = null, evidence = {}, transferId, highlightedPayment = null, lastResult = "", retrying = false, retrySawFailure = false;
   function restore() {
     try {
@@ -32,7 +33,7 @@ export function mountBasicGuide({ model, params, go, observe }) {
   const help = (page, label) => ({label, run: () => go(page)});
   const action = (key, page, selector, text, extra = {}) => ({
     key, selector: model.page === page ? selector : nav(page),
-    text, ...extra, direction: model.page !== page, returnTo: extra.returnTo ?? back,
+    text, ...extra, direction: model.page !== page,
     ...(model.page !== page ? {action: help(page, extra.label || "해당 화면으로 가기")} : {}),
   });
   function render() {
@@ -102,7 +103,7 @@ export function mountBasicGuide({ model, params, go, observe }) {
           params ? "실패한 검사를 확인한 뒤 ‘다른 노드와 동기화’를 누르세요."
             : "바뀐 내용이 기존 검증 정보와 맞지 않아요. 다른 노드와 동기화하면 정상 장부를 다시 가져올 수 있어요.",
           {label:"실패 검사·복구 보기"}));
-      if (model.node !== "B") return scroll({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",returnTo:back,intro:true,direction:true});
+      if (model.node !== "B") return scroll({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",intro:true,direction:true});
       if (model.page !== "chain")
         return scroll(action("go-tamper","chain","#tamper-block","‘블록·변조’ 탭으로 가세요.",{label:"블록·변조로 가기"}));
       const blockControl = document.querySelector("#tamper-block");
@@ -124,7 +125,7 @@ export function mountBasicGuide({ model, params, go, observe }) {
           : "‘대상 확인 후 변조’를 눌러 실패한 검사를 확인하세요."));
     }
     if (params && model.node !== "A")
-      return scroll({key:"node-a",selector:"#node-select",text:"관찰 노드를 Node A로 돌려주세요.",returnTo:back,direction:true});
+      return scroll({key:"node-a",selector:"#node-select",text:"관찰 노드를 Node A로 돌려주세요.",direction:true});
     if (users.length < 2) {
       return scroll(action("wallet-" + users.length, "wallet", "#wallet-create",
         users.length ? "첫 지갑이 생겼어요. 받을 지갑도 만들어 주세요." : "지갑 화면에서 이름을 적고 첫 지갑을 만드세요.",
@@ -138,9 +139,9 @@ export function mountBasicGuide({ model, params, go, observe }) {
         .find(x => x.dataset.walletAddress === highlightedPayment);
       if (row) row.id = "guide-receiving-wallet";
       return scroll(action("transfer-confirmed","wallet",row ? "#guide-receiving-wallet" : "#wallet-list",
-        params ? "블록에 반영된 송금과 두 지갑의 확정 잔액을 확인하세요."
+        params ? "송금이 블록에 기록됐어요. 두 지갑의 확정 잔액을 확인한 뒤 설문으로 돌아가세요."
           : "송금이 블록에 기록됐어요. 지갑을 보면 송금액이 이제 확정 잔액에 반영된 것을 확인할 수 있어요.",
-        {result:true,label:"바뀐 잔액 보기",...(!params && model.page === "wallet" ? {
+        {result:true,returnTo:back,label:"바뀐 잔액 보기",...(!params && model.page === "wallet" ? {
           action:{label:"변조·복구도 해보기",run:() => { mode = "task2"; go("chain"); }},
         } : {})}));
     }
@@ -151,7 +152,7 @@ export function mountBasicGuide({ model, params, go, observe }) {
           params ? "거래 대기열과 채굴 전 잔액을 비교해 보세요." : "송금이 대기열에 들어갔어요. 아직 블록에 없어서 확정 잔액은 그대로예요.",
           {result:true,label:"대기열 보기"}));
       if (model.page === "mempool") return scroll({key:"pool-seen",selector:"#mempool-list",
-        text:"대기열을 확인했으면 채굴 화면에서 다음 블록을 만드세요.",result:true,action:help("mining","채굴 화면으로"),returnTo:back});
+        text:"대기열을 확인했으면 채굴 화면에서 다음 블록을 만드세요.",result:true,action:help("mining","채굴 화면으로")});
     }
     const hasFunds = w => (w.balance ?? 0) > 0;
     const funds = params ? users.slice(0, 2).every(hasFunds) : users.some(hasFunds);

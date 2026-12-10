@@ -1913,14 +1913,9 @@ window.addEventListener("pageshow", () => {
   if (!model.serverReady && !busy()) beginConnectionRecovery();
 });
 if (assessmentLab) {
-  const code = assessmentLab.get("code") ?? "";
-  const returnLink = document.createElement("a");
-  returnLink.href = `/assessment/join/${encodeURIComponent(code)}`;
-  returnLink.textContent = "설문으로 돌아가기";
-  returnLink.dataset.guideReturn = "";
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
-  $(".mode-switch").replaceChildren(returnLink, modeLabel);
+  $(".mode-switch").replaceChildren(modeLabel);
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
   $("#wallet-assessment-note").hidden = false;
