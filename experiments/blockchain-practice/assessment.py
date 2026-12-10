@@ -21,6 +21,7 @@ EXPERIENCE = ("none", "some")
 NONCE_STUDY_MESSAGE = "mini-bitcoin-nonce-study-01"
 NONCE_MAX = 2 ** 64 - 1
 TEST_PREFIX = "test-"
+TEST_CODE_LENGTH = len(TEST_PREFIX) + 32
 TEST_ROUND_TTL_MS = 8 * 60 * 60 * 1000
 PARTICIPANT_COOKIE = "mb_assessment_owner"
 ADMIN_COOKIE = "mb_assessment_admin"
@@ -194,12 +195,16 @@ def public_round(row):
             "open": bool(row["is_open"]), "created_at": row["created_at"]}
 
 
+def is_test_code(code):
+    return isinstance(code, str) and len(code) == TEST_CODE_LENGTH and code.startswith(TEST_PREFIX)
+
+
 def is_test_round(row):
-    return row is not None and row["code"].startswith(TEST_PREFIX)
+    return row is not None and is_test_code(row["code"])
 
 
 def active_round(store, connection, code):
-    if isinstance(code, str) and code.startswith(TEST_PREFIX):
+    if is_test_code(code):
         require_admin(current_app)
     row = store.round_by_code(connection, code) if isinstance(code, str) and CODE.fullmatch(code) else None
     if row is None:
@@ -503,7 +508,7 @@ def register_assessment(app):
         require_admin(app)
         with store.transaction(write=True) as connection:
             stamp = now_ms()
-            store.prune_test_rounds(TEST_PREFIX, stamp - TEST_ROUND_TTL_MS, connection)
+            store.prune_test_rounds(TEST_PREFIX, TEST_CODE_LENGTH, stamp - TEST_ROUND_TTL_MS, connection)
             row = store.add_round(connection, secrets.token_hex(16),
                                   TEST_PREFIX + secrets.token_urlsafe(24), "운영자 테스트 · 집계 제외", stamp)
         return jsonify(ok=True, url="/assessment/join/" + row["code"])

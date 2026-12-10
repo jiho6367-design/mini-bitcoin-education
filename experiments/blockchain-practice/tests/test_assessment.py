@@ -326,6 +326,22 @@ class AssessmentContractTests(unittest.TestCase):
         self.request(self.admin, "POST", "/api/admin/logout", {})
         self.assertEqual(self.request(self.admin, "GET", "/api/admin/rounds", status=401)["code"], "ADMIN_REQUIRED")
 
+    def test_admin_test_cleanup_never_removes_prefixed_public_round(self):
+        store = self.app.extensions["assessment_store"]
+        public_code, expired_test_code = "test-12345678901", "test-" + "a" * 32
+        with store.transaction(write=True) as connection:
+            store.add_round(connection, uuid4().hex, public_code, "실제 설문", 0)
+            store.add_round(connection, uuid4().hex, expired_test_code, "지난 테스트", 0)
+        self.request(self.learner, "POST", "/api/join",
+                     {"code": public_code, "nickname": "기존 참가자", "experience": "none"})
+        test_url = self.request(self.admin, "POST", "/api/admin/test-runs", {})["url"]
+        self.assertEqual(self.learner.get(test_url).status_code, 401)
+        with store.transaction() as connection:
+            public_round = store.round_by_code(connection, public_code)
+            self.assertIsNotNone(public_round)
+            self.assertEqual(len(store.sessions(connection, public_round["id"])), 1)
+            self.assertIsNone(store.round_by_code(connection, expired_test_code))
+
     def test_sqlite_draft_survives_new_app(self):
         with TemporaryDirectory() as folder:
             path = str(Path(folder) / "survey.sqlite3")

@@ -107,9 +107,9 @@ class AssessmentStore:
                  (round_id, code, title, created_at))
         return self.round_by_id(connection, round_id)
 
-    def prune_test_rounds(self, prefix, cutoff, connection):
-        query = f"SELECT id FROM {self.round_table} WHERE code LIKE ? AND created_at <= ?"
-        params = (prefix + "%", cutoff)
+    def prune_test_rounds(self, prefix, code_length, cutoff, connection):
+        query = f"SELECT id FROM {self.round_table} WHERE code LIKE ? AND LENGTH(code) = ? AND created_at <= ?"
+        params = (prefix + "%", code_length, cutoff)
         self.run(connection, f"DELETE FROM {self.session_table} WHERE round_id IN ({query})", params)
         self.run(connection, f"DELETE FROM {self.round_table} WHERE id IN ({query})", params)
 

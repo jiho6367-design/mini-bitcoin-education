@@ -44,6 +44,16 @@
         </div>
       </div>
     </main>
+    <dialog id="assessment-pre-confirm" aria-labelledby="assessment-pre-confirm-title" aria-describedby="assessment-pre-confirm-note">
+      <form method="dialog">
+        <h2 id="assessment-pre-confirm-title">사전 평가를 마치고 넘어갈까요?</h2>
+        <p id="assessment-pre-confirm-note">빈칸은 그대로 두고 넘어갈 수 있습니다. 다음 단계로 가면 사전 평가 답안을 수정할 수 없습니다.</p>
+        <div class="assessment-actions">
+          <button type="submit" class="secondary" value="back" autofocus>계속 작성</button>
+          <button type="submit" value="advance">실습으로 넘어가기</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="assessment-submit" aria-labelledby="assessment-submit-title">
       <form method="dialog">
         <h2 id="assessment-submit-title">응답을 제출할까요?</h2>

@@ -24,6 +24,7 @@ const code = $("assessment-main").dataset.code;
 const statusArea = $("assessment-status");
 const issueArea = $("assessment-issue");
 const dialog = $("assessment-submit");
+const preDialog = $("assessment-pre-confirm");
 const state = {
   round: null,
   session: null,
@@ -489,7 +490,7 @@ function refreshSurveyCue() {
     const finished = reached("basic-finished");
     const entry = $("assessment-open-basic");
     if (entry) {
-      const label = finished ? "기초 실습 다시 열기 (새 탭)" : "평가용 기초 실습 열기 (새 탭)";
+      const label = finished || reached("task1-opened") ? "채굴 실습 다시 열기" : "채굴 실습 열기";
       if (entry.lastChild.textContent !== label) entry.lastChild.textContent = label;
     }
     const status = $("assessment-basic-return-note");
@@ -500,9 +501,14 @@ function refreshSurveyCue() {
       highlightRecords = !highlightOutcome;
     }
   } else if (phase === "task2") {
+    const first = $("assessment-first-tamper");
+    const launcher = first?.querySelector("button");
+    if (launcher) {
+      const label = reached("task2-opened") || state.draft.prepared ? "변조 실습 다시 열기" : "변조 실습 열기";
+      if (launcher.lastChild.textContent !== label) launcher.lastChild.textContent = label;
+    }
     if (!state.draft.outcome) {
-      const first = $("assessment-first-tamper");
-      if (first && !first.hidden) target = first.querySelector("button");
+      if (first && !first.hidden) target = launcher;
       else highlightOutcome = true;
     }
   } else if (phase === "nonce") {
@@ -529,21 +535,9 @@ function refreshSurveyCue() {
   }
 }
 
-function photoGuide(file, caption, description) {
-  const picture = node("img", {
-    src: "/static/assessment-media/" + file + ".png",
-    alt: description, loading: "lazy",
-  });
-  const figure = node("figure", {}, picture, node("figcaption", {}, description));
-  picture.addEventListener("error", () => {
-    figure.replaceChildren(paragraph("사진을 불러오지 못했습니다. 위의 글 안내를 따라 진행하세요.", "assessment-note"));
-  });
-  return node("details", { class: "assessment-guide" }, node("summary", {}, caption), figure);
-}
-
-function taskGuide(title, steps, guide) {
+function taskGuide(title, steps) {
   return node("section", { class: "assessment-box" }, node("h2", {}, title),
-    node("ol", {}, ...steps.map((step) => node("li", {}, step))), guide);
+    node("ol", {}, ...steps.map((step) => node("li", {}, step))));
 }
 
 function openPracticeTab() {
@@ -588,6 +582,10 @@ async function launchLab(kind, retry = false) {
         if (retry && state.session.phase === "task2") destination.searchParams.set("retry", "1");
         tab.location.replace(destination.href);
         opened = true;
+        if (["task1","task2"].includes(state.session.phase)) {
+          markReached(state.session.phase + "-opened");
+          refreshSurveyCue();
+        }
       }
       showIssue();
     } else if (result.httpStatus === 409) {
@@ -605,11 +603,12 @@ async function launchLab(kind, retry = false) {
 
 function taskFields(phase) {
   if (phase === "task1") {
-    const open = action("평가용 기초 실습 열기 (새 탭)", () => {
+    const open = action("채굴 실습 열기", () => {
       if (reached("basic-finished") && !window.confirm("기초 실습은 이미 끝났습니다. 설문 아래에서 실습 기록을 확인하고 다음 단계로 갈 수 있어요. 그래도 실습을 다시 여시겠어요?")) return;
       void launchLab("open");
     }, false);
     open.id = "assessment-open-basic";
+    open.setAttribute("aria-describedby", "assessment-basic-launch-note");
     return [
       taskGuide("20코인 송금을 블록에 기록하기", [
         "‘지갑’ 탭에서 지갑 두 개를 만드세요. 50코인은 각 지갑에 자동 지급되는 시작 코인입니다.",
@@ -617,10 +616,11 @@ function taskFields(phase) {
         "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. 실제로 보낼 금액은 20코인입니다. ‘송금액’을 20으로 두고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
         "‘거래 대기열’ 탭에서 20코인 송금을, ‘지갑’ 탭에서 채굴 전 확정 잔액을 확인하세요.",
         "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
-      ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
+      ]),
       node("p", {id:"assessment-basic-return-note", class:"assessment-callout", hidden:"", role:"status"}, "기초 실습을 완료했어요. 아래에서 채굴 대기열과 두 지갑의 잔액을 확인한 뒤, ‘실습 결과’를 선택하고 ‘다음 단계’를 누르세요."),
       node("div", { class: "assessment-actions" }, open),
-      paragraph("실습 기록은 빈 입력칸에 자동으로 채워집니다. 결과를 확인하면 실습 가이드에 ‘설문으로 돌아가기’가 표시됩니다. 못 불러온 결과는 직접 적을 수 있어요.", "assessment-note"),
+      node("p", {id:"assessment-basic-launch-note",class:"assessment-note"},
+        "실습은 새 탭에서 열립니다. 기록은 빈 입력칸에 자동으로 채워지고, 결과를 확인하면 가이드에 ‘설문으로 돌아가기’가 표시됩니다."),
       node("section", {id:"assessment-records", class:"assessment-box assessment-form", "aria-labelledby":"assessment-record-heading"},
         node("h2", {id:"assessment-record-heading"}, "실습 기록 확인"),
         paragraph("채굴 전 대기열과 두 지갑의 잔액을 확인한 뒤, 아래 ‘실습 결과’에서 해당하는 항목을 선택하세요.", "assessment-note"),
@@ -630,24 +630,22 @@ function taskFields(phase) {
     ];
   }
   const canPrepare = state.session.can_prepare === true;
-  const launch = state.draft.prepared
-    ? "준비된 실습 다시 열기"
-    : canPrepare ? "앞 과제가 미완료라면 준비된 실습 열기" : "앞 단계의 기초 실습 열기";
   const openKind = () => state.draft.prepared || canPrepare ? "prepare" : "open";
-  const links = node("div", { class: "assessment-actions", id:"assessment-first-tamper" },
-    action(launch + " (새 탭)", () => void launchLab(openKind()), false));
-  const retry = node("div", { class:"assessment-actions", id:"assessment-retry-tamper", hidden:"" },
-    action("변조 실습 다시 열기 (새 탭)", () => void launchLab(openKind(), true), false));
+  const open = action("변조 실습 열기", () => void launchLab(openKind()), false);
+  const reopen = action("변조 실습 다시 열기", () => void launchLab(openKind(), true), false);
+  open.setAttribute("aria-describedby", "assessment-tamper-launch-note");
+  reopen.setAttribute("aria-describedby", "assessment-tamper-launch-note");
+  const links = node("div", { class: "assessment-actions", id:"assessment-first-tamper" }, open);
+  const retry = node("div", { class:"assessment-actions", id:"assessment-retry-tamper", hidden:"" }, reopen);
   return [
     taskGuide("변조 실패와 동기화로 복구 확인하기", [
       "관찰 노드를 Node B로 바꾸고 송금이 담긴 블록과 서명된 송금 거래를 고르세요.",
       "거래 금액을 바꾸고 ‘내용만 변경’을 선택하세요. ‘대상 확인 후 변조’를 눌러 실행하고 표시된 검사 결과와 이유를 읽으세요.",
       "‘다른 노드와 동기화’를 누르세요. ‘노드·동기화’에서 Node B의 체인 유효 여부와 Node A와 B의 끝 블록 해시를 비교하세요.",
-    ], photoGuide("validation", "블록·변조 화면 사진 안내", "블록·변조 메뉴에서 변조할 거래와 항목을 선택합니다.")),
-    photoGuide("recovery", "검증 결과와 복구 화면 사진 안내", "블록과 검증 결과의 다른 노드와 동기화 버튼을 찾습니다."),
+    ]),
     links,
     ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
-    paragraph(afterAction, "assessment-note"),
+    node("p", {id:"assessment-tamper-launch-note",class:"assessment-note"}, afterAction),
     field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure", placeholder:"검사 결과를 확인하지 못했다면 비워두셔도 됩니다."}),
     field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; },
       {placeholder:"잘 모르겠다면 비워두거나, 실습을 다시 열어 확인해 보세요.", id:"assessment-failure-reason"}),
@@ -808,7 +806,7 @@ function nonceFields() {
       "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요. 실습 탭의 메시지 칸은 처음에 비어 있습니다.",
       "난이도 2나 3 중 하나를 골라 탐색하세요. 어느 쪽부터 해도 됩니다. 확인한 결과는 이 탭의 해당 입력칸에 자동으로 채워집니다.",
       "아직 하지 않은 난이도로 바꿔 한 번 더 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
-    ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),
+    ]),
     node("div", { class: "assessment-box assessment-form" },
       node("label", { class: "assessment-field" }, "사용할 메시지", message),
       node("div", { class: "assessment-actions" }, copy),
@@ -929,7 +927,10 @@ function renderStage(focusStage = false) {
       node("button", { id: "assessment-next", type: "button" }, phase === "post" ? "제출 확인" : "다음 단계")));
     form.querySelector("#assessment-next").addEventListener("click", () => {
       if (!canWrite() || state.busy || !form.reportValidity()) return;
-      if (phase === "post") openSubmitDialog();
+      if (phase === "pre") {
+        preDialog.returnValue = "";
+        preDialog.showModal();
+      } else if (phase === "post") openSubmitDialog();
       else void advance();
     });
     form.addEventListener("submit", (event) => event.preventDefault());
@@ -1049,6 +1050,9 @@ async function loadAssessment() {
 }
 
 $("assessment-retry").addEventListener("click", () => void loadAssessment());
+preDialog.addEventListener("close", () => {
+  if (preDialog.returnValue === "advance" && state.session?.phase === "pre") void advance();
+});
 dialog.addEventListener("close", () => {
   if (dialog.returnValue === "submit") void advance();
 });

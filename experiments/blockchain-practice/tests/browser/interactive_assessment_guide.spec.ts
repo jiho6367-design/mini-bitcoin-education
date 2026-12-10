@@ -30,9 +30,12 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await page.getByLabel("블록체인 실습 경험").selectOption("none");
   await page.getByRole("button", {name:"동의하고 참여"}).click();
   await page.getByRole("button", {name:"다음 단계",exact:true}).click();
+  const confirmPre = page.getByRole("dialog",{name:"사전 평가를 마치고 넘어갈까요?"});
+  await expect(confirmPre).toContainText("빈칸은 그대로 두고 넘어갈 수 있습니다");
+  await confirmPre.getByRole("button",{name:"실습으로 넘어가기",exact:true}).click();
   await expect(page.getByText(/50코인은 각 지갑에 자동 지급되는 시작 코인/)).toBeVisible();
   await expect(page.getByText("50코인을 직접 송금하는 단계는 없어요", {exact:false})).toHaveCount(0);
-  const entry = page.getByRole("button",{name:"평가용 기초 실습 열기 (새 탭)"});
+  const entry = page.getByRole("button",{name:"채굴 실습 열기"});
   await expect(entry.locator(".manual-action-arrow")).toBeVisible();
   await expect(page.getByRole("group",{name:"실습 결과",exact:true}).locator(".manual-action-arrow")).toHaveCount(0);
   expect(await entry.evaluate(el => getComputedStyle(el,"::after").backgroundImage)).toContain("linear-gradient");
@@ -96,7 +99,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(guide.locator(".manual-action-arrow")).toBeHidden();
   await returnFromLab(lab, basicReturn);
   await expect(page.getByRole("heading",{name:"거래·채굴",level:1})).toBeVisible();
-  const reopenBasic = page.getByRole("button",{name:"기초 실습 다시 열기 (새 탭)"});
+  const reopenBasic = page.getByRole("button",{name:"채굴 실습 다시 열기"});
   await expect(reopenBasic.locator(".manual-action-arrow")).toHaveCount(0);
   await expect(page.locator("#assessment-records")).toHaveClass(/assessment-outcome-highlight/);
   await expect(page.locator("#assessment-record-heading .manual-action-arrow")).toHaveCount(0);
@@ -124,12 +127,13 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(page.locator("#assessment-stage .manual-action-arrow")).toHaveCount(1);
   await page.getByRole("button",{name:"다음 단계",exact:true}).click();
   const [tamper]=await Promise.all([page.context().waitForEvent("page"),
-    page.getByRole("button",{name:"앞 단계의 기초 실습 열기 (새 탭)"}).click()]);
+    page.getByRole("button",{name:"변조 실습 열기"}).click()]);
   await tamper.setViewportSize({width:390,height:844});
   const tamperReturn = tamper.getByRole("link",{name:"설문으로 돌아가기",exact:true});
   await expect(tamperReturn).toBeHidden();
   await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"변조 실습 다시 열기 (새 탭)"})).toHaveCount(0);
+  await expect(page.locator("#assessment-first-tamper").getByRole("button",{name:"변조 실습 다시 열기",exact:true})).toBeVisible();
+  await expect(page.locator("#assessment-retry-tamper")).toBeHidden();
   await tamper.locator("#node-select").selectOption("B");
   await expect(tamper).toHaveURL(/#chain$/);
   await tamper.locator("#tamper-block").selectOption("2");
@@ -164,7 +168,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
   await returnFromLab(tamper, tamperReturn);
   await reason.fill("내가 직접 쓴 관찰");
-  const retryEntry = page.getByRole("button",{name:"변조 실습 다시 열기 (새 탭)"});
+  const retryEntry = page.locator("#assessment-retry-tamper").getByRole("button",{name:"변조 실습 다시 열기",exact:true});
   await expect(retryEntry).toBeVisible();
   await expect(retryEntry.locator(".manual-action-arrow")).toHaveCount(0);
   const [retryLab] = await Promise.all([page.context().waitForEvent("page"), retryEntry.click()]);

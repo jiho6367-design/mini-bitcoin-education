@@ -408,34 +408,6 @@ textarea {
   accent-color: var(--accent);
 }
 
-.assessment-guide {
-  margin-top: 9px;
-}
-
-.assessment-guide summary {
-  padding: 6px 2px;
-  color: var(--accent);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.assessment-guide figure {
-  margin: 6px 0;
-}
-
-.assessment-guide img {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.assessment-guide figcaption {
-  padding-top: 4px;
-  color: var(--muted);
-  font-size: .9rem;
-}
-
 .assessment-actions {
   display: flex;
   flex-wrap: wrap;
