@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 
-from flask import Blueprint, jsonify, make_response, render_template, request
+from flask import Blueprint, current_app, jsonify, make_response, render_template, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from assessment_questions import (QUESTION_ADVANCED, QUESTION_COUNT, QUESTION_CURRENT, QUESTION_LEGACY, REASON_INDICES,
@@ -20,6 +20,8 @@ OUTCOMES = ("independent", "assisted", "incomplete")
 EXPERIENCE = ("none", "some")
 NONCE_STUDY_MESSAGE = "mini-bitcoin-nonce-study-01"
 NONCE_MAX = 2 ** 64 - 1
+TEST_PREFIX = "test-"
+TEST_ROUND_TTL_MS = 8 * 60 * 60 * 1000
 PARTICIPANT_COOKIE = "mb_assessment_owner"
 ADMIN_COOKIE = "mb_assessment_admin"
 ADMIN_MAX_AGE = 8 * 60 * 60
@@ -168,7 +170,7 @@ def clean_data(phase, values, previous=None, *, prepared=False, questions=None):
             saved[slot] = {field: text(proof.get(field, prior.get(field, "")), limit)
                            for field, limit in (("nonce", 64), ("hash", 128), ("attempts", 64))}
     else:
-        fields = ("pending", "confirmed") if phase == "task1" else ("failure", "recovery")
+        fields = ("pending", "confirmed") if phase == "task1" else ("failure", "recovery", "failure_reason")
         saved.update({field: text(values.get(field, previous.get(field, "")), 1500) for field in fields})
         if phase == "task2":
             saved["prepared"] = prepared
@@ -192,10 +194,18 @@ def public_round(row):
             "open": bool(row["is_open"]), "created_at": row["created_at"]}
 
 
+def is_test_round(row):
+    return row is not None and row["code"].startswith(TEST_PREFIX)
+
+
 def active_round(store, connection, code):
+    if isinstance(code, str) and code.startswith(TEST_PREFIX):
+        require_admin(current_app)
     row = store.round_by_code(connection, code) if isinstance(code, str) and CODE.fullmatch(code) else None
     if row is None:
         raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다. 초대 링크를 확인해 주세요.", 404)
+    if is_test_round(row) and now_ms() - row["created_at"] >= TEST_ROUND_TTL_MS:
+        raise AssessmentError("ROUND_CLOSED", "테스트 시간이 지났습니다. 운영 화면에서 새 테스트를 시작하세요.", 409)
     return row
 
 
@@ -314,7 +324,8 @@ def require_assessment_participant(app, allowed_phases, code=None):
     with store.transaction() as connection:
         if code is None:
             candidates = store.owned_active_sessions(connection, owner)
-            session = next((item for item in candidates if item["phase"] != "submitted"), None)
+            session = next((item for item in candidates if item["phase"] != "submitted"
+                            and not is_test_round(store.round_by_id(connection, item["round_id"]))), None)
         else:
             round_row = active_round(store, connection, code)
             session = store.session_for_owner(connection, round_row["id"], owner)
@@ -332,7 +343,8 @@ def mark_assessment_prepared(app, participant_id):
         session, owner = store.session_by_id(connection, participant_id)
         if session is None or owner != verified_owner():
             raise AssessmentError("PARTICIPANT_REQUIRED", "이 브라우저에서 평가에 먼저 참여해 주세요.", 403)
-        require_open(store.round_by_id(connection, session["round_id"]))
+        round_row = store.round_by_id(connection, session["round_id"])
+        require_open(active_round(store, connection, round_row["code"]))
         if session["phase"] != "task2" or session["records"].get("task1", {}).get("outcome") != "incomplete":
             raise participant_state_error("PHASE_CHANGED", "준비된 원장을 열 수 있는 평가 단계가 아닙니다.", session)
         if not session["prepared"]:
@@ -486,6 +498,16 @@ def register_assessment(app):
         response.delete_cookie(ADMIN_COOKIE, path="/assessment", httponly=True, samesite="Lax", secure=request.is_secure)
         return response
 
+    @routes.post("/api/admin/test-runs")
+    def start_test_run():
+        require_admin(app)
+        with store.transaction(write=True) as connection:
+            stamp = now_ms()
+            store.prune_test_rounds(TEST_PREFIX, stamp - TEST_ROUND_TTL_MS, connection)
+            row = store.add_round(connection, secrets.token_hex(16),
+                                  TEST_PREFIX + secrets.token_urlsafe(24), "운영자 테스트 · 집계 제외", stamp)
+        return jsonify(ok=True, url="/assessment/join/" + row["code"])
+
     @routes.get("/api/admin/rounds")
     @routes.post("/api/admin/rounds")
     def manage_rounds():
@@ -493,7 +515,7 @@ def register_assessment(app):
         if request.method == "GET":
             with store.transaction() as connection:
                 rows = store.rounds(connection)
-            return jsonify(ok=True, rounds=[public_round(row) for row in rows])
+            return jsonify(ok=True, rounds=[public_round(row) for row in rows if not is_test_round(row)])
         title = text(json_body().get("title"), 120, required=True)
         with store.transaction(write=True) as connection:
             row = store.add_round(connection, secrets.token_hex(16), secrets.token_urlsafe(12), title, now_ms())
@@ -506,6 +528,8 @@ def register_assessment(app):
         if type(enabled) is not bool:
             raise AssessmentError("INVALID_ROUND_STATUS", "평가 회차 상태를 확인해 주세요.")
         with store.transaction(write=True) as connection:
+            if is_test_round(store.round_by_id(connection, round_id)):
+                raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
             row = store.set_open(connection, round_id, enabled)
             if row is None:
                 raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
@@ -516,7 +540,7 @@ def register_assessment(app):
         require_admin(app)
         with store.transaction() as connection:
             row = store.round_by_id(connection, round_id)
-            if row is None:
+            if row is None or is_test_round(row):
                 raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
             sessions = store.sessions(connection, round_id)
         deleted = [{key: item[key] for key in ("id", "nickname", "submitted_at", "deleted_at")}

@@ -1,0 +1,21 @@
+# Deploy this Blueprint separately. Never point it at the production Neon database.
+services:
+  - type: web
+    name: mini-bitcoin-guide-preview
+    runtime: docker
+    branch: preview/interactive-assessment-guide
+    region: ohio
+    plan: free
+    dockerfilePath: ./experiments/blockchain-practice/Dockerfile
+    dockerContext: ./experiments/blockchain-practice
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/education/health
+    envVars:
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: TEAM_TRUST_PROXY
+        value: "1"
+      - key: TEAM_TEACHER_SECRET
+        generateValue: true
+      - key: ASSESSMENT_ADMIN_SECRET
+        sync: false

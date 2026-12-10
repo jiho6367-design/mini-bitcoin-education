@@ -133,7 +133,7 @@ function normalize(data, session) {
   }
   if (session.phase === "task2") {
     return {
-      outcome, failure: String(data?.failure ?? ""), recovery: String(data?.recovery ?? ""),
+      outcome, failure: String(data?.failure ?? ""), failure_reason: String(data?.failure_reason ?? ""), recovery: String(data?.recovery ?? ""),
       help, prepared: session.data?.prepared === true,
     };
   }
@@ -470,6 +470,7 @@ function openPracticeTab() {
   // Open while the browser is still handling the click, before any network wait.
   const tab = window.open("about:blank", "_blank");
   if (tab && tab !== window) {
+    tab.name = "assessment-practice-popup";
     tab.opener = null;
     return tab;
   }
@@ -531,9 +532,9 @@ function taskFields(phase) {
         "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
       ], photoGuide("mining", "채굴 화면 사진 안내", "채굴 메뉴에서 후보를 확인하고 계산을 시작하는 버튼을 찾습니다.")),
       node("div", { class: "assessment-actions" }, action("평가용 기초 실습 열기 (새 탭)", () => void launchLab("open"), false)),
-      paragraph(afterAction, "assessment-note"),
-      field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }),
-      field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }),
+      paragraph("실습 기록은 빈 입력칸에 자동으로 채워집니다. 못 불러온 결과는 직접 적을 수 있어요.", "assessment-note"),
+      field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }, {id:"auto-pending"}),
+      field("블록 반영 여부와 채굴 후 두 지갑의 잔액", state.draft.confirmed, (draft, value) => { draft.confirmed = value; }, {id:"auto-confirmed"}),
       outcomeField(), helpField(),
     ];
   }
@@ -553,8 +554,9 @@ function taskFields(phase) {
     links,
     ...(state.draft.prepared ? [paragraph("이번 과제는 준비된 정상 체인에서 시작했습니다.", "assessment-callout")] : []),
     paragraph(afterAction, "assessment-note"),
-    field("변조 뒤 실패한 검사와 이유", state.draft.failure, (draft, value) => { draft.failure = value; }),
-    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }),
+    field("변조 뒤 실패한 검사", state.draft.failure, (draft, value) => { draft.failure = value; }, {id:"auto-failure"}),
+    field("왜 실패했나요? 한 문장으로 적어 주세요.", state.draft.failure_reason, (draft, value) => { draft.failure_reason = value; }),
+    field("동기화 뒤 Node A와 B의 비교 결과", state.draft.recovery, (draft, value) => { draft.recovery = value; }, {id:"auto-recovery"}),
     outcomeField(), helpField(),
   ];
 }
@@ -574,6 +576,27 @@ function nonceResultFields(difficulty) {
 
 function nonceTransferKey(difficulty) {
   return "blockchain-assessment-nonce:" + state.session.id + ":" + difficulty;
+}
+
+function basicTransferKey() {
+  return "blockchain-assessment-basic:" + state.session.id + ":" + state.session.phase;
+}
+
+function receiveBasicResults() {
+  const phase = state.session?.phase;
+  if (!(phase === "task1" || phase === "task2") || !canWrite() || state.busy) return;
+  let record;
+  try { record = JSON.parse(localStorage.getItem(basicTransferKey()) ?? "null"); }
+  catch { return; }
+  if (!record || typeof record !== "object") return;
+  for (const k of phase === "task1" ? ["pending","confirmed"] : ["failure","recovery"]) {
+    if (state.draft[k] || typeof record[k] !== "string" || !record[k] || record[k].length > 1000) continue;
+    updateDraft((draft) => {
+      draft[k] = record[k];
+      const input = $("auto-" + k);
+      if (input) input.value = record[k];
+    });
+  }
 }
 
 function receiveNonceResults() {
@@ -646,7 +669,7 @@ function nonceFields() {
     }
   });
   const link = node("a", {
-    href: "/hashcash?" + new URLSearchParams({ assessment: state.session.id }),
+    href: "/hashcash?" + new URLSearchParams({ assessment: state.session.id, assessmentRound: code }),
     target: "_blank", rel: "noopener noreferrer", class: "assessment-button",
   }, "넌스 찾기 열기 (새 탭)");
   link.addEventListener("click", (event) => {
@@ -754,7 +777,8 @@ function renderStage(focusStage = false) {
   const region = $("assessment-stage");
   region.replaceChildren(title);
   if (phase === "submitted") {
-    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."));
+    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."),
+      node("a", {href:"/", class:"assessment-button"}, "실습실 첫 화면으로 가기"));
     if (state.session.submitted_at) {
       const submitted = new Intl.DateTimeFormat("ko-KR", {
         dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
@@ -793,6 +817,7 @@ function renderStage(focusStage = false) {
   showIssue();
   updateControls();
   receiveNonceResults();
+  receiveBasicResults();
   if (focusStage) title.focus();
 }
 
@@ -895,11 +920,12 @@ window.addEventListener("online", () => {
   if (canWrite()) void saveDraft();
 });
 window.addEventListener("storage", (event) => {
+  if (state.session && event.key === basicTransferKey() && event.newValue) receiveBasicResults();
   if (state.session?.phase === "nonce" && event.newValue
       && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
-  if (document.visibilityState === "visible") receiveNonceResults();
+  if (document.visibilityState === "visible") { receiveNonceResults(); receiveBasicResults(); }
 });
 void loadAssessment();

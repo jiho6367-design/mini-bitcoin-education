@@ -10,6 +10,9 @@ import {
   confirmedBlockIndex,
 } from "./ui-state.js";
 
+import { mountBasicGuide } from "./basic-guide.js";
+
+let interactiveGuide;
 const $ = (selector) => document.querySelector(selector);
 const assessmentLab = location.pathname === "/assessment/lab/basic"
   ? new URLSearchParams(location.search)
@@ -453,6 +456,7 @@ async function refreshAll(retry = 0) {
   }
   model.serverReady = navigator.onLine !== false;
   renderAll();
+  interactiveGuide?.render();
 }
 function renderSaveStatus(label = "") {
   const p = model.practice;
@@ -504,6 +508,7 @@ function setPage(page, updateHash = true) {
   container.prepend(guide);
   if (updateHash) history.replaceState(null, "", `#${page}`);
   renderGuide();
+  interactiveGuide?.render();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 function renderGuide() {
@@ -1166,6 +1171,7 @@ async function prepareTransaction() {
   model.txStage = "prepared";
   model.txFeedback = "거래 작성 완료 · 내용을 확인하고 서명하세요";
   renderTransaction();
+  interactiveGuide?.render();
 }
 async function signTransaction() {
   const tx = model.tx;
@@ -1182,6 +1188,7 @@ async function signTransaction() {
   model.txStage = "signed";
   model.txFeedback = "서명 완료 · 검증·제출을 누르세요";
   renderTransaction();
+  interactiveGuide?.render();
 }
 async function submitTransaction() {
   const tx = model.tx;
@@ -1378,6 +1385,7 @@ async function startMiningLoop(mode) {
   scheduleMine(model.loopToken, 0);
   renderMining();
   renderControls();
+  interactiveGuide?.render();
 }
 function scheduleMine(token, delay) {
   model.loopTimer = sleepTimer(() => {
@@ -1766,6 +1774,7 @@ $("#practice-reset").addEventListener("click", () =>
           assertConfirmedContext(context);
           await api("/api/reset", "POST", {});
           clearTransient();
+          interactiveGuide?.reset();
           model.node = "A";
           await refreshAll();
           notice("실습 초기화 완료");
@@ -1902,13 +1911,19 @@ if (assessmentLab) {
   const code = assessmentLab.get("code") ?? "";
   const returnLink = document.createElement("a");
   returnLink.href = `/assessment/join/${encodeURIComponent(code)}`;
-  returnLink.textContent = "평가로 돌아가기";
+  returnLink.textContent = "설문으로 돌아가기";
+  returnLink.dataset.guideReturn = "";
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
   $(".mode-switch").replaceChildren(returnLink, modeLabel);
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
 }
+interactiveGuide = mountBasicGuide({model, params:assessmentLab, go:setPage});
+for (const id of ["tamper-block","tamper-tx","tamper-field","tamper-value","tamper-mode","mining-view-single","mining-view-compare"])
+  document.getElementById(id).addEventListener("change", () => interactiveGuide.render());
+for (const id of ["mining-view-single","mining-view-compare"])
+  document.getElementById(id).addEventListener("click", () => interactiveGuide.render());
 setPage(location.hash.slice(1) || "home", false);
 renderControls();
 execute("실습 불러오기", refreshAll);

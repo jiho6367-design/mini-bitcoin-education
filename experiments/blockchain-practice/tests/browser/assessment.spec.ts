@@ -114,7 +114,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
       visitor.waitForEvent("page"),
       phone.getByRole("link", { name: "넌스 찾기 열기 (새 탭)", exact: true }).click(),
     ]);
-    await expect(finder).toHaveURL(new URL("/hashcash?assessment=" + firstState.session.id, url).href);
+    await expect(finder).toHaveURL(new URL("/hashcash?" + new URLSearchParams({ assessment: firstState.session.id, assessmentRound: code! }), url).href);
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
