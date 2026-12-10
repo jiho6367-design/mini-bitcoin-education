@@ -109,54 +109,34 @@ class AssessmentLabTests(unittest.TestCase):
         self.post(self.lab("/reset"), {}, status=404)
         self.get(self.lab("/education/health"), status=404)
 
-    def test_prepare_is_phase_gated_idempotent_and_isolated_from_original(self):
+    def test_missing_confirmed_payment_requires_own_repair_instead_of_a_prepared_chain(self):
         self.advance({"answers": ["", "", "", ""]})
+        self.post("/assessment/lab/repair", {"code": self.code}, status=409)
         self.open_lab()
-        self.assertEqual(self.post(
-            "/assessment/lab/prepare", {"code": self.code}, status=409
-        )["code"], "ASSESSMENT_PREPARED_UNAVAILABLE")
-        self.post("/assessment/lab/prepare", {"code": self.code}, status=403,
-                  origin="https://other.example")
-        self.get(self.lab("/state", "prepared"), status=409)
-        self.post(self.lab("/wallets"), {"name": "과제 1 기록"})
+        self.post(self.lab("/wallets"), {"name": "과제 1 지갑"})
+        self.advance({"outcome": "independent", "confirmed": "직접 입력한 잔액은 증거가 아님"})
+        self.assertFalse(self.get("/assessment/lab/readiness?code=" + self.code)["ready"])
+        blocked = self.post("/assessment/lab/open", {"code": self.code}, status=409)
+        self.assertEqual(blocked["code"], "ASSESSMENT_MINING_REQUIRED")
+        self.post("/assessment/lab/prepare", {"code": self.code}, status=409)
+        self.post("/assessment/lab/repair", {"code": self.code}, status=403, origin="https://other.example")
+        self.post("/assessment/lab/repair", {"code": self.code}, status=403, client=self.app.test_client())
+        url = self.open_lab("repair")
+        query = parse_qs(urlsplit(url).query)
+        self.assertEqual(query["guide"], ["task1"])
+        self.assertEqual(query["variant"], ["original"])
+        self.assertEqual(query["repair"], ["1"])
+        page = self.client.get(url)
+        self.addCleanup(page.close)
+        self.assertEqual(page.status_code, 200)
+        self.post(self.lab("/wallets"), {"name": "직접 보완 주소"}, status=409)
+        self.post(self.lab("/wallets") + "&repair=1", {"name": "보완 지갑"})
+        users = [wallet["name"] for wallet in self.get(self.lab("/wallets") + "&repair=1")]
+        self.assertIn("과제 1 지갑", users)
+        self.assertIn("보완 지갑", users)
+        self.post(self.lab("/nodes/B/tamper") + "&repair=1", {}, status=409)
         self.advance({"outcome": "incomplete"})
-        self.assertTrue(self.session["can_prepare"])
-
-        prepared_url = self.open_lab("prepare")
-        self.assertEqual(prepared_url, self.open_lab("prepare"))
-        current = self.get(f"/assessment/api/session?code={self.code}")["session"]
-        self.assertTrue(current["data"]["prepared"])
-        self.assertEqual(current["revision"], self.session["revision"])
-        prepared = self.get(self.lab("/state", "prepared"))
-        original = self.get(self.lab("/state"))
-        self.assertNotEqual(prepared["practice"]["id"], original["practice"]["id"])
-        self.assertEqual([node["height"] for node in prepared["nodes"]], [2, 2, 2])
-        self.assertEqual(len({node["tip_hash"] for node in prepared["nodes"]}), 1)
-        self.assertEqual([node["height"] for node in original["nodes"]], [0, 0, 0])
-        self.assertIn("과제 1 기록", [item["name"] for item in self.get(self.lab("/wallets"))])
-        self.post(self.lab("/wallets"), {"name": "사후 변경"}, status=409)
-
-        wallets = self.get(self.lab("/wallets", "prepared"))
-        balances = {item["name"]: item["balance"] for item in wallets}
-        self.assertEqual((balances["Alice"], balances["Bob"], balances["Node A 채굴자"]), (30, 70, 20))
-        chain_a = self.get(self.lab("/nodes/A/chain", "prepared"))
-        payment = chain_a["blocks"][2]["transactions"][1]
-        self.assertEqual((payment["type"], payment["amount"]), ("transfer", 20))
-        self.assertTrue(payment["signature"])
-
-        result = self.post(self.lab("/nodes/B/tamper", "prepared"), {
-            "block_index": 2, "tx_index": 1, "field": "amount", "value": 21, "mode": "simple",
-        })
-        self.assertFalse(result["valid"])
-        self.assertFalse(result["results"][2]["checks"]["merkle"])
-        self.assertFalse(result["results"][2]["checks"]["txs"])
-        self.assertTrue(self.post(self.lab("/nodes/B/sync", "prepared"), {})["changed"])
-        chain_b = self.get(self.lab("/nodes/B/chain", "prepared"))
-        self.assertTrue(chain_b["valid"])
-        self.assertEqual(chain_a["blocks"][2]["hash"], chain_b["blocks"][2]["hash"])
-
-        self.advance({"outcome": "assisted"})
-        self.get(self.lab("/state", "prepared"), status=409)
+        self.post("/assessment/lab/repair", {"code": self.code}, status=409)
 
 
 if __name__ == "__main__":

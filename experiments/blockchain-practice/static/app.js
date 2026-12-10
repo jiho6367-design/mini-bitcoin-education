@@ -289,7 +289,7 @@ async function api(path, method = "GET", payload, options = {}) {
         };
   const requestUrl = assessmentLab ? new URL(`/assessment/lab${path}`, location.origin) : path;
   if (assessmentLab) {
-    for (const key of ["code", "variant"]) {
+    for (const key of ["code", "variant", "repair"]) {
       if (assessmentLab.has(key)) requestUrl.searchParams.set(key, assessmentLab.get(key));
     }
   }
