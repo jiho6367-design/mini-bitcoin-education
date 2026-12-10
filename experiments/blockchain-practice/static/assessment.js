@@ -473,7 +473,7 @@ function questionFields() {
 }
 
 function pointTo(control) {
-  if (!control || activeCue === control) return control;
+  if (!control?.matches("button, a[href]") || activeCue === control) return control;
   activeCue?.classList.remove("manual-action-target");
   activeCue?.querySelector(":scope > .manual-action-arrow")?.remove();
   activeCue = control;
@@ -484,7 +484,7 @@ function pointTo(control) {
 
 function refreshSurveyCue() {
   const phase = state.session?.phase;
-  let target, highlightOutcome = false;
+  let target, highlightOutcome = false, highlightRecords = false;
   if (phase === "task1") {
     const finished = reached("basic-finished");
     const entry = $("assessment-open-basic");
@@ -497,7 +497,7 @@ function refreshSurveyCue() {
     if (!finished && !state.draft.outcome) target = entry;
     else if (!state.draft.outcome) {
       highlightOutcome = reached("basic-records");
-      if (!highlightOutcome) target = $("assessment-record-heading");
+      highlightRecords = !highlightOutcome;
     }
   } else if (phase === "task2") {
     if (!state.draft.outcome) {
@@ -506,13 +506,19 @@ function refreshSurveyCue() {
       else highlightOutcome = true;
     }
   } else if (phase === "nonce") {
-    const resultReady = [state.draft.d2, state.draft.d3].every(r => r.nonce !== "" && r.hash !== "");
+    const resultReady = nonceResultsReady();
+    const entry = $("assessment-open-nonce");
+    if (entry) {
+      const label = reached("nonce-opened") || resultReady ? "넌스 찾기 다시 열기 (새 탭)" : "넌스 찾기 열기 (새 탭)";
+      if (entry.lastChild.textContent !== label) entry.lastChild.textContent = label;
+    }
     if (!state.draft.outcome) {
       if (resultReady) highlightOutcome = true;
       else if (!reached("nonce-opened")) target = $(reached("nonce-copied") ? "assessment-open-nonce" : "assessment-copy-nonce");
     }
   }
   $("assessment-outcome-group")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
+  $("assessment-records")?.classList.toggle("assessment-outcome-highlight", highlightRecords);
   if (target || ["pre","post","submitted"].includes(phase) ||
       (["task1","task2","nonce"].includes(phase) && state.draft.outcome)) {
     pointTo(target ?? $("assessment-next") ?? $("assessment-home"));
@@ -615,7 +621,7 @@ function taskFields(phase) {
       node("p", {id:"assessment-basic-return-note", class:"assessment-callout", hidden:"", role:"status"}, "기초 실습을 완료했어요. 아래에서 채굴 대기열과 두 지갑의 잔액을 확인한 뒤, ‘실습 결과’를 선택하고 ‘다음 단계’를 누르세요."),
       node("div", { class: "assessment-actions" }, open),
       paragraph("실습 기록은 빈 입력칸에 자동으로 채워집니다. 결과를 확인하면 실습 가이드에 ‘설문으로 돌아가기’가 표시됩니다. 못 불러온 결과는 직접 적을 수 있어요.", "assessment-note"),
-      node("section", {class:"assessment-box assessment-form", "aria-labelledby":"assessment-record-heading"},
+      node("section", {id:"assessment-records", class:"assessment-box assessment-form", "aria-labelledby":"assessment-record-heading"},
         node("h2", {id:"assessment-record-heading"}, "실습 기록 확인"),
         paragraph("채굴 전 대기열과 두 지갑의 잔액을 확인한 뒤, 아래 ‘실습 결과’에서 해당하는 항목을 선택하세요.", "assessment-note"),
         field("채굴 전 대기열과 두 지갑의 잔액", state.draft.pending, (draft, value) => { draft.pending = value; }, {id:"auto-pending"}),
@@ -752,6 +758,10 @@ function updateNonceProof(reported) {
   }
 }
 
+function nonceResultsReady() {
+  return [state.draft.d2, state.draft.d3].every(r => r.nonce !== "" && r.hash !== "");
+}
+
 function nonceFields() {
   const message = node("input", {
     id: "assessment-nonce-message", type: "text", readonly: "", spellcheck: "false",
@@ -778,6 +788,13 @@ function nonceFields() {
   link.addEventListener("click", (event) => {
     event.preventDefault();
     if (!canWrite() || state.busy) return;
+    const finished = nonceResultsReady();
+    if (reached("nonce-opened") || finished) {
+      const message = finished
+        ? "넌스 실습 결과가 이미 있어요. 아래 결과를 확인하고 다음 단계로 갈 수 있습니다. 그래도 넌스 찾기를 다시 여시겠어요?"
+        : "넌스 찾기를 이미 열었어요. 열려 있는 실습 탭에서 계속할 수 있습니다. 그래도 새 탭으로 다시 여시겠어요?";
+      if (!window.confirm(message)) return;
+    }
     const tab = openPracticeTab();
     if (!tab) return;
     state.retryMessage = "";
@@ -789,8 +806,8 @@ function nonceFields() {
   return [
     taskGuide("난이도 두 가지를 같은 조건으로 실행하기", [
       "아래 메시지를 복사해 실습 탭의 ‘메시지’ 칸에 붙여넣고, 시작 넌스를 0으로 설정하세요. 실습 탭의 메시지 칸은 처음에 비어 있습니다.",
-      "난이도 2로 탐색하세요. 찾은 결과가 확인되면 이 탭의 해당 입력칸이 자동으로 채워집니다.",
-      "난이도만 3으로 바꿔 다시 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
+      "난이도 2나 3 중 하나를 골라 탐색하세요. 어느 쪽부터 해도 됩니다. 확인한 결과는 이 탭의 해당 입력칸에 자동으로 채워집니다.",
+      "아직 하지 않은 난이도로 바꿔 한 번 더 탐색한 뒤 두 난이도의 결과가 채워졌는지 확인하세요.",
     ], photoGuide("nonce", "넌스 찾기 화면 사진 안내", "메시지, 목표 난이도, 시작 넌스 입력 위치를 찾습니다.")),
     node("div", { class: "assessment-box assessment-form" },
       node("label", { class: "assessment-field" }, "사용할 메시지", message),

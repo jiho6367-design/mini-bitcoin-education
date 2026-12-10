@@ -26,6 +26,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(page.getByText("50코인을 직접 송금하는 단계는 없어요", {exact:false})).toHaveCount(0);
   const entry = page.getByRole("button",{name:"평가용 기초 실습 열기 (새 탭)"});
   await expect(entry.locator(".manual-action-arrow")).toBeVisible();
+  await expect(page.getByRole("group",{name:"실습 결과",exact:true}).locator(".manual-action-arrow")).toHaveCount(0);
   expect(await entry.evaluate(el => getComputedStyle(el,"::after").backgroundImage)).toContain("linear-gradient");
   const [lab]=await Promise.all([page.context().waitForEvent("page"), entry.click()]);
   await lab.setViewportSize({width:390,height:844});
@@ -91,7 +92,8 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(page.getByRole("heading",{name:"거래·채굴",level:1})).toBeVisible();
   const reopenBasic = page.getByRole("button",{name:"기초 실습 다시 열기 (새 탭)"});
   await expect(reopenBasic.locator(".manual-action-arrow")).toHaveCount(0);
-  await expect(page.locator("#assessment-record-heading .manual-action-arrow")).toHaveCount(1);
+  await expect(page.locator("#assessment-records")).toHaveClass(/assessment-outcome-highlight/);
+  await expect(page.locator("#assessment-record-heading .manual-action-arrow")).toHaveCount(0);
   const [confirmation] = await Promise.all([
     new Promise<string>(resolve => page.once("dialog", async dialog => {
       await dialog.dismiss(); resolve(dialog.message());
@@ -207,22 +209,44 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   await nonce.locator("#nonce-message").fill("mini-bitcoin-nonce-study-01");
   await nonce.locator("#nonce-mode").selectOption("cpu");
-  for (const d of [2,3]) {
-    await nonce.locator("#nonce-difficulty").fill(String(d));
-    await nonce.locator("#nonce-run").click();
-    await expect(page.locator("#d"+d+"-nonce")).toHaveValue(/^[0-9]+$/);
-    if (d === 2) {
-      await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
-      await expect(nonce.locator("#nonce-difficulty")).toHaveValue("2");
-      await expect(nonce.locator("#nonce-difficulty")).toHaveClass(/guide-anchor/);
-      await expect(nonce.getByText("설문에 기록",{exact:true})).toBeVisible();
-    }
-  }
+  const targetDifficulty = nonce.locator("#nonce-difficulty");
+  const startSearch = nonce.locator("#nonce-run");
+  await targetDifficulty.click();
+  await expect(targetDifficulty).toHaveValue("3");
+  await expect(startSearch).toHaveClass(/guide-anchor/);
+  await targetDifficulty.fill("2");
+  await expect(startSearch).toHaveClass(/guide-anchor/);
+  await targetDifficulty.fill("3");
+  await expect(startSearch).toHaveClass(/guide-anchor/);
+  await expect(nonceGuide).toContainText("선택한 난이도: 3");
+  await expect(page.locator("#d2-nonce")).toHaveValue("");
+  await expect(page.locator("#d3-nonce")).toHaveValue("");
+  await startSearch.click();
+  await expect(page.locator("#d3-nonce")).toHaveValue(/^[0-9]+$/);
+  await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
+  await expect(targetDifficulty).toHaveValue("3");
+  await expect(targetDifficulty).toHaveClass(/guide-anchor/);
+  await expect(nonceGuide).toContainText("아직 하지 않은 값(2)");
+  await expect(nonce.getByText("설문에 기록",{exact:true})).toBeVisible();
+  await targetDifficulty.fill("2");
+  await expect(startSearch).toHaveClass(/guide-anchor/);
+  await startSearch.click();
+  await expect(page.locator("#d2-nonce")).toHaveValue(/^[0-9]+$/);
   await expect(nonceGuide).toContainText("설문으로 돌아가");
   const returned = nonce.waitForEvent("close");
   await nonceGuide.getByRole("link",{name:"설문으로 돌아가기"}).click();
   await returned;
   await expect(page.getByRole("heading",{name:"넌스 찾기",exact:true})).toBeVisible();
+  const reopenNonce = page.getByRole("link",{name:"넌스 찾기 다시 열기 (새 탭)",exact:true});
+  const [nonceWarning] = await Promise.all([
+    new Promise<string>(resolve => page.once("dialog", async dialog => {
+      await dialog.dismiss(); resolve(dialog.message());
+    })),
+    reopenNonce.click(),
+  ]);
+  expect(nonceWarning).toContain("다음 단계");
+  expect(page.context().pages()).toHaveLength(1);
+  await expect(page.locator("#d3-nonce")).toHaveValue(/^[0-9]+$/);
   await page.getByRole("radio", {name:"독립 완료",exact:true}).check();
   await page.getByRole("button",{name:"다음 단계",exact:true}).click();
   await expect(page.getByRole("heading",{name:"사후 평가",exact:true})).toBeVisible();

@@ -138,11 +138,11 @@ export function HashcashApp() {
 
   useEffect(() => {
     if (!walkthrough) return;
-    const missing = [2, 3].find(d => !completedTargets.includes(d));
+    const remaining = [2, 3].filter(d => !completedTargets.includes(d));
     const set = (step: GuideStep) => walkthrough.update(step);
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
-    if (linkedAssessment && missing === undefined)
+    if (linkedAssessment && remaining.length === 0)
       return set({key:"done", selector:".nonce-proof", result:true,returnTo,
         text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
     if (linkedAssessment && message !== assessmentMessage)
@@ -153,20 +153,28 @@ export function HashcashApp() {
       return set({key:"start-value", selector:optionsOpen ? "#nonce-start" : ".nonce-options summary",
         text:optionsOpen ? "시작 넌스를 0으로 바꾸세요." : "‘추가 설정’을 직접 펼치세요."});
     if (linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty)
-        && search.settings.difficulty === difficulty && missing !== undefined)
+        && search.settings.difficulty === difficulty && remaining.length === 1)
       return set({key:"proof-" + search.id, selector:"#nonce-difficulty", result:true,
-        text:"‘설문에 기록’ 표시에서 찾은 넌스와 해시를 확인한 뒤, 목표 난이도를 " + missing + "으로 직접 바꾸세요."});
-    if (linkedAssessment && difficulty !== missing)
-      return set({key:"target-" + missing, selector:"#nonce-difficulty", result:completedTargets.length > 0,
-        text:"다음은 목표 난이도 " + missing + "예요. 난이도를 바꾸고 탐색하세요."});
+        text:`‘설문에 기록’ 표시에서 찾은 넌스와 해시를 확인한 뒤, 목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`});
+    if (linkedAssessment && !remaining.includes(difficulty)) {
+      const text = remaining.length === 2 ? "목표 난이도 2나 3 중 하나를 고르세요. 어느 쪽부터 해도 됩니다."
+        : `목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`;
+      return set({key:"target-" + remaining.join("-"), selector:"#nonce-difficulty", result:completedTargets.length > 0, text});
+    }
+    if (linkedAssessment && search?.status === "found" &&
+        !completedTargets.includes(search.settings.difficulty) && !assessmentStatus && search.settings.difficulty === difficulty &&
+        search.settings.message === assessmentMessage && search.settings.startNonce === "0" &&
+        (difficulty === 2 || difficulty === 3))
+      return set({key:"checking-" + search.id, selector:".nonce-proof", result:true, text:"찾은 넌스와 해시를 확인하고 있어요."});
     if (search?.status === "found" && !linkedAssessment && search.settings.message === message && search.settings.difficulty === difficulty)
       return set({key:"found-" + search.id, selector:".nonce-proof", result:true,
         text:"발견한 넌스와 해시를 보세요. 해시 맨 앞의 0 개수가 목표를 만족한 결과예요."});
     set({key:search?.status === "stopped" || error ? "retry" : "run", selector:"#nonce-run", intro:!search,
       text:error ? "화면의 오류 안내를 확인한 뒤 다시 탐색하세요."
         : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
-        : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
-  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, error, optionsOpen]);
+        : linkedAssessment ? `선택한 난이도: ${difficulty}. ‘탐색 시작’을 누르세요.`
+          : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
+  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, assessmentStatus, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
