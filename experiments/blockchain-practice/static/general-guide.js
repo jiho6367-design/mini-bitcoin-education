@@ -385,7 +385,7 @@ export function mountGeneralGuide(model) {
     else if (tour === "complete")
       step = { title: "정석 실습 완료", text: "지금 만든 기록을 더 살펴보거나, 빈 실습에서 다시 시작할 수 있어요." };
     else if (tour === "new")
-      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 빈 실습이 열려요."), title: "정석 실습 완료" };
+      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 ‘시작하기’ 화면에서 새 실습을 시작해요."), title: "정석 실습 완료" };
     else step = failureStep() ?? (tour === "active" ? tourStep() : contextStep());
     if (step.selector && !$(step.selector)?.getClientRects().length && step.page && step.page !== model.page) {
       step = { ...step, selector: tab(step.page), point: true };
@@ -453,7 +453,7 @@ export function mountGeneralGuide(model) {
   detail.addEventListener("toggle", display.position);
 
   return {
-    render, reset,
+    render, reset, close: display.close,
     feedback(item) { failure = item; },
     clearFailure() { failure = undefined; },
     networkResult(result) {
