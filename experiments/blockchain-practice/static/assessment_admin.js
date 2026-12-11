@@ -504,6 +504,18 @@ function exportCsv() {
   for (const label of Object.values(taskNames)) column.push(label + " 결과(자기보고)", label + " 경과(초)");
   column.push("과제 2 준비 체인", "넌스 2 증명", "넌스 3 증명");
   for (const mode of modes) for (const item of items) column.push(mode.name + " " + item);
+  const commentColumns = [
+    ...Object.entries(taskNames).map(([key, label]) => [label + " 받은 도움 또는 막힌 부분", (row) => row.records?.[key]?.help]),
+    ["변조·복구 실패 이유", (row) => row.records?.task2?.failure_reason],
+    ...modes.flatMap(({ key, name }) => [
+      [name + " 막힌 화면", (row) => row.records?.post?.usability?.[key]?.stuck],
+      [name + " 필요한 도움", (row) => row.records?.post?.usability?.[key]?.help],
+    ]),
+    ...["pre", "post"].flatMap((phase) => topics.map((_, index) => [
+      `${phases[phase]} ${index + 1}번 서술 답변`, (row) => row.records?.[phase]?.answers?.[index],
+    ])),
+  ];
+  column.push(...commentColumns.map(([label]) => label));
   const rows = submitted().map((row) => {
     const result = [row.id, row.experience === "some" ? "있음" : "없음", questionVersion(row), row.pre_form];
     for (const mode of modes) result.push(scoreFor(row, "pre", mode), scoreFor(row, "post", mode));
@@ -513,6 +525,7 @@ function exportCsv() {
       const values = row.records?.post?.usability?.[mode.key]?.ratings ?? [];
       for (let i = 0; i < items.length; i++) result.push(values[i] === 0 ? "보지 않음" : values[i]);
     }
+    result.push(...commentColumns.map(([, valueFor]) => valueFor(row)));
     return result;
   });
   const body = [column, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
