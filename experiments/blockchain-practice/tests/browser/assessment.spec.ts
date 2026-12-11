@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test("a mobile participant resumes, completes both labs, and submits once for grading", async ({ browser, page, baseURL }, testInfo) => {
   await page.goto("/assessment/admin");
@@ -147,6 +148,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await tamperLab.close();
     await phone.getByRole("radio", { name: "도움 후 완료" }).check();
     await recovery.fill("끝 블록 해시가 일치했다.");
+    await phone.getByLabel("왜 실패했나요? 한 문장으로 적어 주세요.").fill("거래 금액이 변경되었다.");
     await next.click();
     await expect(title("넌스 찾기")).toBeVisible();
     await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
@@ -213,8 +215,9 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await phone.locator('input[name="basic-rating-0"][value="4"]').check();
     await expect(phone.getByText("실습 안내를 보고 다음에 무엇을 해야 할지 알 수 있었다.", { exact: true })).toHaveCount(2);
     await phone.getByRole("radio", { name: "안내를 보지 않음", exact: true }).first().check();
-    await phone.getByLabel("어느 화면에서 막혔나요? (선택)").first().fill("블록·변조");
+    await phone.getByLabel("어느 화면에서 막혔나요? (선택)").first().fill('블록·변조, "거래" 선택\n다음 버튼을 찾기 어려웠어요.');
     await phone.getByLabel("그때 어떤 안내나 도움이 필요했나요? (선택)").first().fill("비교할 코드 위치");
+    await phone.getByLabel("그때 어떤 안내나 도움이 필요했나요? (선택)").last().fill("=1+1");
     await phone.getByRole("button", { name: "제출 확인" }).click();
     const firstSubmit = phone.waitForRequest((request) => request.url().endsWith("/assessment/api/advance"));
     await phone.getByRole("button", { name: "최종 제출" }).click();
@@ -236,7 +239,19 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(page.getByText("4.00 / 5 · 1명", { exact: true })).toBeVisible();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "익명 CSV 저장" }).click();
-    expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+    const exported = await download;
+    expect(exported.suggestedFilename()).toMatch(/\.csv$/);
+    const csv = await readFile(await exported.path(), "utf8");
+    const [header] = csv.split("\r\n");
+    expect(header).toContain('"변조·복구 실패 이유","기초 실습 막힌 화면","기초 실습 필요한 도움","넌스 찾기 막힌 화면","넌스 찾기 필요한 도움"');
+    expect(header).toContain('"사전 평가 3번 서술 답변"');
+    expect(header).toContain('"사후 평가 3번 서술 답변"');
+    expect(csv).toContain('"거래 금액이 변경되었다.","블록·변조, ""거래"" 선택\n다음 버튼을 찾기 어려웠어요.","비교할 코드 위치","","\'=1+1"');
+    expect(csv).toContain('"연결이 끊긴 동안 적은 코드 비교"');
+    expect(csv).toContain('"두 코드가 모두 M4다."');
+    expect(csv).toContain('"넌스 탭을 열기 전에 적은 메모"');
+    expect(csv).not.toContain("테스트 별명");
+    expect(csv).not.toContain("다른 참가자");
     await page.getByRole("button", { name: "응답 삭제", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "응답 삭제", exact: true });
     await expect(confirm.getByText("테스트 별명", { exact: true })).toBeVisible();
