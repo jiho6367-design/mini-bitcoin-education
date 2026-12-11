@@ -15,6 +15,7 @@ from transaction import TRANSFER
 PREFIX = "/assessment/lab"
 API_ENDPOINT_PREFIX = "assessment_lab_api_"
 LAB_PHASES = ("task1", "task2")
+LEARNER_WALLET_LIMIT = 2
 PREREQUISITE_NOTICE = "먼저 거래·채굴에서 20코인 송금을 블록에 기록해 주세요."
 LAB_API_ENDPOINTS = {
     "state", "wallets", "create_wallet", "faucet", "prepare", "sign", "submit",
@@ -28,12 +29,46 @@ def _practice_id(participant_id, variant):
     return sha256(f"assessment-lab:{participant_id}:{variant}".encode()).hexdigest()
 
 
+def _learner_wallets(network):
+    return set(network.wallets) - {node.wallet.address for node in network.nodes.values()}
+
+
+def validate_assessment_mutation(practice, body):
+    """Check the current assessment ledger inside the normal mutation lock."""
+    endpoint = request.endpoint or ""
+    if not endpoint.startswith(API_ENDPOINT_PREFIX):
+        return
+    operation = endpoint.removeprefix(API_ENDPOINT_PREFIX)
+    command = request.view_args.get("command")
+    if operation == "create_wallet" and len(_learner_wallets(practice.network)) >= LEARNER_WALLET_LIMIT:
+        raise OperationError("ASSESSMENT_WALLET_LIMIT", "평가에서는 송금할 지갑과 받을 지갑, 두 개만 만드세요.", 409)
+    if operation == "online" and body.get("online") is False:
+        raise OperationError("ASSESSMENT_KEEP_NODES_ONLINE", "평가에서는 노드를 온라인으로 유지하세요.", 409)
+    if (operation in ("comparison_start", "comparison_step") or
+            operation == "comparison_control" and command != "stop"):
+        raise OperationError("ASSESSMENT_SINGLE_MINING_ONLY", "평가에서는 한 노드 채굴을 사용하세요.", 409)
+    if operation in ("mine_start", "mine_step", "mine_control") and command != "stop":
+        comparison = practice.network.mining_comparison
+        if comparison and comparison["status"] in ("running", "paused"):
+            raise OperationError("ASSESSMENT_SINGLE_MINING_ONLY", "기존 채굴 비교를 중지한 뒤 한 노드에서 시작하세요.", 409)
+        if any(n.candidate is not None and n.id != request.view_args["nid"] for n in practice.network.nodes.values()):
+            raise OperationError("ASSESSMENT_SINGLE_MINING_ONLY", "다른 노드의 채굴을 중지한 뒤 한 노드에서 진행하세요.", 409)
+
+
+def _restoring_lab_controls():
+    if request.endpoint == API_ENDPOINT_PREFIX + "online":
+        body = request.get_json(silent=True)
+        return isinstance(body, dict) and body.get("online") is True
+    return (request.endpoint == API_ENDPOINT_PREFIX + "comparison_control" and
+            request.view_args.get("command") == "stop")
+
+
 def _has_confirmed_payment(practice):
     if practice is None:
         return False
     with practice.lock:
         net = practice.network
-        learners = set(net.wallets) - {node.wallet.address for node in net.nodes.values()}
+        learners = _learner_wallets(net)
         for node in net.nodes.values():
             chain = node.blockchain
             if any(tx.tx_type == TRANSFER and tx.amount == 20 and tx.signature
@@ -98,7 +133,8 @@ def register_assessment_lab(app):
         if repair and mutation and request.endpoint != API_ENDPOINT_PREFIX + "sync":
             raise OperationError("ASSESSMENT_MINING_REQUIRED", "보완 실습에서는 송금을 채굴한 뒤 설문으로 돌아가세요.", 409)
         if participant["phase"] == "task2" and not repair and (
-                request.endpoint == "assessment_lab_basic" or request.method == "POST"):
+                request.endpoint == "assessment_lab_basic" or
+                request.method == "POST" and not _restoring_lab_controls()):
             require_prerequisite(practice)
         if practice is None:
             raise OperationError("ASSESSMENT_LAB_NOT_OPEN", "평가 화면에서 실습을 먼저 열어 주세요.", 404)

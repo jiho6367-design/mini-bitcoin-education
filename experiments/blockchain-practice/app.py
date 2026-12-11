@@ -165,8 +165,12 @@ def create_app(config=None, *, database_path=None):
         expected = body.get("expected_revision")
         if expected is not None:
             integer(expected, "실습 버전")
+        def checked_action(practice):
+            validate_assessment_mutation(practice, body)
+            return action(practice)
+
         with g.practice.lock:
-            result = g.practice_manager.mutate(g.practice, expected, action, allow_tamper=allow_tamper)
+            result = g.practice_manager.mutate(g.practice, expected, checked_action, allow_tamper=allow_tamper)
             data, status = result if isinstance(result, tuple) else (result, 200)
             return response(data, status)
 
@@ -639,7 +643,7 @@ def create_app(config=None, *, database_path=None):
         from assessment import register_assessment
         register_assessment(app)
 
-        from assessment_lab import register_assessment_lab
+        from assessment_lab import register_assessment_lab, validate_assessment_mutation
         register_assessment_lab(app)
 
         # Keep the prior deployment's writer lease if link migration fails.

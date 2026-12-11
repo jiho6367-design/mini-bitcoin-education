@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -108,6 +109,89 @@ class AssessmentLabTests(unittest.TestCase):
         self.assertNotIn("평가 지갑", [item["name"] for item in self.get(self.lab("/wallets"), client=other)])
         self.post(self.lab("/reset"), {}, status=404)
         self.get(self.lab("/education/health"), status=404)
+
+    def test_assessment_allows_only_two_learner_wallets_across_concurrent_requests(self):
+        self.advance({"answers": ["", "", "", ""]})
+        self.open_lab()
+        self.post(self.lab("/wallets"), {"name": "보낼 지갑"})
+        token = self.client.get_cookie(PARTICIPANT_COOKIE, path="/assessment").value
+
+        def create_parallel(name):
+            client = self.app.test_client()
+            client.set_cookie(PARTICIPANT_COOKIE, token, path="/assessment")
+            response = client.post(self.lab("/wallets"), json={"name": name},
+                                   headers={"Origin": "http://localhost"})
+            return response.status_code, response.get_json()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = dict(pool.map(create_parallel, ["받을 지갑 1", "받을 지갑 2"]))
+        self.assertEqual(set(replies), {200, 409})
+        self.assertEqual(replies[409]["code"], "ASSESSMENT_WALLET_LIMIT")
+        learners = [w for w in self.get(self.lab("/wallets")) if not w["is_node_wallet"]]
+        self.assertEqual(len(learners), 2)
+        for name in ("자유 지갑 1", "자유 지갑 2", "자유 지갑 3"):
+            self.post("/api/wallets", {"name": name})
+        self.assertEqual(len([w for w in self.get("/api/wallets") if not w["is_node_wallet"]]), 3)
+
+    def test_assessment_single_node_and_online_routes_leave_free_practice_available(self):
+        self.advance({"answers": ["", "", "", ""]})
+        self.open_lab()
+        for path, body in [
+            ("/mining/comparison/start", {}),
+            ("/mining/comparison/step", {"comparison_id": "old", "batch": 1}),
+            ("/mining/comparison/resume", {"comparison_id": "old"}),
+        ]:
+            result = self.post(self.lab(path), body, status=409)
+            self.assertEqual(result["code"], "ASSESSMENT_SINGLE_MINING_ONLY")
+        job = self.post(self.lab("/nodes/A/mine/start"), {})["job_id"]
+        result = self.post(self.lab("/nodes/B/mine/start"), {}, status=409)
+        self.assertEqual(result["code"], "ASSESSMENT_SINGLE_MINING_ONLY")
+        manager = self.app.extensions["assessment_lab_manager"]
+        practice = manager.find(self.get(self.lab("/state"))["practice"]["id"])
+        old_job = manager.mutate(practice, practice.revision, lambda p: p.network.nodes["B"].start_mining())["job_id"]
+        result = self.post(self.lab("/nodes/A/mine/step"), {"job_id": job, "batch": 1}, status=409)
+        self.assertEqual(result["code"], "ASSESSMENT_SINGLE_MINING_ONLY")
+        self.post(self.lab("/nodes/B/mine/stop"), {"job_id": old_job})
+        self.post(self.lab("/nodes/A/mine/step"), {"job_id": job, "batch": 1})
+        self.assertEqual(self.post(self.lab("/nodes/B/online"), {"online": False}, status=409)["code"],
+                         "ASSESSMENT_KEEP_NODES_ONLINE")
+        self.assertTrue(self.get(self.lab("/state"))["nodes"][1]["online"])
+
+        comparison = self.post("/api/mining/comparison/start", {})["comparison"]
+        self.assertEqual(comparison["status"], "running")
+        self.post("/api/mining/comparison/stop", {"comparison_id": comparison["comparison_id"]})
+        self.assertFalse(self.post("/api/nodes/B/online", {"online": False})["online"])
+        self.assertTrue(self.post("/api/nodes/B/online", {"online": True})["online"])
+
+    def test_legacy_assessment_state_allows_reconnecting_and_stopping_comparison(self):
+        self.advance({"answers": ["", "", "", ""]})
+        self.open_lab()
+        state = self.get(self.lab("/state"))
+        manager = self.app.extensions["assessment_lab_manager"]
+        practice = manager.find(state["practice"]["id"])
+
+        def legacy_state(p):
+            for name in ("보낼 지갑", "받을 지갑", "기존의 세 번째 지갑"):
+                p.network.create_wallet(name)
+            old_compare = p.network.start_mining_comparison()
+            p.network.nodes["B"].online = False
+            return old_compare
+
+        comparison = manager.mutate(practice, practice.revision, legacy_state)
+        result = self.post(self.lab("/wallets"), {"name": "네 번째 지갑"}, status=409)
+        self.assertEqual(result["code"], "ASSESSMENT_WALLET_LIMIT")
+        node_job = comparison["job_ids"]["A"]
+        result = self.post(self.lab("/nodes/A/mine/step"), {"job_id": node_job, "batch": 1}, status=409)
+        self.assertEqual(result["code"], "ASSESSMENT_SINGLE_MINING_ONLY")
+
+        self.advance({"outcome": "incomplete"})
+        self.assertFalse(self.get("/assessment/lab/readiness?code=" + self.code)["ready"])
+        self.assertTrue(self.post(self.lab("/nodes/B/online"), {"online": True})["online"])
+        result = self.post(self.lab("/mining/comparison/stop"), {"comparison_id": comparison["comparison_id"]})
+        self.assertEqual(result["comparison"]["status"], "stopped")
+        self.assertFalse(self.get("/assessment/lab/readiness?code=" + self.code)["ready"])
+        learners = [w for w in self.get(self.lab("/wallets")) if not w["is_node_wallet"]]
+        self.assertEqual([w["name"] for w in learners], ["보낼 지갑", "받을 지갑", "기존의 세 번째 지갑"])
 
     def test_missing_confirmed_payment_requires_own_repair_instead_of_a_prepared_chain(self):
         self.advance({"answers": ["", "", "", ""]})

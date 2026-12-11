@@ -165,6 +165,8 @@ const activeTamper = () =>
   Boolean(model.tamper && model.tamper.status === "running");
 const activeComparison = () => ["running", "paused"].includes(model.comparison?.status);
 const activeWork = () => jobIsActive(model.mining) || activeComparison() || activeTamper();
+const assessmentWalletLimitReached = () =>
+  Boolean(assessmentLab && model.wallets.filter((wallet) => !wallet.is_node_wallet).length >= 2);
 const sleepTimer = (callback, ms) => window.setTimeout(callback, ms);
 const txInput = () => ({
   node: model.node,
@@ -616,8 +618,8 @@ function renderGuide() {
           : "검사 안내 보기 →",
     ],
     network: [
-      "분리와 동기화",
-      "노드를 분리해 채굴한 뒤 다시 연결하세요",
+      assessmentLab ? "연결 상태와 동기화" : "분리와 동기화",
+      assessmentLab ? "분리된 노드가 있다면 온라인으로 다시 연결하세요" : "노드를 분리해 채굴한 뒤 다시 연결하세요",
       "동기화는 유효한 체인의 누적 작업량을 비교합니다",
       "network",
       "노드 비교 →",
@@ -843,11 +845,12 @@ function comparisonReadiness() {
 }
 function renderComparison() {
   const comparison = model.comparison;
-  const comparing = model.miningView === "compare";
+  const comparing = !assessmentLab && model.miningView === "compare";
   $("#single-mining-panel").hidden = comparing;
   $("#comparison-mining-panel").hidden = !comparing;
   $("#mining-view-single").setAttribute("aria-pressed", String(!comparing));
   $("#mining-view-compare").setAttribute("aria-pressed", String(comparing));
+  if (assessmentLab) return;
   const found = comparison?.status === "found";
   $("#comparison-status").textContent = found ? `Node ${comparison.winner} 발견`
     : activeComparison() ? model.comparisonLooping ? "세 노드 계산 중" : "계산 대기"
@@ -977,10 +980,11 @@ function renderTamperTarget() {
 }
 function renderNetwork() {
   $("#network-list").innerHTML = (model.state?.nodes ?? [])
-    .map(
-      (n) =>
-        `<article data-node="${esc(n.id)}" class="network-card${n.id === model.node ? " observed" : ""}"><h2>${esc(n.name)}${n.id === model.node ? '<span class="tiny-tag">관찰 중</span>' : ""}</h2><span class="connection${n.online ? "" : " offline"}">${n.online ? "네트워크 연결됨" : "네트워크에서 분리됨"}</span><div class="height">${number(n.height)} <small>블록 높이</small></div><dl><dt>마지막 블록 해시</dt><dd class="mono">${esc(n.tip_hash)}</dd><dt>검증 · 대기 거래</dt><dd class="${n.valid ? "ok" : "bad"}">${n.valid ? "✓ 체인 유효" : "× 변조 검출"} · ${n.mempool}건 대기</dd><dt>누적 작업량 · 채굴 상태</dt><dd>${esc(n.cumulative_work ?? "—")} · ${esc({ running: "계산 후보 준비됨", paused: "일시정지", found: "발견 완료", stopped: "중지됨", idle: "준비" }[n.mining_status] ?? "준비")}</dd></dl><div class="actions"><button class="secondary" data-online="${esc(n.id)}" data-next-online="${!n.online}">${n.online ? "오프라인으로" : "온라인으로"}</button><button class="secondary" data-sync="${esc(n.id)}" data-testid="node-sync-${esc(n.id)}" ${n.online ? "" : "disabled"}>동기화</button><button class="text-button" data-observe="${esc(n.id)}">관찰 →</button></div></article>`,
-    )
+    .map((n) => {
+      const connectionButton = assessmentLab && n.online ? "" :
+        `<button class="secondary" data-online="${esc(n.id)}" data-next-online="${!n.online}">${n.online ? "오프라인으로" : "온라인으로"}</button>`;
+      return `<article data-node="${esc(n.id)}" class="network-card${n.id === model.node ? " observed" : ""}"><h2>${esc(n.name)}${n.id === model.node ? '<span class="tiny-tag">관찰 중</span>' : ""}</h2><span class="connection${n.online ? "" : " offline"}">${n.online ? "네트워크 연결됨" : "네트워크에서 분리됨"}</span><div class="height">${number(n.height)} <small>블록 높이</small></div><dl><dt>마지막 블록 해시</dt><dd class="mono">${esc(n.tip_hash)}</dd><dt>검증 · 대기 거래</dt><dd class="${n.valid ? "ok" : "bad"}">${n.valid ? "✓ 체인 유효" : "× 변조 검출"} · ${n.mempool}건 대기</dd><dt>누적 작업량 · 채굴 상태</dt><dd>${esc(n.cumulative_work ?? "—")} · ${esc({ running: "계산 후보 준비됨", paused: "일시정지", found: "발견 완료", stopped: "중지됨", idle: "준비" }[n.mining_status] ?? "준비")}</dd></dl><div class="actions">${connectionButton}<button class="secondary" data-sync="${esc(n.id)}" data-testid="node-sync-${esc(n.id)}" ${n.online ? "" : "disabled"}>동기화</button><button class="text-button" data-observe="${esc(n.id)}">관찰 →</button></div></article>`;
+    })
     .join("");
 }
 function renderEvents() {
@@ -1019,7 +1023,6 @@ function renderControls() {
     $(id).disabled = Boolean(disabled);
   };
   [
-    "#wallet-create",
     "#difficulty-apply",
     "#difficulty",
     "#mining-wallet",
@@ -1028,7 +1031,10 @@ function renderControls() {
     "#tx-amount",
     "#tx-tamper",
   ].forEach((id) => set(id, locked));
-  set("#wallet-name", locked);
+  const walletLimit = assessmentWalletLimitReached();
+  set("#wallet-create", locked || walletLimit);
+  set("#wallet-name", locked || walletLimit);
+  $("#wallet-assessment-limit").hidden = !walletLimit;
   set("#node-select", !ready || busy() || work);
   set("#refresh", !model.serverReady || busy());
   set("#practice-new", !model.serverReady || busy());
@@ -1073,7 +1079,9 @@ function renderControls() {
   const comparisonLocked = !ready || busy() || model.controlPending || activeTamper();
   const singleWork = mining && !comparison;
   set("#mining-view-single", busy() || comparison || model.comparisonLooping);
-  set("#mining-view-compare", busy() || singleWork || activeTamper());
+  set("#mining-view-compare", assessmentLab || busy() || singleWork || activeTamper());
+  set("#assessment-comparison-stop", !ready || model.controlPending || !comparison);
+  $("#assessment-comparison-stop").hidden = !assessmentLab || !comparison;
   set("#comparison-start", comparisonLocked || mining || comparison || Boolean(comparisonReadiness()));
   set("#comparison-step", comparisonLocked || singleWork || model.comparisonLooping || (!comparison && Boolean(comparisonReadiness())));
   set("#comparison-pause", !ready || model.controlPending || !comparison || !model.comparisonLooping);
@@ -1106,13 +1114,20 @@ function renderControls() {
   set("#chain-sync", locked || !currentNode()?.online);
   set("#invalid-sync", locked || !currentNode()?.online);
   $("#integrity-warning").hidden = !ready || validChain;
+  const offlineRecovery = assessmentLab
+    ? " · ‘노드·동기화’에서 먼저 ‘온라인으로’를 누르세요"
+    : " 먼저 온라인으로하세요";
   $("#integrity-description").textContent =
-    `Node ${model.node} 체인 검증 실패 · 동기화가 필요합니다${currentNode()?.online ? "" : " 먼저 온라인으로하세요"}`;
+    `Node ${model.node} 체인 검증 실패 · 동기화가 필요합니다${currentNode()?.online ? "" : offlineRecovery}`;
   document
     .querySelectorAll(
       "[data-faucet],[data-keys],[data-online],[data-sync],[data-observe]",
     )
     .forEach((button) => {
+      if (assessmentLab && button.dataset.nextOnline === "true") {
+        button.disabled = !ready || busy() || activeTamper();
+        return;
+      }
       button.disabled =
         locked ||
         (button.hasAttribute("data-sync") &&
@@ -1147,6 +1162,7 @@ function renderAll() {
 }
 
 async function createWallet() {
+  if (assessmentWalletLimitReached()) return;
   const name = $("#wallet-name").value.trim();
   if (!name) {
     $("#wallet-name").focus();
@@ -1278,6 +1294,7 @@ function currentComparisonContext(context) {
     context.epoch === model.epoch && context.practice === model.practice?.id;
 }
 async function comparisonStep() {
+  if (assessmentLab) return;
   const context = comparisonContext();
   await ensureComparison();
   if (!currentComparisonContext(context)) return;
@@ -1292,6 +1309,7 @@ async function comparisonStep() {
   if (pageActive && context.epoch === model.epoch && !activeComparison()) await refreshAll();
 }
 async function startComparisonLoop() {
+  if (assessmentLab) return;
   const context = comparisonContext();
   await ensureComparison();
   if (!currentComparisonContext(context)) return;
@@ -1326,6 +1344,7 @@ function scheduleComparison(token, delay) {
   }, delay);
 }
 function comparisonControl(action) {
+  if (assessmentLab && action !== "stop") return;
   stopComparisonLoop();
   const context = comparisonContext();
   return execute(action === "stop" ? "채굴 비교 중지" : "채굴 비교 일시정지", async () => {
@@ -1377,6 +1396,7 @@ async function ensureMining(mode) {
   model.selectedSample = null;
   model.mining = { ...candidate, node: model.node };
   renderMining();
+  if (assessmentLab) interactiveGuide?.render();
 }
 async function miningStep() {
   await ensureMining("slow");
@@ -1642,6 +1662,7 @@ document.addEventListener("click", (event) => {
   }
   const online = event.target.closest("[data-online]");
   if (online) {
+    if (assessmentLab && online.dataset.nextOnline !== "true") return;
     execute("네트워크 연결 변경", async () => {
       await api(`/api/nodes/${online.dataset.online}/online`, "POST", {
         online: online.dataset.nextOnline === "true",
@@ -1750,7 +1771,7 @@ $("#mining-view-single").addEventListener("click", () => {
   renderGuide();
 });
 $("#mining-view-compare").addEventListener("click", () => {
-  if (jobIsActive(model.mining) && !activeComparison()) return;
+  if (assessmentLab || (jobIsActive(model.mining) && !activeComparison())) return;
   model.miningView = "compare";
   renderMining();
   renderGuide();
@@ -1759,6 +1780,7 @@ $("#comparison-start").addEventListener("click", () => execute("세 노드 비�
 $("#comparison-step").addEventListener("click", () => execute("세 노드 한 번씩 계산", comparisonStep));
 $("#comparison-pause").addEventListener("click", () => comparisonControl("pause"));
 $("#comparison-stop").addEventListener("click", () => comparisonControl("stop"));
+$("#assessment-comparison-stop").addEventListener("click", () => comparisonControl("stop"));
 $("#comparison-resume").addEventListener("click", () => execute("채굴 비교 계속", startComparisonLoop));
 $("#chain-sync").addEventListener("click", () =>
   execute("체인 동기화", () => synchronize(model.node), { guideTarget: "#chain-sync" }),
@@ -1928,6 +1950,10 @@ if (assessmentLab) {
   $("#practice-reset").hidden = true;
   $("#wallet-assessment-note").hidden = false;
   $("#wallet-actions-heading").hidden = true;
+  $("#mining-view-compare").hidden = true;
+  $("#assessment-mining-note").hidden = false;
+  $("#assessment-network-note").hidden = false;
+  $("#network-general-note").hidden = true;
   if (assessmentLab.get("guide") === "task2") $("#tamper-value").value = "";
 }
 interactiveGuide = assessmentLab ? mountBasicGuide({model, params:assessmentLab}) : mountGeneralGuide(model);

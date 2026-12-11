@@ -57,6 +57,9 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
     await expect(lab.locator("#wallet-list").getByText(name,{exact:true})).toBeVisible();
   }
   await expect(lab.locator("#wallet-list [data-faucet]")).toHaveCount(0);
+  await expect(lab.locator("#wallet-name")).toBeDisabled();
+  await expect(lab.locator("#wallet-create")).toBeDisabled();
+  await expect(lab.locator("#wallet-assessment-limit")).toContainText("지갑을 두 개까지만");
   await expect(lab.locator("#wallet-assessment-note")).toContainText("50코인이 자동");
   const nav = (name:string) => lab.locator("#primary-nav [data-page="+name+"]").click();
   await expect(lab.locator("#primary-nav [data-page=mining]")).toHaveClass(/guide-anchor/);
@@ -66,6 +69,8 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await nav("mining");
   await expect(lab).toHaveURL(/#mining$/);
   await lab.locator("#mining-fast").click();
+  await expect(lab.locator("#mining-view-compare")).toBeHidden();
+  await expect(lab.locator("#assessment-mining-note")).toContainText("한 노드 채굴");
   await expect(lab.locator("#mining-status")).toContainText("성공");
   await expect(lab).toHaveURL(/#mining$/);
   await expect(lab.locator("#primary-nav [data-page=transaction]")).toHaveClass(/guide-anchor/);
@@ -137,6 +142,25 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(tamper.getByRole("button",{name:"변조 다시 해보기"})).toHaveCount(0);
   await expect(page.locator("#assessment-first-tamper").getByRole("button",{name:"변조 실습 다시 열기",exact:true})).toBeVisible();
   await expect(page.locator("#assessment-retry-tamper")).toBeHidden();
+  const assessmentState = /\/assessment\/lab\/api\/state\?/;
+  // Present a saved offline node as it would appear after reopening a legacy assessment.
+  await tamper.route(assessmentState, async route => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.nodes.find((node: { id: string }) => node.id === "B").online = false;
+    await route.fulfill({ response, json: state });
+  });
+  await tamper.getByTestId("refresh").click();
+  await tamper.locator("#primary-nav [data-page=network]").click();
+  const rejoin = tamper.locator('[data-online="B"]');
+  await expect(rejoin).toHaveText("온라인으로");
+  await expect(rejoin).toHaveClass(/guide-anchor/);
+  await expect(tamper.getByRole("complementary", {name:"실습 가이드"})).toContainText("Node B가 오프라인");
+  await tamper.unroute(assessmentState);
+  await rejoin.click();
+  await expect(tamper.locator('[data-node="B"] .connection')).toHaveText("네트워크 연결됨");
+  await expect(tamper.getByRole("button", {name:"오프라인으로",exact:true})).toHaveCount(0);
+  await tamper.locator("#primary-nav [data-page=chain]").click();
   await tamper.locator("#node-select").selectOption("B");
   await expect(tamper).toHaveURL(/#chain$/);
   await tamper.locator("#tamper-block").selectOption("2");

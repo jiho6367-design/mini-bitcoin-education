@@ -1,4 +1,5 @@
 import { makeGuide } from "./interactive-guide.js";
+import { jobIsActive } from "./ui-state.js";
 
 // No preset answers: only report observations from the actual wallet, pool and validated chain snapshots.
 export function mountBasicGuide({ model, params }) {
@@ -24,7 +25,7 @@ export function mountBasicGuide({ model, params }) {
   const progress = document.querySelector("#assessment-tamper-progress");
   const progressHeading = progress.querySelector("strong");
   const progressText = progress.querySelector("span");
-  const formSteps = new Set(["retry-ready", "tamper-block", "tamper-target", "tamper-field", "tamper-mode", "tamper-input", "tamper"]);
+  const formSteps = new Set(["retry-ready", "tamper-block", "tamper-target", "tamper-field", "tamper-mode", "tamper-input", "tamper", "stop-previous-tamper"]);
   const progressAnchors = {
     chain: document.querySelector("#chain-status"),
     form: document.querySelector("#tamper-target"),
@@ -146,6 +147,30 @@ export function mountBasicGuide({ model, params }) {
       }
       return guide.update(step);
     };
+    if (params && ["running", "paused"].includes(model.comparison?.status))
+      return show(action("stop-previous-comparison", "mining", "#assessment-comparison-stop",
+        "‘이전 채굴 비교 중지’를 누른 뒤 한 노드 채굴로 진행하세요.",
+        {navHint:"이전 채굴 비교를 먼저 중지하세요."}));
+    const offline = params && (node?.online === false ? node : state.nodes.find(n => !n.online));
+    if (offline) {
+      if (model.tamper?.status === "running")
+        return show(action("stop-previous-tamper", "chain", "#tamper-cancel",
+          "진행 중인 재채굴을 취소한 뒤 노드를 다시 연결하세요.",
+          {navHint:"진행 중인 재채굴을 먼저 취소하세요."}));
+      const reconnect = `Node ${offline.id}가 오프라인이에요. ‘온라인으로’를 눌러 다시 연결하세요.`;
+      return show(action("reconnect-" + offline.id, "network", `[data-online="${offline.id}"]`, reconnect,
+        {navHint:reconnect}));
+    }
+    const otherMiningNode = params && state.nodes.find(n => n.id !== model.node && jobIsActive(n.candidate));
+    const miningNode = params && (jobIsActive(model.mining) ? node : otherMiningNode);
+    if (miningNode && (mode === "task2" || miningNode.id !== "A" || otherMiningNode)) {
+      if (model.node !== miningNode.id)
+        return show({key:"select-previous-mining-node",selector:"#node-select",intro:true,
+          text:`진행 중인 채굴을 중지하려면 관찰 노드를 Node ${miningNode.id}로 바꾸세요.`});
+      return show(action("stop-previous-mining", "mining", "#mining-stop",
+        `Node ${miningNode.id}의 채굴을 중지한 뒤 평가를 이어 가세요.`,
+        {navHint:"진행 중인 채굴을 먼저 중지하세요."}));
+    }
     if (mode === "task2") {
       if (retryRequested && evidence.recovery && chain.valid !== false && !retrying && !repeated) {
         retryButton.hidden = false;
