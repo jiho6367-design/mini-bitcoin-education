@@ -1675,6 +1675,7 @@ $("#node-select").addEventListener("change", (event) =>
   changeNode(event.target.value),
 );
 $("#mining-chain-jump").addEventListener("click", () => {
+  interactiveGuide.reviewMinedBlock?.();
   setPage("chain");
   $(`#verified-block-${model.mining?.index}`)?.focus();
 });

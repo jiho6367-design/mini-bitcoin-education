@@ -273,7 +273,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(general).toBeHidden();
   await generalToggle.click();
   await expect(general).toBeVisible();
-  await expect(general.getByRole("button",{name:"정석 따라 하기"})).toBeVisible();
+  await expect(general.getByRole("button",{name:"일반 실습"})).toBeVisible();
   await expect(general.locator("[data-guide-return]")).toHaveCount(0);
   await general.getByRole("button",{name:"닫기"}).click();
   await expect(general).toBeHidden();

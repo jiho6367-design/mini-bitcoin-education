@@ -16,7 +16,7 @@ export function mountGeneralGuide(model) {
   const controls = document.createElement("div");
   controls.className = "general-guide-controls";
   controls.innerHTML = `
-    <button type="button" class="secondary" data-tour>정석 따라 하기</button>
+    <button type="button" class="secondary" data-tour>일반 실습</button>
     <button type="button" class="secondary" data-read hidden>확인 위치 보기</button>
     <button type="button" class="secondary" data-reviewed hidden>확인했어요</button>
     <button type="button" class="secondary" data-stay hidden>현재 실습 계속 보기</button>
@@ -35,7 +35,7 @@ export function mountGeneralGuide(model) {
 
   let practice, lastPage, previousStep, nextTourPage;
   let chosen, failure, networkResult;
-  let tour = "off", tourFailure, tourRecovery;
+  let tour = "off", tourFailure, tourRecovery, blockReview;
   let displayedChoices = [];
 
   const blocks = () => model.chain?.blocks ?? [];
@@ -121,7 +121,7 @@ export function mountGeneralGuide(model) {
   function miningStep(fromTour = false) {
     if (model.miningView === "compare") {
       if (fromTour && !hasWork())
-        return action("mining", "#mining-view-single", "정석 실습에서는 한 노드에서 블록을 채굴해 볼게요.");
+        return action("mining", "#mining-view-single", "일반 실습에서는 한 노드에서 블록을 채굴해 볼게요.");
       if (model.comparison?.status === "found")
         return read("mining", "#comparison-result", "Node " + model.comparison.winner + "가 먼저 찾았어요. 각 노드에 블록이 전달됐는지 확인하세요.");
       if (model.comparisonLooping)
@@ -140,7 +140,7 @@ export function mountGeneralGuide(model) {
         return action("mining", "#mining-resume", "현재 후보의 해시 계산을 이어가려면 ‘계속 계산’을 누르세요.");
       return read("mining", "#mining-status", "Node " + model.node + "에서 해시를 계산 중이에요. 조건을 만족하는 해시를 찾으면 블록이 추가돼요.");
     }
-    if (job?.status === "found" && blocks().some((block) => block.index === job.index && block.hash === job.hash))
+    if (!model.mempool.length && job?.status === "found" && blocks().some((block) => block.index === job.index && block.hash === job.hash))
       return action("chain", "#mining-chain-jump", "블록 #" + job.index + "을 찾았어요. 블록에 기록된 거래와 검증 결과를 확인하세요.");
     if (job?.status === "error") return read("mining", "#mining-result", $("#mining-result").textContent);
     return action("mining", "#mining-fast", model.mempool.length
@@ -261,7 +261,7 @@ export function mountGeneralGuide(model) {
       case "chain": return chainStep();
       case "network": return networkStep();
       case "events": return action("events", "#events-filter", "거래·채굴·검증 실패·동기화 중 보고 싶은 기록 유형을 고르세요.");
-      default: return message("할 일을 고르세요. 정석 따라 하기로 실습을 이어가거나, ‘다른 도움 보기’에서 시작할 작업을 고를 수 있어요.");
+      default: return message("‘일반 실습’을 눌러 순서대로 진행하거나, ‘다른 도움 보기’에서 시작할 작업을 고를 수 있어요.");
     }
   }
 
@@ -314,13 +314,18 @@ export function mountGeneralGuide(model) {
   function tourStep() {
     if (tourRecovery && nodes().some((node) => node.id === tourRecovery && node.valid)) {
       return model.page === "network"
-        ? { ...read("network", nodeCard(tourRecovery) + " dd.mono", "복구한 노드의 끝 블록 해시를 다른 노드와 비교해 보세요.", "정석 따라 하기 · 결과 확인"), finishTour: true }
+        ? { ...read("network", nodeCard(tourRecovery) + " dd.mono", "복구한 노드의 끝 블록 해시를 다른 노드와 비교해 보세요.", "일반 실습 · 결과 확인"), finishTour: true }
         : go("network", "복구를 마쳤어요. 노드·동기화에서 끝 블록 해시를 비교해 보세요.");
     }
     if (model.chain?.valid === false) return tourFailure ? recoverChain() : chainStep();
-    if (blocks().some((block) => block.transactions.some((tx) => tx.type === "transfer"))) return chainStep();
+    if (model.page === "chain" && blockReview?.node === model.node) {
+      const block = blocks().find((item) => item.hash === blockReview.hash);
+      if (block) return { ...read("chain", "#verified-block-" + block.index,
+        "블록 #" + block.index + "의 거래와 검증 결과를 읽고 ‘확인했어요’를 누르세요."), reviewBlock: true };
+    }
     if (transfers().length) return model.page === "mining" ? miningStep(true)
       : go("mining", "송금이 대기 중이에요. 채굴 탭에서 블록에 기록해 보세요.");
+    if (blocks().some((block) => block.transactions.some((tx) => tx.type === "transfer"))) return chainStep();
     if (users().length < 2) return model.page === "wallet" ? walletStep()
       : go("wallet", "송금할 지갑을 준비해 보세요. 지갑 탭에서 보낼 지갑과 받을 지갑을 만들 수 있어요.");
     if (!users().some((item) => item.balance > 0))
@@ -344,7 +349,7 @@ export function mountGeneralGuide(model) {
   function reset() {
     chosen = failure = networkResult = previousStep = nextTourPage = undefined;
     tour = "off";
-    tourFailure = tourRecovery = undefined;
+    tourFailure = tourRecovery = blockReview = undefined;
     detail.open = false;
   }
 
@@ -354,6 +359,7 @@ export function mountGeneralGuide(model) {
       reset();
     }
     if (lastPage !== model.page) {
+      if (model.page !== "chain") blockReview = undefined;
       if (tour === "active" && nextTourPage !== model.page) tour = "paused";
       if (tour === "complete" || tour === "new") tour = "off";
       chosen = undefined;
@@ -383,9 +389,9 @@ export function mountGeneralGuide(model) {
     else if (picked) step = picked;
     else if (model.pending && !hasWork()) step = message("요청을 처리하고 있어요. 완료되면 현재 상태를 보여드릴게요.");
     else if (tour === "complete")
-      step = { title: "정석 실습 완료", text: "지금 만든 기록을 더 살펴보거나, 빈 실습에서 다시 시작할 수 있어요." };
+      step = { title: "일반 실습 완료", text: "지금 만든 기록을 더 살펴보거나, 빈 실습에서 다시 시작할 수 있어요." };
     else if (tour === "new")
-      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 ‘시작하기’ 화면에서 새 실습을 시작해요."), title: "정석 실습 완료" };
+      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 ‘시작하기’ 화면에서 새 실습을 시작해요."), title: "일반 실습 완료" };
     else step = failureStep() ?? (tour === "active" ? tourStep() : contextStep());
     if (step.selector && !$(step.selector)?.getClientRects().length && step.page && step.page !== model.page) {
       step = { ...step, selector: tab(step.page), point: true };
@@ -398,16 +404,16 @@ export function mountGeneralGuide(model) {
     }
     tourButton.hidden = finishing;
     if (!finishing)
-      tourButton.textContent = step.finishTour ? "정석 마치기" : { off: "정석 따라 하기", active: "상황별 도움", paused: "정석 이어서" }[tour];
+      tourButton.textContent = step.finishTour ? "일반 실습 마치기" : { off: "일반 실습", active: "상황별 도움", paused: "일반 실습 이어서" }[tour];
     stay.hidden = !finishing;
     newPractice.hidden = tour !== "complete";
     newPractice.disabled = !model.serverReady || Boolean(model.pending);
     readButton.hidden = step.point !== false || !step.selector || !$(step.selector)?.getClientRects().length;
-    reviewed.hidden = !step.reviewFailure;
+    reviewed.hidden = !step.reviewFailure && !step.reviewBlock;
     if (tour === "active" && step.page) nextTourPage = step.page;
     previousStep = step;
     display.update({ ...step, key: model.page + ":" + model.node + ":" + step.selector + ":" + step.title,
-      title: step.title ?? (tour === "active" ? "정석 따라 하기" : "실습 가이드") });
+      title: step.title ?? (tour === "active" ? "일반 실습" : "실습 가이드") });
   }
 
   tourButton.addEventListener("click", () => {
@@ -433,7 +439,8 @@ export function mountGeneralGuide(model) {
     }
   });
   reviewed.addEventListener("click", () => {
-    tourFailure = model.node;
+    if (previousStep?.reviewBlock) blockReview = undefined;
+    else if (previousStep?.reviewFailure) tourFailure = model.node;
     render();
     tourButton.focus({ preventScroll: true });
   });
@@ -454,6 +461,11 @@ export function mountGeneralGuide(model) {
 
   return {
     render, reset, close: display.close,
+    reviewMinedBlock() {
+      if (tour !== "active" || model.mining?.status !== "found") return;
+      blockReview = { node: model.node, hash: model.mining.hash };
+      nextTourPage = "chain";
+    },
     feedback(item) { failure = item; },
     clearFailure() { failure = undefined; },
     networkResult(result) {
