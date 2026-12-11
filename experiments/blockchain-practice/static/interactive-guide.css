@@ -97,3 +97,14 @@
   background: #214fc5; color: white; font-weight: 700; font-size: .88rem;
 }
 .survey-reason .reason { margin-top: .3rem; }
+
+.general-guide-controls { clear: both; display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem .6rem; }
+.general-guide-controls [hidden] { display: none; }
+.general-guide-controls button { margin: 0; font-size: .85rem; }
+.general-guide-controls details[open] { flex-basis: 100%; }
+.general-guide-controls summary { cursor: pointer; font-size: .85rem; }
+.general-guide-choices { display: grid; gap: .3rem; max-height: 9rem; overflow-y: auto; padding: .3rem; }
+.general-guide-choices button { text-align: start; }
+.general-failure-reason { margin: .6rem 0; scroll-margin: 4rem 0 10rem; }
+.general-failure-reason figcaption { font-weight: 700; }
+.general-failure-reason .reason { margin-top: .25rem; }

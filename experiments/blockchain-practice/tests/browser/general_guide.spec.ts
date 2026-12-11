@@ -1,0 +1,167 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const nav = (page: Page, section: string) => page.locator('#primary-nav [data-page="' + section + '"]');
+const guide = (page: Page) => page.getByRole("complementary", { name: "실습 가이드" });
+const toggle = (page: Page) => page.getByRole("button", { name: "실습 가이드", exact: true });
+
+async function mine(page: Page) {
+  await nav(page, "mining").click();
+  await page.getByTestId("mining-fast").click();
+  await expect(page.locator("#mining-status")).toContainText("성공");
+}
+
+async function send(page: Page, amount: string) {
+  await page.getByTestId("tx-amount").fill(amount);
+  await page.getByTestId("tx-prepare").click();
+  await page.getByTestId("tx-sign").click();
+  await page.getByTestId("tx-submit").click();
+}
+
+test("manual guide follows direct-entry tabs and explains tampering and recovery", async ({ page }) => {
+  await page.goto("/#chain");
+  await expect(page.getByTestId("refresh")).toBeEnabled();
+  await expect(guide(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("region", { name: "학습 안내" })).toBeVisible();
+
+  await toggle(page).click();
+  await expect(guide(page)).toContainText("변조할 블록이 없어요");
+  await expect(nav(page, "mining")).toHaveClass(/guide-anchor/);
+  await expect(page.locator(".guide-pointer")).toBeVisible();
+  await mine(page);
+  await expect(page.locator("#mining-chain-jump")).toHaveClass(/guide-anchor/);
+
+  await nav(page, "chain").click();
+  await page.getByTestId("node-select").selectOption("B");
+  await page.getByTestId("tamper-value").fill("11");
+  await page.getByTestId("tamper-start").click();
+  await page.locator("#confirm-accept").click();
+  const reason = page.locator("#verified-block-1 [data-failure-reasons]");
+  await expect(reason).toContainText("실패 이유");
+  await expect(reason).toContainText("채굴 보상은 10이어야 합니다");
+  await expect(reason).toHaveClass(/guide-anchor/);
+  await expect(page.locator(".guide-pointer")).toBeHidden();
+
+  await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+  await guide(page).getByRole("button", { name: "체인 복구하기" }).click();
+  await expect(page.getByTestId("chain-sync")).toHaveClass(/guide-anchor/);
+  await page.getByTestId("chain-sync").click();
+  await expect(nav(page, "network")).toHaveClass(/guide-anchor/);
+  await nav(page, "network").click();
+  await expect(guide(page)).toContainText("Node B의 체인이 다시 유효해졌어요");
+  await expect(guide(page)).toContainText("끝 블록 해시가 같아요");
+  await expect(guide(page)).not.toContainText("설문");
+  await expect(guide(page).locator("[data-guide-return]")).toHaveCount(0);
+
+  const toggleB = page.locator('[data-online="B"]');
+  await toggleB.click();
+  await expect(guide(page)).toContainText("Node B가 오프라인이에요");
+  await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+  await guide(page).getByRole("button", { name: "Node B 동기화", exact: true }).click();
+  await expect(toggleB).toHaveClass(/guide-anchor/);
+  await toggleB.click();
+  await expect(guide(page)).toContainText("Node B가 다시 연결됐어요");
+  await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+  await guide(page).getByRole("button", { name: "Node B 동기화", exact: true }).click();
+  await page.getByTestId("node-sync-B").click();
+  await expect(guide(page)).toContainText("이미 같아서 장부가 그대로예요");
+
+  await guide(page).getByRole("button", { name: "닫기" }).click();
+  await expect(page.locator(".guide-anchor")).toHaveCount(0);
+  await nav(page, "events").click();
+  await toggle(page).click();
+  await expect(page.locator("#events-filter")).toHaveClass(/guide-anchor/);
+});
+
+test("a rejected second transfer takes priority and a selected pending transfer stays identifiable", async ({ page }) => {
+  await page.goto("/#wallet");
+  for (const name of ["Alice", "Bob", "Carol", "Dana"]) {
+    await page.getByTestId("wallet-name").fill(name);
+    await page.getByTestId("wallet-create").click();
+    await expect(page.locator("#wallet-list").getByText(name, { exact: true })).toBeVisible();
+  }
+  await mine(page);
+  await nav(page, "transaction").click();
+  await page.getByTestId("tx-from").selectOption({ label: "Alice" });
+  await page.getByTestId("tx-to").selectOption({ label: "Bob" });
+  await send(page, "10");
+  await expect(page.locator("#tx-stage")).toHaveText("제출 완료");
+  await page.getByTestId("tx-to").selectOption({ label: "Carol" });
+  await send(page, "45");
+  await expect(page.locator("#global-message")).toContainText("잔액 부족");
+  await toggle(page).click();
+  await expect(guide(page)).toContainText("Alice → Carol · 45코인 송금이 등록되지 않았어요");
+  await expect(guide(page)).toContainText("앞서 등록된 송금 1건은 대기 중이에요");
+  await expect(page.getByTestId("tx-amount")).toHaveClass(/guide-anchor/);
+
+  await send(page, "20");
+  await expect(page.locator("#tx-stage")).toHaveText("제출 완료");
+  await nav(page, "mempool").click();
+  await expect(guide(page)).toContainText("송금 2건");
+  await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+  await guide(page).getByRole("button", { name: "Alice → Bob · 10코인" }).click();
+  await expect(page.locator("#mempool-list .guide-anchor")).toContainText("Alice → Bob");
+  await expect(page.locator(".guide-pointer")).toBeHidden();
+});
+
+test("a guided tour can pause for local help and resume from the actual exercise state", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("refresh")).toBeEnabled();
+  await toggle(page).click();
+  await guide(page).getByRole("button", { name: "정석 따라 하기" }).click();
+  await expect(nav(page, "wallet")).toHaveClass(/guide-anchor/);
+  await nav(page, "network").click();
+  await expect(guide(page)).toContainText("마지막 블록의 해시");
+  await expect(guide(page).getByRole("button", { name: "정석 이어서" })).toBeVisible();
+  await nav(page, "transaction").click();
+  await expect(guide(page)).toContainText("보낼 수 있는 코인이 없어요");
+  await expect(nav(page, "wallet")).toHaveClass(/guide-anchor/);
+  await guide(page).getByRole("button", { name: "정석 이어서" }).click();
+  await expect(nav(page, "wallet")).toHaveClass(/guide-anchor/);
+  await nav(page, "wallet").click();
+  await expect(page.getByTestId("wallet-name")).toHaveClass(/guide-anchor/);
+  for (const name of ["Alice", "Bob"]) {
+    await page.getByTestId("wallet-name").fill(name);
+    await page.getByTestId("wallet-create").click();
+    await expect(page.locator("#wallet-list").getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect(nav(page, "mining")).toHaveClass(/guide-anchor/);
+  await mine(page);
+  await expect(nav(page, "transaction")).toHaveClass(/guide-anchor/);
+  await nav(page, "transaction").click();
+  await send(page, "10");
+  await expect(nav(page, "mining")).toHaveClass(/guide-anchor/);
+  await mine(page);
+  await expect(nav(page, "chain")).toHaveClass(/guide-anchor/);
+  await nav(page, "chain").click();
+  await page.getByTestId("tamper-value").fill("11");
+  await expect(page.getByTestId("tamper-start")).toHaveClass(/guide-anchor/);
+  await page.getByTestId("tamper-start").click();
+  await page.locator("#confirm-accept").click();
+  await guide(page).getByRole("button", { name: "확인했어요" }).click();
+  await expect(page.getByTestId("chain-sync")).toHaveClass(/guide-anchor/);
+  await page.getByTestId("chain-sync").click();
+  await expect(nav(page, "network")).toHaveClass(/guide-anchor/);
+  await nav(page, "network").click();
+  await guide(page).getByRole("button", { name: "정석 마치기" }).click();
+  await expect(guide(page)).toContainText("정석 실습 완료");
+  await expect(page.locator(".guide-anchor")).toHaveCount(0);
+  const practice = await page.locator("#practice-label").innerText();
+  await guide(page).getByRole("button", { name: "새 실습 시작하기" }).click();
+  await expect(page.getByTestId("practice-new")).toHaveClass(/guide-anchor/);
+  await expect(page.locator("#practice-label")).toHaveText(practice);
+  await page.getByTestId("practice-new").click();
+  await page.locator("#confirm-cancel").click();
+  await expect(page.locator("#practice-label")).toHaveText(practice);
+  await guide(page).getByRole("button", { name: "현재 실습 계속 보기" }).click();
+  await expect(guide(page)).not.toContainText("정석 실습 완료");
+  await expect(guide(page).getByRole("button", { name: "정석 따라 하기" })).toBeVisible();
+
+  await guide(page).getByRole("button", { name: "정석 따라 하기" }).click();
+  await guide(page).getByRole("button", { name: "정석 마치기" }).click();
+  await guide(page).getByRole("button", { name: "새 실습 시작하기" }).click();
+  await page.getByTestId("practice-new").click();
+  await page.locator("#confirm-accept").click();
+  await expect(page.locator("#practice-label")).not.toHaveText(practice);
+  await expect(guide(page).getByRole("button", { name: "정석 따라 하기" })).toBeVisible();
+});
