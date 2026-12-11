@@ -1,12 +1,17 @@
 // Present the actual step without changing the state of an exercise.
-export function makeGuide(id, toggle, incompleteReturn) {
-  let open = true, active = null, highlighted = null, first = true, spotlightTarget = null;
-  try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch {}
+export function makeGuide(id, toggle, incompleteReturn, { controls, manual = false } = {}) {
+  let open = !manual, active = null, highlighted = null, first = true, spotlightTarget = null;
+  if (!manual) {
+    try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch {}
+  }
   const card = document.createElement("aside");
   card.className = "guide-card";
   card.id = "interactive-guide-card";
   card.setAttribute("aria-label", "실습 가이드");
-  card.innerHTML = '<button type="button" class="secondary guide-dismiss">닫기</button><strong></strong><p role="status"></p><small class="guide-location" aria-hidden="true" hidden></small><a data-guide-return hidden><span class="manual-action-arrow" aria-hidden="true">↵</span>설문으로 돌아가기</a>';
+  card.hidden = true;
+  card.innerHTML = '<button type="button" class="secondary guide-dismiss">닫기</button><strong></strong><p role="status"></p><small class="guide-location" aria-hidden="true" hidden></small>';
+  if (!manual) card.insertAdjacentHTML("beforeend", '<a data-guide-return hidden><span class="manual-action-arrow" aria-hidden="true">↵</span>설문으로 돌아가기</a>');
+  if (controls) card.append(controls);
   const reopen = document.createElement("button");
   reopen.type = "button";
   reopen.className = "guide-reopen";
@@ -89,7 +94,7 @@ export function makeGuide(id, toggle, incompleteReturn) {
       pointer.style.top = Math.max(8,y) + "px";
       pointer.style.left = x + "px";
     }
-    link.querySelector(".manual-action-arrow").hidden = !pointer.hidden;
+    if (link) link.querySelector(".manual-action-arrow").hidden = !pointer.hidden;
     locationHint.hidden = !hint;
     if (locationHint.textContent !== hint) locationHint.textContent = hint;
   }
@@ -99,10 +104,11 @@ export function makeGuide(id, toggle, incompleteReturn) {
     active = step;
     toggle.setAttribute("aria-expanded", String(open));
     card.hidden = !open || !step;
-    reopen.hidden = open || !step;
+    reopen.hidden = manual || open || !step;
     if (leave) leave.hidden = Boolean(step?.returnTo || step?.hideIncomplete);
     const target = step?.selector && document.querySelector(step.selector);
-    const next = !card.hidden && target?.getClientRects().length ? target : null;
+    const next = !card.hidden && target?.getClientRects().length &&
+      (!manual || step.point === false || !target.matches(":disabled,[aria-disabled='true']")) ? target : null;
     if (highlighted !== next || changed || card.hidden) {
       highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
       highlighted = next;
@@ -115,11 +121,11 @@ export function makeGuide(id, toggle, incompleteReturn) {
       if (step?.result) next?.classList.add("guide-observed");
     }
     if (card.hidden) { ring.hidden = pointer.hidden = true; return; }
-    const title = step.returnTo ? "이 단계 실습 완료" : step.result ? "방금 바뀜" : "실습 가이드";
+    const title = step.title ?? (step.returnTo ? "이 단계 실습 완료" : step.result ? "방금 바뀜" : "실습 가이드");
     if (heading.textContent !== title) heading.textContent = title;
     if (copy.textContent !== step.text) copy.textContent = step.text;
-    link.hidden = !step.returnTo;
-    if (step.returnTo) {
+    if (link) link.hidden = !step.returnTo;
+    if (link && step.returnTo) {
       link.href = step.returnTo;
       link.classList.add("guide-return-link", "manual-action-target");
     }
@@ -128,9 +134,11 @@ export function makeGuide(id, toggle, incompleteReturn) {
 
   function show(value) {
     open = value;
-    try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch {}
+    if (!manual) {
+      try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch {}
+    }
     update(active);
-    (value ? close : reopen).focus({preventScroll:true});
+    (value ? close : manual ? toggle : reopen).focus({preventScroll:true});
   }
   const toggleClick = () => show(!open);
   toggle.addEventListener("click", toggleClick);
@@ -154,7 +162,7 @@ export function makeGuide(id, toggle, incompleteReturn) {
   window.addEventListener("resize", position);
   viewport?.addEventListener("resize", position);
   viewport?.addEventListener("scroll", position);
-  return {update, destroy() {
+  return {update, position, destroy() {
     highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
     [card,ring,pointer,reopen].forEach(el => el.remove());
     leave?.remove();

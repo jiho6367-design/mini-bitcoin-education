@@ -11,6 +11,7 @@ import {
 } from "./ui-state.js";
 
 import { mountBasicGuide } from "./basic-guide.js";
+import { mountGeneralGuide } from "./general-guide.js";
 
 let interactiveGuide;
 const $ = (selector) => document.querySelector(selector);
@@ -85,6 +86,7 @@ function beginConnectionRecovery(uncertain = false) {
     : preparingMessage);
   renderControls();
   renderSaveStatus();
+  if (!assessmentLab) interactiveGuide?.render();
   if (navigator.onLine === false) {
     clearTimeout(recoveryTimer);
     recoveryTimer = null;
@@ -316,13 +318,17 @@ async function api(path, method = "GET", payload, options = {}) {
     );
   return data;
 }
-function execute(label, action, { queued = false, control = false } = {}) {
+function execute(label, action, { queued = false, control = false, guideTarget } = {}) {
   if ((!queued && busy()) || (control && model.controlPending))
     return Promise.resolve(false);
+  const guideContext = !assessmentLab && guideTarget && { page: model.page, node: model.node, practice: model.practice?.id,
+    attempt: label === "거래 검증" ? txInput() : undefined };
+  if (guideContext) interactiveGuide?.clearFailure?.();
   if (control) model.controlPending = true;
   model.pending++;
   renderControls();
   renderSaveStatus(label);
+  if (!assessmentLab) interactiveGuide?.render();
   return queue.run(async () => {
     try {
       await action();
@@ -343,6 +349,11 @@ function execute(label, action, { queued = false, control = false } = {}) {
           }
         }
         if (error.code !== "SERVER_PREPARING") notice(error.message, "danger");
+        if (guideContext) {
+          interactiveGuide?.feedback?.({ ...guideContext, code: error.code,
+            selector: /잔액 부족|금액/.test(error.message) && guideContext.page === "transaction" ? "#tx-amount" : guideTarget,
+            text: uiMessage(error.message) });
+        }
         $("#save-dot").className = "save-dot failed";
       }
       return false;
@@ -352,6 +363,7 @@ function execute(label, action, { queued = false, control = false } = {}) {
       renderControls();
       renderSaveStatus();
       renderGuide();
+      if (!assessmentLab) interactiveGuide?.render();
     }
   });
 }
@@ -724,7 +736,7 @@ function renderMempool() {
     ? model.mempool
         .map(
           (t) =>
-            `<tr><td><span class="tiny-tag">${esc({ faucet: "지급", transfer: "송금", coinbase: "보상" }[t.type] ?? t.type)}</span></td><td>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))}</td><td class="numeric"><strong>${number(t.amount)}</strong></td><td>${number(t.nonce)}</td><td class="mono" title="${esc(t.txid)}">${esc(short(t.txid, 17))}</td></tr>`,
+          `<tr data-txid="${esc(t.txid)}"><td><span class="tiny-tag">${esc({ faucet: "지급", transfer: "송금", coinbase: "보상" }[t.type] ?? t.type)}</span></td><td>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))}</td><td class="numeric"><strong>${number(t.amount)}</strong></td><td>${number(t.nonce)}</td><td class="mono" title="${esc(t.txid)}">${esc(short(t.txid, 17))}</td></tr>`,
         )
         .join("")
     : '<tr><td colspan="5"><div class="empty-state">대기 거래 없음</div></td></tr>';
@@ -877,6 +889,7 @@ function renderChain() {
   $("#chain-list").innerHTML = (chain?.blocks ?? []).map((block, index, blocks) => {
     const previous = blocks[index - 1];
     const surveyEvidence = assessmentLab?.get("guide") === "task2" && model.node === "B" && !block.valid && chain.valid === false;
+    const generalEvidence = !assessmentLab && !block.valid;
     const badges = Object.entries(checks).map(([key, label]) =>
       `<span class="${block.checks[key] ? "" : "failed"}">${block.checks[key] ? "✓" : "×"} ${label}</span>`,
     ).join("");
@@ -885,6 +898,7 @@ function renderChain() {
       ${surveyEvidence ? '<div class="survey-evidence-callout"><strong>설문에 기록 · 아래 × 검사와 실패 이유</strong></div>' : ""}
       <div class="check-badges">${badges}</div>
       ${surveyEvidence && block.reasons?.length ? `<figure class="survey-reason"><figcaption>실패 이유</figcaption><p class="reason survey-evidence-callout" data-failure-reasons>${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
+      ${generalEvidence && block.reasons?.length ? `<figure class="general-failure-reason" data-failure-reasons><figcaption>실패 이유</figcaption><p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
       <dl>
         <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
         <dt>앞 블록 해시</dt><dd>${esc(block.previous_hash)}</dd>
@@ -895,7 +909,7 @@ function renderChain() {
       ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
         ${block.transactions.map((t, i) => `<div class="tx-line">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "송금" }[t.type] ?? t.type)}<br>${esc(nameOf(t.sender_address))} → ${esc(nameOf(t.receiver_address))} · <b>${number(t.amount)}</b></div>`).join("")}
       </details>` : ""}
-      ${!surveyEvidence && block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
+      ${!surveyEvidence && !generalEvidence && block.reasons?.length ? `<p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p>` : ""}
     </article>`;
   }).join("");
   renderTamperOptions();
@@ -961,7 +975,7 @@ function renderNetwork() {
   $("#network-list").innerHTML = (model.state?.nodes ?? [])
     .map(
       (n) =>
-        `<article class="network-card${n.id === model.node ? " observed" : ""}"><h2>${esc(n.name)}${n.id === model.node ? '<span class="tiny-tag">관찰 중</span>' : ""}</h2><span class="connection${n.online ? "" : " offline"}">${n.online ? "네트워크 연결됨" : "네트워크에서 분리됨"}</span><div class="height">${number(n.height)} <small>블록 높이</small></div><dl><dt>마지막 블록 해시</dt><dd class="mono">${esc(n.tip_hash)}</dd><dt>검증 · 대기 거래</dt><dd class="${n.valid ? "ok" : "bad"}">${n.valid ? "✓ 체인 유효" : "× 변조 검출"} · ${n.mempool}건 대기</dd><dt>누적 작업량 · 채굴 상태</dt><dd>${esc(n.cumulative_work ?? "—")} · ${esc({ running: "계산 후보 준비됨", paused: "일시정지", found: "발견 완료", stopped: "중지됨", idle: "준비" }[n.mining_status] ?? "준비")}</dd></dl><div class="actions"><button class="secondary" data-online="${esc(n.id)}" data-next-online="${!n.online}">${n.online ? "오프라인으로" : "온라인으로"}</button><button class="secondary" data-sync="${esc(n.id)}" data-testid="node-sync-${esc(n.id)}" ${n.online ? "" : "disabled"}>동기화</button><button class="text-button" data-observe="${esc(n.id)}">관찰 →</button></div></article>`,
+        `<article data-node="${esc(n.id)}" class="network-card${n.id === model.node ? " observed" : ""}"><h2>${esc(n.name)}${n.id === model.node ? '<span class="tiny-tag">관찰 중</span>' : ""}</h2><span class="connection${n.online ? "" : " offline"}">${n.online ? "네트워크 연결됨" : "네트워크에서 분리됨"}</span><div class="height">${number(n.height)} <small>블록 높이</small></div><dl><dt>마지막 블록 해시</dt><dd class="mono">${esc(n.tip_hash)}</dd><dt>검증 · 대기 거래</dt><dd class="${n.valid ? "ok" : "bad"}">${n.valid ? "✓ 체인 유효" : "× 변조 검출"} · ${n.mempool}건 대기</dd><dt>누적 작업량 · 채굴 상태</dt><dd>${esc(n.cumulative_work ?? "—")} · ${esc({ running: "계산 후보 준비됨", paused: "일시정지", found: "발견 완료", stopped: "중지됨", idle: "준비" }[n.mining_status] ?? "준비")}</dd></dl><div class="actions"><button class="secondary" data-online="${esc(n.id)}" data-next-online="${!n.online}">${n.online ? "오프라인으로" : "온라인으로"}</button><button class="secondary" data-sync="${esc(n.id)}" data-testid="node-sync-${esc(n.id)}" ${n.online ? "" : "disabled"}>동기화</button><button class="text-button" data-observe="${esc(n.id)}">관찰 →</button></div></article>`,
     )
     .join("");
 }
@@ -1445,8 +1459,11 @@ function miningControl(action) {
   );
 }
 async function synchronize(node) {
+  const wasInvalid = model.state?.nodes.find((item) => item.id === node)?.valid === false;
   const result = await api(`/api/nodes/${node}/sync`, "POST", {});
   await refreshAll();
+  interactiveGuide?.networkResult?.({ node, kind: "sync", changed: result.changed,
+    restored: result.changed && wasInvalid && model.state.nodes.some((item) => item.id === node && item.valid) });
   invalidateDraft();
   notice(
     result.changed
@@ -1525,6 +1542,7 @@ function requestTamper() {
           value,
           mode,
         });
+        interactiveGuide?.markTamper?.();
         invalidateDraft();
         if (result.status === "running") {
           model.tamper = { ...result, node };
@@ -1538,7 +1556,7 @@ function requestTamper() {
             : "변조 검출 · 실패한 검사를 확인하세요";
           await refreshAll();
         }
-      }),
+      }, { guideTarget: "#tamper-value" }),
     true,
   );
 }
@@ -1600,7 +1618,7 @@ document.addEventListener("click", (event) => {
         await api("/api/faucet", "POST", { address, node: model.node });
         await refreshAll();
         notice("지급 등록 완료 · 채굴 후 잔액 반영", "success");
-      }));
+      }, { guideTarget: "#wallet-feedback" }));
     return;
   }
   const sample = event.target.closest("[data-sample]");
@@ -1615,7 +1633,7 @@ document.addEventListener("click", (event) => {
   }
   const sync = event.target.closest("[data-sync]");
   if (sync) {
-    execute("체인 동기화", () => synchronize(sync.dataset.sync));
+    execute("체인 동기화", () => synchronize(sync.dataset.sync), { guideTarget: '[data-sync="' + CSS.escape(sync.dataset.sync) + '"]' });
     return;
   }
   const online = event.target.closest("[data-online]");
@@ -1626,12 +1644,13 @@ document.addEventListener("click", (event) => {
       });
       invalidateDraft();
       await refreshAll();
+      interactiveGuide?.networkResult?.({ node: online.dataset.online, kind: "connection" });
       notice(
         online.dataset.nextOnline === "true"
           ? `Node ${online.dataset.online} 온라인 · 기록이 다르면 동기화하세요`
           : `Node ${online.dataset.online} 오프라인 · 로컬 채굴 가능`,
       );
-    });
+    }, { guideTarget: '[data-online="' + CSS.escape(online.dataset.online) + '"]' });
     return;
   }
   const observe = event.target.closest("[data-observe]");
@@ -1647,6 +1666,8 @@ async function changeNode(node) {
   model.mining = null;
   model.selectedSample = null;
   model.tamperTouched = false;
+  interactiveGuide?.clearFailure?.();
+  interactiveGuide?.clearNetworkResult?.();
   invalidateDraft();
   await execute("관찰 노드 변경", refreshAll);
 }
@@ -1659,22 +1680,24 @@ $("#mining-chain-jump").addEventListener("click", () => {
 });
 $("#wallet-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  execute("지갑 생성", createWallet);
+  execute("지갑 생성", createWallet, { guideTarget: "#wallet-name" });
 });
 ["#tx-from", "#tx-to", "#tx-amount"].forEach((id) =>
   $(id).addEventListener("input", () => {
     model.formTouched = true;
+    interactiveGuide?.clearFailure?.();
     invalidateDraft("입력 변경 · 거래를 다시 작성하세요");
+    if (!assessmentLab) interactiveGuide?.render();
   }),
 );
 $("#tx-prepare").addEventListener("click", () =>
-  execute("거래 작성", prepareTransaction),
+  execute("거래 작성", prepareTransaction, { guideTarget: "#tx-amount" }),
 );
 $("#tx-sign").addEventListener("click", () =>
-  execute("전자서명", signTransaction),
+  execute("전자서명", signTransaction, { guideTarget: "#tx-prepare" }),
 );
 $("#tx-submit").addEventListener("click", () =>
-  execute("거래 검증", submitTransaction),
+  execute("거래 검증", submitTransaction, { guideTarget: "#tx-prepare" }),
 );
 $("#difficulty-apply").addEventListener("click", () =>
   execute("난이도 적용", async () => {
@@ -1696,16 +1719,16 @@ $("#difficulty-apply").addEventListener("click", () =>
       `난이도 ${difficulty}를 ${result.from_height != null ? `블록 높이 ${result.from_height}` : "다음 높이의 블록"}부터 적용 · 과거 블록 유지`,
       "success",
     );
-  }),
+  }, { guideTarget: "#difficulty" }),
 );
 $("#mining-step").addEventListener("click", () =>
-  execute("한 번 계산", miningStep),
+  execute("한 번 계산", miningStep, { guideTarget: "#mining-step" }),
 );
 $("#mining-slow").addEventListener("click", () =>
-  execute("학습 채굴 시작", () => startMiningLoop("slow")),
+  execute("학습 채굴 시작", () => startMiningLoop("slow"), { guideTarget: "#mining-slow" }),
 );
 $("#mining-fast").addEventListener("click", () =>
-  execute("연속 채굴 시작", () => startMiningLoop("fast")),
+  execute("연속 채굴 시작", () => startMiningLoop("fast"), { guideTarget: "#mining-fast" }),
 );
 $("#mining-start").addEventListener("click", () =>
   execute("연속 채굴 시작", () => startMiningLoop("fast")),
@@ -1733,10 +1756,10 @@ $("#comparison-pause").addEventListener("click", () => comparisonControl("pause"
 $("#comparison-stop").addEventListener("click", () => comparisonControl("stop"));
 $("#comparison-resume").addEventListener("click", () => execute("채굴 비교 계속", startComparisonLoop));
 $("#chain-sync").addEventListener("click", () =>
-  execute("체인 동기화", () => synchronize(model.node)),
+  execute("체인 동기화", () => synchronize(model.node), { guideTarget: "#chain-sync" }),
 );
 $("#invalid-sync").addEventListener("click", () =>
-  execute("현재 노드 복구", () => synchronize(model.node)),
+  execute("현재 노드 복구", () => synchronize(model.node), { guideTarget: "#invalid-sync" }),
 );
 $("#tamper-block").addEventListener("change", () => {
   model.tamperTouched = true;
@@ -1900,7 +1923,7 @@ if (assessmentLab) {
   $("#wallet-actions-heading").hidden = true;
   if (assessmentLab.get("guide") === "task2") $("#tamper-value").value = "";
 }
-interactiveGuide = mountBasicGuide({model, params:assessmentLab});
+interactiveGuide = assessmentLab ? mountBasicGuide({model, params:assessmentLab}) : mountGeneralGuide(model);
 for (const id of ["wallet-name","tamper-value","difficulty"])
   document.getElementById(id).addEventListener("input", () => interactiveGuide.render());
 $("#mining-wallet").addEventListener("change", () => interactiveGuide.render());
@@ -1908,6 +1931,22 @@ for (const id of ["tamper-block","tamper-tx","tamper-field","tamper-value","tamp
   document.getElementById(id).addEventListener("change", () => interactiveGuide.render());
 for (const id of ["mining-view-single","mining-view-compare"])
   document.getElementById(id).addEventListener("click", () => interactiveGuide.render());
+if (!assessmentLab) {
+  for (const id of ["wallet-name", "tamper-value", "difficulty"]) {
+    $("#" + id).addEventListener("input", () => {
+      if (id === "tamper-value") model.tamperTouched = true;
+      interactiveGuide.clearFailure();
+      interactiveGuide.render();
+    });
+  }
+  for (const id of ["tamper-field", "tamper-mode"]) {
+    $("#" + id).addEventListener("change", () => {
+      model.tamperTouched = true;
+      interactiveGuide.render();
+    });
+  }
+  $("#tx-tamper").addEventListener("change", () => interactiveGuide.render());
+}
 setPage(location.hash.slice(1) || "home", false);
 renderControls();
 execute("실습 불러오기", refreshAll);
