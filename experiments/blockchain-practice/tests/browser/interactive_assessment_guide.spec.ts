@@ -49,12 +49,15 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(basicReturn).toBeHidden();
   const anchored = await guide.evaluate(el => getComputedStyle(el).bottom);
   expect(anchored).not.toBe("auto");
-  for(const name of ["Alice","Bob"]){
+  const walletCount = lab.locator("#wallet-count");
+  await expect(walletCount).toHaveText("학습용 지갑 0개 · 기본 노드 지갑 3개");
+  for (const [index, name] of ["Alice", "Bob"].entries()) {
     await lab.locator("#wallet-name").fill(name);
     await expect(lab.locator("#wallet-create")).toHaveClass(/guide-anchor/);
     await lab.locator("#wallet-create").click();
     await expect(lab).toHaveURL(/#wallet$/);
     await expect(lab.locator("#wallet-list").getByText(name,{exact:true})).toBeVisible();
+    await expect(walletCount).toHaveText(`학습용 지갑 ${index + 1}개 · 기본 노드 지갑 3개`);
   }
   await expect(lab.locator("#wallet-list [data-faucet]")).toHaveCount(0);
   await expect(lab.locator("#wallet-name")).toBeDisabled();

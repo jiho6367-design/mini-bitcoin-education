@@ -165,8 +165,9 @@ const activeTamper = () =>
   Boolean(model.tamper && model.tamper.status === "running");
 const activeComparison = () => ["running", "paused"].includes(model.comparison?.status);
 const activeWork = () => jobIsActive(model.mining) || activeComparison() || activeTamper();
+const learnerWallets = () => model.wallets.filter((wallet) => !wallet.is_node_wallet);
 const assessmentWalletLimitReached = () =>
-  Boolean(assessmentLab && model.wallets.filter((wallet) => !wallet.is_node_wallet).length >= 2);
+  Boolean(assessmentLab && learnerWallets().length >= 2);
 const sleepTimer = (callback, ms) => window.setTimeout(callback, ms);
 const txInput = () => ({
   node: model.node,
@@ -662,8 +663,11 @@ function fillWalletSelect(id, values, preferred) {
     : (preferred ?? values[0]?.address ?? "");
 }
 function renderWallets() {
+  const users = learnerWallets();
   $("#wallet-node").textContent = `· Node ${model.node}`;
-  $("#wallet-count").textContent = `${model.wallets.length}개`;
+  $("#wallet-count").textContent = assessmentLab
+    ? `학습용 지갑 ${users.length}개 · 기본 노드 지갑 ${model.wallets.length - users.length}개`
+    : `${model.wallets.length}개`;
   $("#wallet-list").innerHTML = model.wallets
     .map(
       (w) =>
@@ -674,7 +678,6 @@ function renderWallets() {
     .map((w) => `${w.address}:${w.name}`)
     .join("|");
   if (signature !== model.walletSignature) {
-    const users = model.wallets.filter((w) => !w.is_node_wallet);
     const transferWallets = assessmentLab?.get("guide") === "task1" ? users : model.wallets;
     fillWalletSelect("#tx-from", transferWallets, users[0]?.address);
     fillWalletSelect(
