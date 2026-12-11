@@ -75,6 +75,9 @@ test("home opens the narrated demo, plays and replays it, and fits a narrow view
   await expect(video).toBeHidden();
   await demo.locator("summary").click();
   await expect(video).toBeVisible();
+  await expect(demo.getByRole("link", { name: /공동 실습부터 보기/ })).toHaveAttribute(
+    "href", "/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4#t=155",
+  );
   await video.evaluate((v: HTMLVideoElement) => v.play());
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth))
@@ -83,17 +86,17 @@ test("home opens the narrated demo, plays and replays it, and fits a narrow view
     968,
   );
   expect(await video.evaluate((v: HTMLVideoElement) => v.duration)).toBeCloseTo(
-    154.875,
+    245.593,
     1,
   );
   expect(await video.evaluate((v: HTMLVideoElement) => new URL(v.currentSrc).pathname)).toBe(
-    "/static/media/blockchain-practice-demo-sunhi-20261211.mp4",
+    "/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4",
   );
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.5);
   await video.evaluate((v: HTMLVideoElement) => v.pause());
-  const ranged = await page.request.get("/static/media/blockchain-practice-demo-sunhi-20261211.mp4", {
+  const ranged = await page.request.get("/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4", {
     headers: { Range: "bytes=0-1023" },
   });
   expect(ranged.status()).toBe(206);
