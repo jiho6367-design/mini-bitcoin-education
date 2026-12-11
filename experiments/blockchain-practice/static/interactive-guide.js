@@ -132,13 +132,13 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
     position();
   }
 
-  function show(value) {
+  function show(value, moveFocus = true) {
     open = value;
     if (!manual) {
       try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch {}
     }
     update(active);
-    (value ? close : manual ? toggle : reopen).focus({preventScroll:true});
+    if (moveFocus) (value ? close : manual ? toggle : reopen).focus({preventScroll:true});
   }
   const toggleClick = () => show(!open);
   toggle.addEventListener("click", toggleClick);
@@ -162,7 +162,7 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
   window.addEventListener("resize", position);
   viewport?.addEventListener("resize", position);
   viewport?.addEventListener("scroll", position);
-  return {update, position, destroy() {
+  return {update, position, close() { show(false, false); }, destroy() {
     highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
     [card,ring,pointer,reopen].forEach(el => el.remove());
     leave?.remove();

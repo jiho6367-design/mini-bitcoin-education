@@ -1838,6 +1838,8 @@ $("#practice-new").addEventListener("click", () =>
           );
           clearTransient();
           model.node = "A";
+          interactiveGuide?.close?.();
+          setPage("home");
           await refreshAll();
           notice("새 실습 준비 완료", "success");
         },

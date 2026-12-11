@@ -153,6 +153,8 @@ test("a guided tour can pause for local help and resume from the actual exercise
   await page.getByTestId("practice-new").click();
   await page.locator("#confirm-cancel").click();
   await expect(page.locator("#practice-label")).toHaveText(practice);
+  await expect(page).toHaveURL(/#network$/);
+  await expect(guide(page)).toBeVisible();
   await guide(page).getByRole("button", { name: "현재 실습 계속 보기" }).click();
   await expect(guide(page)).not.toContainText("정석 실습 완료");
   await expect(guide(page).getByRole("button", { name: "정석 따라 하기" })).toBeVisible();
@@ -163,5 +165,11 @@ test("a guided tour can pause for local help and resume from the actual exercise
   await page.getByTestId("practice-new").click();
   await page.locator("#confirm-accept").click();
   await expect(page.locator("#practice-label")).not.toHaveText(practice);
+  await expect(page).toHaveURL(/#home$/);
+  await expect(nav(page, "home")).toHaveAttribute("aria-current", "page");
+  await expect(guide(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".guide-anchor")).toHaveCount(0);
+  await toggle(page).click();
   await expect(guide(page).getByRole("button", { name: "정석 따라 하기" })).toBeVisible();
 });
