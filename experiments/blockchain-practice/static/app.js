@@ -588,10 +588,14 @@ function renderGuide() {
       jobIsActive(model.mining)
         ? model.mining.status === "paused"
           ? "표본을 비교하거나 계산을 이어가세요"
-          : "일시정지하면 표본을 비교할 수 있습니다"
-        : model.mining?.status === "found"
-          ? "다른 노드의 블록 반영 상태를 확인하세요"
-          : "한 번 계산하거나 느린 실행을 시작하세요",
+          : model.looping
+            ? "일시정지하면 표본을 비교할 수 있습니다"
+            : "‘계속 계산’을 눌러 채굴을 이어가세요"
+        : hasPending
+          ? "대기 거래를 블록에 기록하려면 ‘연속 실행’을 누르세요"
+          : model.mining?.status === "found"
+            ? "다른 노드의 블록 반영 상태를 확인하세요"
+            : "한 번 계산하거나 느린 실행을 시작하세요",
       "해시 앞의 0 개수가 목표 난이도입니다",
       model.mining?.status === "found" ? "network" : "mining",
       model.mining?.status === "found" ? "노드 비교 →" : "계산하기 →",

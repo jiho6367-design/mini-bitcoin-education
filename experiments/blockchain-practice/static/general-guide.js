@@ -16,7 +16,7 @@ export function mountGeneralGuide(model) {
   const controls = document.createElement("div");
   controls.className = "general-guide-controls";
   controls.innerHTML = `
-    <button type="button" class="secondary" data-tour>일반 실습</button>
+    <button type="button" class="secondary" data-tour>정석 따라가기</button>
     <button type="button" class="secondary" data-read hidden>확인 위치 보기</button>
     <button type="button" class="secondary" data-reviewed hidden>확인했어요</button>
     <button type="button" class="secondary" data-stay hidden>현재 실습 계속 보기</button>
@@ -121,7 +121,7 @@ export function mountGeneralGuide(model) {
   function miningStep(fromTour = false) {
     if (model.miningView === "compare") {
       if (fromTour && !hasWork())
-        return action("mining", "#mining-view-single", "일반 실습에서는 한 노드에서 블록을 채굴해 볼게요.");
+        return action("mining", "#mining-view-single", "정석 따라가기에서는 한 노드에서 블록을 채굴해 볼게요.");
       if (model.comparison?.status === "found")
         return read("mining", "#comparison-result", "Node " + model.comparison.winner + "가 먼저 찾았어요. 각 노드에 블록이 전달됐는지 확인하세요.");
       if (model.comparisonLooping)
@@ -261,7 +261,7 @@ export function mountGeneralGuide(model) {
       case "chain": return chainStep();
       case "network": return networkStep();
       case "events": return action("events", "#events-filter", "거래·채굴·검증 실패·동기화 중 보고 싶은 기록 유형을 고르세요.");
-      default: return message("‘일반 실습’을 눌러 순서대로 진행하거나, ‘다른 도움 보기’에서 시작할 작업을 고를 수 있어요.");
+      default: return message("‘정석 따라가기’를 눌러 순서대로 진행하거나, ‘다른 도움 보기’에서 시작할 작업을 고를 수 있어요.");
     }
   }
 
@@ -312,9 +312,13 @@ export function mountGeneralGuide(model) {
 
   // Derive the next tour step from the current practice, including work done outside the guide.
   function tourStep() {
+    if (model.tamper?.status === "running") return chainStep();
+    if (hasWork())
+      return model.page === "mining" ? miningStep(true)
+        : go("mining", "채굴 탭에서 현재 계산 상태를 확인하세요.");
     if (tourRecovery && nodes().some((node) => node.id === tourRecovery && node.valid)) {
       return model.page === "network"
-        ? { ...read("network", nodeCard(tourRecovery) + " dd.mono", "복구한 노드의 끝 블록 해시를 다른 노드와 비교해 보세요.", "일반 실습 · 결과 확인"), finishTour: true }
+        ? { ...read("network", nodeCard(tourRecovery) + " dd.mono", "복구한 노드의 끝 블록 해시를 다른 노드와 비교해 보세요.", "정석 따라가기 · 결과 확인"), finishTour: true }
         : go("network", "복구를 마쳤어요. 노드·동기화에서 끝 블록 해시를 비교해 보세요.");
     }
     if (model.chain?.valid === false) return tourFailure ? recoverChain() : chainStep();
@@ -355,8 +359,9 @@ export function mountGeneralGuide(model) {
 
   function render() {
     if (practice !== model.practice?.id) {
+      // The first load can finish after the user has already started the guide.
+      if (practice !== undefined) reset();
       practice = model.practice?.id;
-      reset();
     }
     if (lastPage !== model.page) {
       if (model.page !== "chain") blockReview = undefined;
@@ -389,9 +394,9 @@ export function mountGeneralGuide(model) {
     else if (picked) step = picked;
     else if (model.pending && !hasWork()) step = message("요청을 처리하고 있어요. 완료되면 현재 상태를 보여드릴게요.");
     else if (tour === "complete")
-      step = { title: "일반 실습 완료", text: "지금 만든 기록을 더 살펴보거나, 빈 실습에서 다시 시작할 수 있어요." };
+      step = { title: "정석 따라가기 완료", text: "지금 만든 기록을 더 살펴보거나, 빈 실습에서 다시 시작할 수 있어요." };
     else if (tour === "new")
-      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 ‘시작하기’ 화면에서 새 실습을 시작해요."), title: "일반 실습 완료" };
+      step = { ...action(model.page, "#practice-new", "상단 ‘새 실습’을 누르고 확인하면 ‘시작하기’ 화면에서 새 실습을 시작해요."), title: "정석 따라가기 완료" };
     else step = failureStep() ?? (tour === "active" ? tourStep() : contextStep());
     if (step.selector && !$(step.selector)?.getClientRects().length && step.page && step.page !== model.page) {
       step = { ...step, selector: tab(step.page), point: true };
@@ -404,7 +409,7 @@ export function mountGeneralGuide(model) {
     }
     tourButton.hidden = finishing;
     if (!finishing)
-      tourButton.textContent = step.finishTour ? "일반 실습 마치기" : { off: "일반 실습", active: "상황별 도움", paused: "일반 실습 이어서" }[tour];
+      tourButton.textContent = step.finishTour ? "정석 따라가기 마치기" : { off: "정석 따라가기", active: "상황별 도움", paused: "정석 따라가기 이어서" }[tour];
     stay.hidden = !finishing;
     newPractice.hidden = tour !== "complete";
     newPractice.disabled = !model.serverReady || Boolean(model.pending);
@@ -413,7 +418,7 @@ export function mountGeneralGuide(model) {
     if (tour === "active" && step.page) nextTourPage = step.page;
     previousStep = step;
     display.update({ ...step, key: model.page + ":" + model.node + ":" + step.selector + ":" + step.title,
-      title: step.title ?? (tour === "active" ? "일반 실습" : "실습 가이드") });
+      title: step.title ?? (tour === "active" ? "정석 따라가기" : "실습 가이드") });
   }
 
   tourButton.addEventListener("click", () => {

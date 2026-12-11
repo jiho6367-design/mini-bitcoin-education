@@ -37,6 +37,7 @@ COOKIE_PATTERNS = {
 }
 HTML_ENTRIES = frozenset(("/", "/basic", "/advanced", "/index.html",
                           "/hashcash", "/hashcash/", "/architecture"))
+BASIC_TABS = ("#home", "#wallet", "#transaction", "#mempool", "#mining", "#chain", "#network", "#events")
 
 
 class TransferError(Exception):
@@ -244,6 +245,20 @@ def register_site_transfer(app):
 
     @bp.get("/begin")
     def begin():
+        settings = _settings(app)
+        _require_host(settings.new)
+        target = _safe_next(request.args.get("next", "/"))
+        tabs = BASIC_TABS if urlsplit(target).path in ("/", "/basic", "/index.html") else ()
+        # The browser keeps the fragment across redirects, but the export form POST loses it.
+        script = f"""const target={_script_json(target)};
+const tabs={_script_json(tabs)};
+const hash=location.hash;
+const next=!target.includes('#') && tabs.includes(hash) ? target+hash : target;
+location.replace('/_site-transfer/start?'+new URLSearchParams({{next}}));"""
+        return _html("실습 주소 확인 중", script)
+
+    @bp.get("/start")
+    def start():
         settings = _settings(app)
         _require_host(settings.new)
         target = _safe_next(request.args.get("next", "/"))

@@ -219,7 +219,7 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
   await expect(verifiedBlock.locator(".check-badges span")).toHaveText([
     "✓ 해시", "✓ Merkle", "✓ PoW", "✓ 연결", "✓ 거래",
   ]);
-  await page.getByRole("button", { name: "검사 안내 보기 →" }).click();
+  await page.locator("#chain-validation-guide summary").click();
   await expect(page.getByText("다섯 검사 읽기.", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

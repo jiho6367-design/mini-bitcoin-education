@@ -66,7 +66,7 @@ class SiteTransferTests(unittest.TestCase):
         self.source.set_cookie(APP_COOKIES[1], self.owner, domain="old.example", httponly=True, secure=True)
 
     def start(self, target="/?classroom=join&room=V5JHT522"):
-        begin = self.target.get("/_site-transfer/begin?" + urlencode({"next": target}), base_url=NEW)
+        begin = self.target.get("/_site-transfer/start?" + urlencode({"next": target}), base_url=NEW)
         self.assertEqual(begin.status_code, 302)
         parsed = urlsplit(begin.location)
         self.assertEqual(parsed.scheme + "://" + parsed.netloc, OLD)
@@ -226,7 +226,7 @@ class SiteTransferTests(unittest.TestCase):
     def test_existing_new_site_marker_and_identity_are_not_overwritten(self):
         self.seed_source()
         self.target.set_cookie(COMPLETE_COOKIE, "1", domain="new.example")
-        response = self.target.get("/_site-transfer/begin?next=/basic", base_url=NEW)
+        response = self.target.get("/_site-transfer/start?next=/basic", base_url=NEW)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.location, "/basic")
         self.assertEqual(self.primary.extensions["site_transfer_nonces"].items, {})
@@ -248,6 +248,21 @@ class SiteTransferTests(unittest.TestCase):
         moved = self.source.get("/basic?node=A", base_url=OLD)
         self.assertEqual(moved.status_code, 302)
         self.assertEqual(parse_qs(urlsplit(moved.location).query)["next"], ["/basic?node=A"])
+
+    def test_first_visit_captures_a_basic_tab_before_the_cross_site_post(self):
+        entry = self.target.get("/basic?node=A", base_url=NEW)
+        capture = self.target.get(entry.location, base_url=NEW)
+        self.assertEqual(capture.status_code, 200)
+        body = capture.get_data(as_text=True)
+        self.assertIn("location.hash", body)
+        self.assertIn('const target="/basic?node=A"', body)
+        self.assertIn('"#mining"', body)
+        self.assertIsNone(self.target.get_cookie(NONCE_COOKIE, domain="new.example", path="/_site-transfer"))
+        self.secure_headers(capture)
+        _, _, fields = self.start("/basic?node=A#mining")
+        response = self.accept(fields)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('location.replace("/basic?node=A#mining")', response.get_data(as_text=True))
 
     def test_old_mode_never_constructs_a_database_and_old_api_requests_cannot_write(self):
         original_import = builtins.__import__
