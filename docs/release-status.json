@@ -7,7 +7,7 @@
   "app_version": "3.0.0",
   "education_engine_version": "3.2.0",
   "legacy_root_react_version": "1.1.0",
-  "deployed_app_commit": "c2720fbc2985ed97a48e990a629cee66b54f68e6",
+  "deployed_app_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
   "public_url": "https://blockchain-practice.onrender.com",
   "hosting": {
     "primary_service": "blockchain-practice",
@@ -44,6 +44,18 @@
     "sha256": "1B8ABAABDC8E76A843909AD0FE86BFEDCC93E753E013606DF8CBBC6B6CE8BDDE"
   },
   "verification": {
+    "source_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
+    "live_asset_bytes_matched": [
+      "/static/app.js",
+      "/static/basic-guide.js",
+      "/static/index.html"
+    ],
+    "live_health_status": 200,
+    "production_restart": "success",
+    "postgres_restart": "success",
+    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48834865731"
+  },
+  "previous_ui_verification": {
     "source_commit": "c2720fbc2985ed97a48e990a629cee66b54f68e6",
     "live_asset_bytes_matched": [
       "/static/style.css",
@@ -87,6 +99,13 @@
       "기초 실습",
       "넌스 찾기"
     ],
+    "basic_practice": {
+      "learner_wallet_limit": 2,
+      "show_wallet_counts_by_type": true,
+      "simultaneous_mining_nodes_limit": 1,
+      "disconnect_allowed": false,
+      "reconnect_existing_offline_node": true
+    },
     "classroom_learning_outcomes": "미측정"
   },
   "previous_release_2026_11_20": {

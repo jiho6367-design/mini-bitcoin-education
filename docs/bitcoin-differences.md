@@ -1,6 +1,6 @@
 # 블록체인 실습실과 실제 Bitcoin의 차이
 
-운영 코드 `c2720fb`의 세 실습을 비교합니다. **기초 실습은 계정 잔액·거래 순번**, **공동 실습은 교육용 UTXO**, **넌스 찾기는 독립 해시 탐색**을 사용합니다 이 셋의 코인과 결과는 서로 합쳐지지 않습니다 이전 개인 React 앱의 비교표는 [보존한 원문](archive/personal-react/docs/bitcoin-differences.md)에 있습니다
+팀 브랜치 `blockchain-practice`가 제공하는 세 실습을 비교합니다. **기초 실습은 계정 잔액·거래 순번**, **공동 실습은 교육용 UTXO**, **넌스 찾기는 독립 해시 탐색**을 사용합니다. 각 실습은 자체 기록으로 관리됩니다. [배포 상태 기록](release-status.json) · [초기 개인 React 앱의 비교표](archive/personal-react/docs/bitcoin-differences.md)
 
 ## 공통으로 관찰하는 개념
 

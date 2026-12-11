@@ -1,6 +1,15 @@
 # 블록체인 실습실 검증 기록
 
-## 2026-12-12 운영 파일 대조
+## 2026-12-12 평가 모드 운영 확인
+
+| 대상 | 확인한 결과 |
+| --- | --- |
+| 운영 배포 `48fde92` | Render에서 Live 상태를 확인했습니다. 운영의 `/static/app.js`, `/static/basic-guide.js`, `/static/index.html`이 저장소 파일과 바이트 단위로 일치했고, `/api/health`와 `/api/education/health`는 HTTP 200을 반환했습니다. |
+| 지갑 구분 표시 `48fde92` | 운영 평가 화면에서 종류별 개수를 확인했습니다. 별도 평가 회차에서는 Chrome·Edge 양쪽에서 학습용 지갑 수가 0→1→2로 갱신되고, 기본 노드 지갑 수가 3으로 따로 표시됐습니다. [평가 지갑 화면](screenshots/assessment-wallet-count.png) |
+| 평가용 실습 제한 `6ae38b3` | 서버·브라우저 검사로 세 번째 지갑 생성과 다중 노드 채굴, 오프라인 전환을 막고 기존에 분리된 노드를 재연결할 수 있음을 확인했습니다. 별도 장부를 사용했습니다. [채굴 화면](screenshots/assessment-single-node-mining.png) · [재연결 화면](screenshots/assessment-reconnect-node.png) |
+| 컨테이너·저장 | 두 커밋 모두 `production-restart`와 `postgres-restart` 작업을 통과했습니다. [지갑 구분 표시 CI](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48834865731) · [평가용 실습 제한 CI](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48832846409) |
+
+## 2026-12-12 이전 배포 파일 대조
 
 | 대상 | 확인한 결과 |
 | --- | --- |
@@ -11,6 +20,8 @@
 | 직전 실습 가이드 수정 | `4c570c4`에서 Chrome 25건·Edge 25건이 통과했습니다. 로컬 Python 검사는 253건 중 234건 통과로, PostgreSQL 연결 조건이 필요한 19건을 건너뛰었습니다. 같은 커밋의 PostgreSQL을 연결한 별도 재시작 검사도 통과했습니다. [GitHub Actions 실행 48786579213](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48786579213) |
 
 팀원 예비 평가는 기초 실습과 넌스 찾기를 대상으로 합니다. 학생 점수와 편의성 응답은 운영자 화면에서 제출·채점된 표본으로 집계합니다. 위의 기능 검사 수는 학습 효과 표본에 포함하지 않습니다.
+
+![12월에 다시 캡처한 운영 기초 실습의 시작 화면](screenshots/current-live-home.jpg)
 
 ## 2026-11-17 운영 배포 검사
 
@@ -67,9 +78,6 @@ DB 연결값·접속 키·실제 쿠키·개별 장부·개인 상태 파일은 
 - SHA-256: `1A2FFD7F97FABEC118394A9D9CE1C4AB571725425716E77CC4F1325A84AD3E62`
 - 앱의 시작하기에서 접힌 **시연 영상 보기**로 제공, 기본 `preload=none`과 자동 재생 없음
 - 앞선 영상 삽입 검증에서 실제 재생·부분 요청·모바일 390px·접기와 화면 이동 시 일시정지를 확인
-- 아래 캡처는 현재 배포 코드 `9fca791`의 실제 시작 화면이며 옛 개인 모델의 캡처와 구분
-
-![현재 운영 시작 화면](screenshots/current-live-home.jpg)
 
 ## 로컬 재현 명령
 

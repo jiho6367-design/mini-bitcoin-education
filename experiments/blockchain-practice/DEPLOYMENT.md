@@ -4,7 +4,7 @@
 
 ## 운영 구성과 배포 기준
 
-기초 화면의 CSS와 JavaScript, 실습 가이드 JavaScript를 운영 주소에서 읽어 `c2720fb`의 파일과 대조했습니다. 해당 커밋의 [컨테이너·PostgreSQL 재시작 검사](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48788816277)도 통과했습니다. Render 자동 배포는 꺼져 있습니다. 기존 서비스를 수동 배포하고 앱 상태는 `/api/education/health`에서 확인합니다. [운영 확인 기록](../../docs/test-results.md)
+Render 자동 배포는 꺼져 있습니다. 기존 서비스에 `blockchain-practice` 브랜치의 앱 커밋을 지정해 수동 배포합니다. 앱 상태는 `/api/health`와 `/api/education/health`에서 확인합니다. 확인한 운영 파일과 재시작 검사 결과는 해당 커밋에 연결해 기록합니다. [배포 상태 기록](../../docs/release-status.json) · [운영 확인 기록](../../docs/test-results.md)
 
 아래 두 무료 서비스는 이미 생성돼 운영 중입니다 기존 서비스를 재배포하며 새 Render 서비스·Neon 프로젝트·유료 디스크를 만들 필요가 없습니다
 
