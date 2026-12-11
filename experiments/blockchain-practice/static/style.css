@@ -1290,6 +1290,19 @@ td strong {
   background: currentColor;
   border-radius: 50%;
 }
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+  .block-card .chain-hash,
+  .block-card .reason {
+    font-size: 12px;
+  }
+
+  #chain-status .status-chip,
+  .check-badges span,
+  .network-card dd:is(.mono, .ok, .bad) {
+    font-size: 13px;
+  }
+}
+
 .readable-list {
   font-size: 13px;
   line-height: 2.2;

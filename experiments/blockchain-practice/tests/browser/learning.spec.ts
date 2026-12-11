@@ -277,6 +277,51 @@ test("wallet → invalidate changed draft → sign → mine updates all nodes", 
   expect(errors).toEqual([]);
 });
 
+test("PC verification text stays readable and full hashes wrap in split windows", async ({ page, browser, baseURL }) => {
+  await openPractice(page);
+  await mine(page, 1);
+  const sections = [
+    { tab: "chain", hash: ".chain-hash", result: "#chain-status .status-chip", pc: "12px", mobile: "10px" },
+    { tab: "network", hash: ".network-card dd.mono", result: ".network-card dd.ok", pc: "13px", mobile: "11px" },
+  ];
+  for (const section of sections) {
+    await navigate(page, section.tab);
+    await expect(page.locator(section.result).first()).toHaveCSS("font-size", "13px");
+    for (const width of [960, 901, 900, 768, 683, 640]) {
+      await page.setViewportSize({ width, height: 900 });
+      const hashes = page.locator(section.hash).filter({ hasText: /^[0-9a-f]{64}$/ });
+      expect(await hashes.count()).toBeGreaterThan(1);
+      await expect(hashes.first()).toHaveCSS("font-size", section.pc);
+      const allHashesFit = await hashes.evaluateAll((elements) => elements.every((element) => {
+        const bounds = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = Array.from(range.getClientRects());
+        return lines.length > 0 && lines.every((line) =>
+          line.left >= bounds.left - 1 && line.right <= bounds.right + 1 &&
+          line.right <= document.documentElement.clientWidth + 1 &&
+          line.top >= bounds.top - 1 && line.bottom <= bounds.bottom + 1);
+      }));
+      expect(allHashesFit, section.tab + " at " + width + "px").toBe(true);
+    }
+  }
+  const context = await browser.newContext({ baseURL, isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
+  try {
+    const phone = await context.newPage();
+    await openPractice(phone);
+    for (const width of [844, 390]) {
+      await phone.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+      for (const section of sections) {
+        await phone.goto("/basic#" + section.tab);
+        await expect(phone.locator(section.hash).first()).toHaveCSS("font-size", section.mobile);
+        await expect(phone.locator(section.result).first()).toHaveCSS("font-size", "11px");
+      }
+    }
+  } finally {
+    await context.close();
+  }
+});
+
 test("an offline miner keeps its block local until other nodes synchronize", async ({
   page,
 }) => {

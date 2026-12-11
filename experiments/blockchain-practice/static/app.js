@@ -904,10 +904,10 @@ function renderChain() {
       ${surveyEvidence && block.reasons?.length ? `<figure class="survey-reason"><figcaption>실패 이유</figcaption><p class="reason survey-evidence-callout" data-failure-reasons>${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
       ${generalEvidence && block.reasons?.length ? `<figure class="general-failure-reason" data-failure-reasons><figcaption>실패 이유</figcaption><p class="reason">${block.reasons.map((reason) => esc(uiMessage(reason))).join("<br>")}</p></figure>` : ""}
       <dl>
-        <dt>블록 해시</dt><dd>${esc(block.hash)}</dd>
-        <dt>앞 블록 해시</dt><dd>${esc(block.previous_hash)}</dd>
-        ${previous ? `<dt>앞 블록에 저장된 해시</dt><dd>${esc(previous.hash)}</dd>` : ""}
-        <dt>Merkle Root</dt><dd>${esc(block.merkle_root)}</dd>
+        <dt>블록 해시</dt><dd class="chain-hash">${esc(block.hash)}</dd>
+        <dt>앞 블록 해시</dt><dd class="chain-hash">${esc(block.previous_hash)}</dd>
+        ${previous ? `<dt>앞 블록에 저장된 해시</dt><dd class="chain-hash">${esc(previous.hash)}</dd>` : ""}
+        <dt>Merkle Root</dt><dd class="chain-hash">${esc(block.merkle_root)}</dd>
         <dt>Nonce · 난이도</dt><dd>${number(block.nonce)} · ${number(block.difficulty)}</dd>
       </dl>
       ${block.transactions.length ? `<details><summary>거래 ${block.transactions.length}개 보기</summary>
