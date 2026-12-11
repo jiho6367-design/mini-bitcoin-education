@@ -14,7 +14,7 @@
 | [공동 실습](https://blockchain-practice.onrender.com/?classroom=join) | 같은 방에 들어가 A·B·C 역할을 고르고, UTXO 거래를 만들고 채굴·검증합니다. |
 | [넌스 찾기](https://blockchain-practice.onrender.com/hashcash) | 같은 메시지에 난이도를 달리 적용해 접속 기기의 CPU·GPU에서 SHA-256 탐색을 실행하고 결과를 검증합니다. |
 
-일반 실습은 공개 사이트에서 바로 열 수 있습니다. 링크를 받은 평가 참가자는 웹 예비 평가에서 사전 문항, 기초 실습, 넌스 찾기, 사후 문항과 편의성 설문을 순서대로 진행합니다. [예비 평가 진행 방식](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/assessment.md)
+일반 실습은 공개 사이트에서 바로 열 수 있습니다. 링크를 받은 평가 참가자는 웹 예비 평가에서 사전 문항, 기초 실습, 넌스 찾기, 사후 문항과 편의성 설문을 순서대로 진행합니다. 평가용 기초 실습에서는 학습용 지갑을 두 개까지 만들고 한 번에 한 노드에서 채굴합니다. [평가 화면과 운영자 테스트 안내](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/assessment.md)
 
 ## 구현과 운영
 
