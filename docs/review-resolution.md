@@ -1,6 +1,6 @@
 # 블록체인 실습실 검토 반영 기록
 
-2026-11-17 기준 `blockchain-practice` 팀 앱의 구현·문서 정합성을 정리합니다 2026-09-30 개인 React 앱 검토보고서의 F-01~G-05 기록은 [당시 원문](archive/personal-react/docs/review-resolution.md)에 보존했습니다 아래 표는 그 지적의 교육적 목적을 현재 팀 앱에서 어떻게 다루는지 설명하며 과거 검사 결과를 현재 실행 결과로 바꾸지 않습니다
+2026년 11월 17일의 팀 앱 검토에 12월 웹 예비 평가와 화면 안내 변경을 반영했다. F-01~G-05는 9월 30일 개인 React 앱 검토에서 제기한 학습 흐름과 관찰에 관한 항목이다. [당시 검토 기록](archive/personal-react/docs/review-resolution.md)
 
 ## 학습 흐름과 관찰
 
@@ -12,7 +12,7 @@
 | G-01 · 자동 진행으로 관찰을 놓치지 않기 | 공동 실습은 자동 전달 상태를 표시하고 수동 전달도 지원 기초·공동 가이드의 화면 이동 자체는 거래·채굴을 실행하지 않음 | `frontend/src/ui/ClassroomApp.tsx`, `education_engine/service/classroom.py` |
 | G-02 · 실제 채굴 표본 표시 | 한 번 계산·연속 계산·일시정지와 실제 Nonce·해시·횟수를 관찰 첫 시도 성공도 그대로 인정 | `node.py`, `education_engine/core/mining.py`, `tests/test_basic_mining_comparison.py` |
 | G-03 · 예약·소비·거스름돈 설명 | 공동 카드가 확정 잔액·사용 가능·예약·보상 성숙 대기를 구분 초기 100 입력에서 송금 10·수수료 1·거스름돈 89 관계 설명 | `education_engine/core/transaction.py`, `frontend/src/ui/ClassroomApp.tsx`, `tests/test_education_core.py` |
-| G-04 · 따라가기 가이드 | 기초의 6단계 안내와 공동의 쉬운 실습·자동 완료 체크·다음 동작 표시를 제공 퀴즈·학습자 채점은 미구현 | `static/index.html`, `frontend/src/ui/ClassroomApp.tsx`, `frontend/src/ui/teamGuideProgress.test.ts` |
+| G-04 · 따라가기 가이드 | 기초의 6단계 안내와 공동의 쉬운 실습·완료 체크를 제공한다. 별도 웹 예비 평가에서 기초·넌스의 사전·사후 답안을 채점한다. | `static/index.html`, `frontend/src/ui/ClassroomApp.tsx`, `frontend/src/ui/teamGuideProgress.test.ts` |
 | G-05 · 비교 실험 | 기초에 A/B/C 세 노드 실제 채굴 비교, 별도 넌스 찾기에 장치별 계산과 결과 이력 제공 통계 연구나 항상 더 빠른 GPU를 보장하는 기능은 아님 | `tests/test_basic_mining_comparison.py`, `frontend/src/hashcash/runner.ts` |
 
 기초는 계정·거래 순번, 공동 실습은 UTXO를 사용하므로 모든 화면에 UTXO 설명을 적용하지 않습니다 서명·접수·채굴·전파를 각각 관찰하며 단순히 탭을 열었다는 이유로 실제 작업을 완료 처리하지 않습니다
@@ -46,6 +46,12 @@
 
 ## 남은 범위
 
-사용자 대상 교육 효과 연구·채점, 여러 서버의 분산 상태·P2P 통신, 계정 로그인 기반 기기 간 개인 보관함 복구는 구현하지 않았습니다 무료 호스팅의 장기 가용성·대규모 동시 접속·운영자 PostgreSQL 백업 복원 훈련도 기존 기능 검사와 구분합니다
+기초 실습과 넌스 찾기는 30건의 최종 제출로 사전·사후 점수와 사용 편의성을 집계했다. 공동 실습은 학습 효과 평가 계획·미측정이다. 대상 학습자 확대, 여러 서버의 P2P 통신, 장기 운영·대규모 동시 접속·백업 복구는 후속 검증 범위다.
 
 해시·서명·PoW·저장 검사는 실제 계산을 확인하지만 Bitcoin 전체 호환성이나 실제 자산 지갑의 보안을 보증하지 않습니다 운영 절차와 남은 검사는 [배포 안내](../experiments/blockchain-practice/DEPLOYMENT.md)에 남깁니다
+
+## 12월 평가 의견 반영
+
+- **단계별 설명** — 지갑의 시작 코인 확정, 송금 제출과 블록 반영, 변조 검증 실패와 동기화 복구를 실제 메뉴 순서로 안내한다. [기초 검증 화면](screenshots/current-live-basic-validation.jpg) · [학습 평가 절차](assessment.md)
+- **학습 효과와 사용 편의성** — 기초·넌스의 사전·사후 점수와 1~5점 편의성 응답을 실습별로 제시했다. [보고서 표 8·9](final-report.md#학습-효과와-사용-편의성-예비-평가)
+- **구성도와 메뉴 설명** — 참가자 평가 탭, 별도 실습 탭, API와 저장소의 관계를 문서화했다. [평가 시스템 구성도](assessment.md#평가-시스템-구성) · [실습 메뉴 안내](user-guide.md)

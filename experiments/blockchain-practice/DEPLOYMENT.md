@@ -1,8 +1,10 @@
 # 블록체인 실습실 배포 안내
 
-팀 전용 브랜치 `blockchain-practice`을 **Render Free + Neon Free**로 배포했습니다. 공개 주소는 **https://blockchain-practice.onrender.com**입니다. Flask·실시간 연결은 Render, 기초·통합·공동 기록과 소유자 정보는 Neon PostgreSQL에 저장합니다. 로컬 실행은 기존 SQLite를 사용합니다. 실제 HTTPS/WSS와 Render 재시작 뒤 복원을 확인했으며 결과는 검증 기록에 있습니다.
+팀 전용 브랜치 `blockchain-practice`을 **Render Free + Neon Free**로 배포했습니다. 공개 주소는 **https://blockchain-practice.onrender.com**입니다. Flask·실시간 연결은 Render, 기초·공동 장부, 평가 응답·평가용 장부와 소유자 정보는 Neon PostgreSQL에 저장합니다. 로컬 실행은 기존 SQLite를 사용합니다. 실제 HTTPS/WSS와 Render 재시작 뒤 복원을 확인했으며 결과는 검증 기록에 있습니다.
 
-## 현재 운영 상태와 유지보수 기준 (2026-11-17)
+## 운영 구성과 배포 기준
+
+기초 화면의 CSS와 JavaScript, 실습 가이드 JavaScript를 운영 주소에서 읽어 `c2720fb`의 파일과 대조했습니다. 해당 커밋의 [컨테이너·PostgreSQL 재시작 검사](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48788816277)도 통과했습니다. Render 자동 배포는 꺼져 있습니다. 기존 서비스를 수동 배포하고 앱 상태는 `/api/education/health`에서 확인합니다. [운영 확인 기록](../../docs/test-results.md)
 
 아래 두 무료 서비스는 이미 생성돼 운영 중입니다 기존 서비스를 재배포하며 새 Render 서비스·Neon 프로젝트·유료 디스크를 만들 필요가 없습니다
 
@@ -13,7 +15,7 @@
 
 두 서비스 모두 Dockerfile은 `experiments/blockchain-practice/Dockerfile`, 빌드 컨텍스트는 `experiments/blockchain-practice`, Root Directory는 빈 값입니다 2026-11-17에는 두 서비스가 같은 `9fca79179e4f93cfbde089dfb24d043aa9a8b952` 커밋으로 Live임을 확인했습니다 브랜치·폴더 이름만 정리했으며 기존 무료 플랜·주소·DB·환경 변수 값·쿠키·브라우저 저장 키를 유지했습니다
 
-이 배포의 [GitHub CI 43961448887](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/43961448887)은 로컬 볼륨 재시작과 PostgreSQL 재시작 검사 모두 성공했습니다 배포 전후 READ ONLY 감사에서 기초 10개·교육 실습 36개·이벤트 1,803개·소유권 30개·팀 링크 6개·참여자 12명의 전체 저장 행이 동일했습니다 기존 공동 코드 `V5JHT522`의 장부와 이벤트 835개도 유지됐습니다 이 집계는 해당 배포 시점의 보존 근거입니다
+이 배포의 [GitHub CI 43961448887](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/43961448887)은 로컬 볼륨 재시작과 PostgreSQL 재시작 검사 모두 성공했습니다 배포 전후 READ ONLY 감사에서 기초 10개·교육 실습 36개·이벤트 1,803개·소유권 30개·팀 링크 6개·참여자 12명의 전체 저장 행이 동일했습니다 기존 공동 실습의 장부와 이벤트 835개도 유지됐습니다 이 집계는 해당 배포 시점의 보존 근거입니다
 
 유지보수 시 두 서비스의 위 소스 경로를 확인하고, primary만 기존 Neon 연결·`team` 접두어를 이어 사용하게 둡니다 기존 `TEAM_DATABASE_URL`, `TEAM_TEACHER_SECRET`, 소유 쿠키 서명 키와 두 서비스의 동일한 `TEAM_SITE_TRANSFER_KEY`를 새로 생성하거나 초기화하지 않습니다 legacy를 일반 실습 서버로 되돌리지 않습니다
 
@@ -21,7 +23,7 @@
 
 사이트명은 **블록체인 실습실**, 현재 실습 서비스명은 `blockchain-practice`입니다 기존 `kakao-team-flask.onrender.com` 호스트는 `blockchain-practice-legacy` 무료 서비스에서 접속 정보를 이전하는 용도로 유지합니다 주소를 바꿀 때 현재 primary를 별도로 생성했으며, 지금은 위 두 기존 서비스를 유지합니다
 
-새 서비스만 기존 Neon 데이터베이스·`team` 스키마·소유 쿠키 서명 키·공동 방 코드 `V5JHT522`를 이어 사용합니다 이전 서비스는 `TEAM_SITE_MODE=transfer`로 실행하며 Flask 저장소·실습 실행기·PostgreSQL 쓰기 소유권을 생성하지 않습니다 같은 DB를 두 실습 서버가 동시에 쓰지 않습니다
+새 서비스만 기존 Neon 데이터베이스·`team` 스키마·소유 쿠키 서명 키·기존 공동 방 코드를 이어 사용합니다 이전 서비스는 `TEAM_SITE_MODE=transfer`로 실행하며 Flask 저장소·실습 실행기·PostgreSQL 쓰기 소유권을 생성하지 않습니다 같은 DB를 두 실습 서버가 동시에 쓰지 않습니다
 
 두 서비스에 동일한 `TEAM_SITE_TRANSFER_KEY`(Fernet 키), `TEAM_SITE_PREVIOUS_ORIGIN=https://kakao-team-flask.onrender.com`, `TEAM_SITE_CANONICAL_ORIGIN=https://blockchain-practice.onrender.com`을 설정합니다 새 서비스는 `TEAM_SITE_MODE=primary`, `TEAM_PUBLIC_URL=https://blockchain-practice.onrender.com`을 사용합니다 키는 비공개 환경 변수에만 저장하고 서로 다른 키로 다시 생성하지 않습니다
 
@@ -93,7 +95,7 @@ PostgreSQL은 `team_basic`, `team_education`, `team_control` 스키마로 두 �
 | `KAKAO_PRACTICE_DB` | 기존 기초 DB, 컨테이너 기본 `/data/basic.sqlite3` |
 | `TEAM_EDUCATION_DB` | 통합·공동 DB, 컨테이너 기본 `/data/education.sqlite3` |
 | `TEAM_TEACHER_SECRET` | 운영자가 설정하는 긴 무작위 교사 비밀코드 |
-| `TEAM_SHARED_ROOM_CODE` | 기존 교실을 팀 실습으로 한 번 연결할 정확한 코드, 현재 `V5JHT522` |
+| `TEAM_SHARED_ROOM_CODE` | 기존 교실을 팀 실습으로 이관할 때 그 방의 코드를 설정 |
 | `TEAM_PUBLIC_URL` | 참가 링크·QR에 사용할 외부 HTTPS 주소, 미설정 시 `RENDER_EXTERNAL_URL` |
 | `TEAM_TRUST_PROXY` | 신뢰하는 단일 인입 프록시 뒤에서만 `1`로 설정 |
 | `TEAM_SITE_MODE` | 새 실습 서버는 `primary`, 이전 호스트의 DB 없는 연결 서버는 `transfer` |
@@ -111,7 +113,7 @@ PostgreSQL은 `team_basic`, `team_education`, `team_control` 스키마로 두 �
 
 통합 개인 실습은 서명된 브라우저 소유자 쿠키로 보관함·실행 실습·키 조회를 제한합니다. 공동 수업은 교사 비밀코드와 참가 토큰·역할을 따로 확인합니다. 다른 출처의 변경·WebSocket 연결은 거부합니다. 이는 이메일 계정·조직 로그인이나 기기 간 개인 보관함 동기화 기능을 제공하는 구조는 아닙니다.
 
-팀원은 `/?classroom=join&room=V5JHT522`에서 이름만 입력해 같은 장부에 참여합니다. 비어 있는 A/B/C 역할을 직접 맡고 반납하며 모든 팀원이 채굴·전파를 제어할 수 있습니다. 처음 입장한 사람이 없어도 계속 실습합니다. 일반 팀원에게 다른 사람 퇴출·방 종료·전체 저장 기록 삭제 권한은 주지 않습니다. 기존 교사 모드는 관리자 비밀코드를 가진 사용자를 위해 유지합니다. 루트 `/`와 `/basic`은 같은 기초 실습을 열며 브라우저마다 분리됩니다. 이전 개인 실습·보관함은 `/advanced`에서 호환하고 공개 모드 메뉴에는 표시하지 않습니다. 기존 DB·소유자 쿠키·공동 링크는 그대로 유지합니다.
+팀원은 공동 실습 입구(`/?classroom=join`)에서 방을 만들거나, 방에서 공유받은 참여 링크를 열고 별명을 입력해 같은 장부에 접속합니다. 비어 있는 A/B/C 역할을 직접 맡고 반납하며 모든 팀원이 채굴·전파를 제어할 수 있습니다. 처음 입장한 사람이 없어도 계속 실습합니다. 일반 팀원에게 다른 사람 퇴출·방 종료·전체 저장 기록 삭제 권한은 주지 않습니다. 기존 교사 모드는 관리자 비밀코드를 가진 사용자를 위해 유지합니다. 루트 `/`와 `/basic`은 같은 기초 실습을 열며 브라우저마다 분리됩니다. 이전 개인 실습·보관함은 `/advanced`에서 호환하고 공개 모드 메뉴에는 표시하지 않습니다. 기존 DB·소유자 쿠키·공동 링크는 그대로 유지합니다.
 
 통합 실습은 기본적으로 저장 기록 1브라우저 200개·서버 2,000개, 개인 활성 실습 32개 한도입니다 지갑·블록·대기 거래·메시지에도 상한을 적용하며, 한도에 도달해도 조회·저장·중지·전달·삭제 등의 복구 조작을 유지합니다 팀 공동 실습은 기본 방과 추가 방 3개까지 동시에 활성화하며 방마다 최대 30명이 참여합니다 기존 교사 모드는 한 활성 방을 사용합니다 기초 실습도 저장 수·블록·대기 거래를 제한합니다
 
@@ -127,13 +129,13 @@ PostgreSQL은 `team_basic`, `team_education`, `team_control` 스키마로 두 �
 
 SQLite 로컬 배포는 `python -m education_engine.service.backup`으로 통합 DB의 일관된 온라인 백업을 만들 수 있습니다. 복원 전 서버를 모두 종료하고 `--confirm-server-stopped`를 지정합니다. 기초 DB도 별도로 백업하며, 실행 중인 SQLite 파일을 WAL 파일과 분리해 일반 파일 복사하지 않습니다. **Neon PostgreSQL 배포에는 이 SQLite 백업 명령을 사용하지 않습니다**. PostgreSQL 백업은 Neon의 무료 복구 범위 또는 `pg_dump`로 수행하며 개인정보·교육용 키가 포함된 백업을 공개하지 않습니다.
 
-## 확인 근거와 남은 운영 검사
+## 이전 배포의 확인 근거와 남은 운영 검사
 
-- 현재 수행: Windows 두 엔진 회귀 검사, Chrome·Edge 실습, 실제 Neon PostgreSQL 18 저장 검사, Linux 볼륨 없는 앱 교체·DB 복원, 공개 HTTPS/WSS·보안 쿠키·Render 실제 재시작 후 같은 팀 링크 복원
-- 최신 운영 기준: `9fca791` 두 서비스 Live, CI `43961448887`의 두 재시작 작업 통과, 이름·경로 변경 전후 전체 저장 행 동일
-- 최신 시연 영상: 기초 시작하기의 기본 접힌 영상, 4분 33초·클릭 안내 자막, 공개 MP4 바이트 해시·206 Range·실제 재생 확인
+- 2026-11-17까지 수행: Windows 두 엔진 회귀 검사, Chrome·Edge 실습, 실제 Neon PostgreSQL 18 저장 검사, Linux 볼륨 없는 앱 교체·DB 복원, 공개 HTTPS/WSS·보안 쿠키·Render 실제 재시작 후 같은 팀 링크 복원
+- 2026-11-17 운영 기준: `9fca791` 두 서비스 Live, CI `43961448887`의 두 재시작 작업 통과, 이름·경로 변경 전후 전체 저장 행 동일
+- 당시 시연 영상: 기초 시작하기의 기본 접힌 영상, 4분 33초·클릭 안내 자막, 공개 MP4 바이트 해시·206 Range·실제 재생 확인
 - 남은 범위: 대규모 부하·장기 운영·PostgreSQL 운영자 백업의 별도 복구 훈련
-- Render 서비스 Free, Neon 프로젝트 Free, Render Hobby 청구액 $0.00·결제 카드 없음 확인
+- 당시 확인한 요금 구성은 Render Free와 Neon Free였습니다.
 
 Flask 개발 서버를 운영에 사용하지 않는 원칙은 [Flask 공식 배포 안내](https://flask.palletsprojects.com/en/stable/deploying/), threaded Gunicorn의 WebSocket 구성은 [Flask-Sock 공식 문서](https://flask-sock.readthedocs.io/en/latest/web_servers.html)를 참고했습니다. [Render 디스크 안내](https://render.com/docs/disks)는 기본 파일시스템이 임시이며 영속 디스크가 있는 서비스는 단일 인스턴스로 제한됨을 설명합니다. 플랫폼 요금은 실제 생성 화면에서 다시 확인합니다.
 

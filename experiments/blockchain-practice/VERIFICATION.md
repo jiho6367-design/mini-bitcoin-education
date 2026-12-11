@@ -2,9 +2,13 @@
 
 현재 팀 브랜치는 `blockchain-practice`, 실행 폴더는 `experiments/blockchain-practice`입니다 이전 검증의 브랜치 이름·공개 주소·커밋은 당시의 사실로 보존합니다 폴더·브랜치 이름 변경은 DB·쿠키·브라우저 저장소 키를 바꾸지 않습니다
 
-## 현재 운영 검증 요약 (2026-11-17)
+## 2026-12-12 운영 파일 확인
 
-검증된 운영 소스는 `9fca79179e4f93cfbde089dfb24d043aa9a8b952`이며 브랜치는 `blockchain-practice`, 폴더는 `experiments/blockchain-practice`입니다 **[블록체인 실습실](https://blockchain-practice.onrender.com)**과 이전 주소의 연결 전용 서비스 모두 이 커밋으로 Live임을 확인했습니다 아래 과거 검증은 당시 기록을 그대로 유지하며, 현재 기능과 검사 수는 이 요약을 기준으로 읽습니다
+`blockchain-practice`의 `c2720fb`와 운영 기초 화면의 CSS·JavaScript 및 실습 가이드 JavaScript가 일치했습니다. 교육 상태 API가 앱 3.0.0, 엔진 3.2.0을 반환했습니다. 이 커밋의 [GitHub Actions](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48788816277)에서는 운영 컨테이너와 PostgreSQL 재시작 검사가 모두 통과했습니다. 영상·브라우저·평가 저장 검사의 확인 범위는 [팀 검증 기록](../../docs/test-results.md)에 정리했습니다.
+
+## 2026-11-17 운영 검증
+
+검증된 운영 소스는 `9fca79179e4f93cfbde089dfb24d043aa9a8b952`이며 브랜치는 `blockchain-practice`, 폴더는 `experiments/blockchain-practice`입니다 **[블록체인 실습실](https://blockchain-practice.onrender.com)**과 이전 주소의 연결 전용 서비스 모두 이 커밋으로 Live임을 확인했습니다 아래 수치는 이 커밋에서 수행한 검사 결과입니다.
 
 - Python 총 235개 중 218개 통과·환경 의존 17개 조건부 건너뜀, 실패 없음
 - 프런트 단위 147개·TypeScript·ESLint·운영 빌드, 저장소 루트 lint 통과
@@ -14,7 +18,7 @@
 - 넌스 찾기의 브라우저 CPU·GPU·CPU+GPU와 CPU 자동 전환 유지, Python·C는 선택적 로컬 PC 모드이며 공개 Render에서는 실행하지 않음
 - 같은 무료 서비스·공개 주소·Neon 연결·스키마·쿠키·브라우저 저장 키를 유지한 이름·폴더 정리 배포 확인
 - PostgreSQL을 READ ONLY로 읽은 배포 전후 비교에서 기초 저장 실습 10개·교육 실습 36개·교육 이벤트 1,803개·소유권 매핑 30개·팀 링크 6개·참여자 12명·교육 메타의 전체 행이 정확히 동일함
-- 기존 공동 코드 `V5JHT522`의 실습 ID·장부·이벤트 835개 동일, 기존 브라우저의 기초 실습을 유지한 새 홈·영상 확인
+- 기존 공동 실습의 실습 ID·장부·이벤트 835개 동일, 기존 브라우저의 기초 실습을 유지한 새 홈·영상 확인
 - 이전 호스트는 DB 없는 `transfer` 모드이며 새 주소로 이동, 옛 API는 `410 SITE_MOVED`로 명령 재전송 없이 안내
 
 검증 근거는 로컬 비공개 작업 산출물 `work/team-rename-release/release-proof.json`, `rename-after-proof.json`, `rename-exact-row-proof.json`과 `work/team-demo-release/public-video-proof.json`, `browser-video-proof.json`에 보관합니다 이 경로의 원본 DB 스냅샷·소유 쿠키·비밀값은 Git에 포함하지 않습니다 집계는 해당 배포 시점의 기록이며 이후 정상 실습으로 달라질 수 있습니다 실제 Python·C CUDA 실행과 장기·대규모 부하 검증은 이 결과에 포함하지 않습니다
@@ -152,7 +156,7 @@
 
 운영 코드 `b2314c1f6482c9a7ccc496dff2c911960aef0e0d`의 [무료 Linux 컨테이너 검사](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/43748981699)는 SQLite·PostgreSQL 두 작업 모두 성공했습니다. 실제 서명 송금·채굴, 최초 참가자 이탈, 앱 컨테이너 두 차례 교체, 같은 팀 링크·장부 복원과 이전 권한 거부를 확인했습니다. PostgreSQL 작업은 로컬 디스크 마운트 없이 같은 DB만 사용합니다.
 
-같은 운영 코드를 Render Free에 배포한 뒤 **기존 `V5JHT522` 링크**에서 HTTPS·실제 WSS로 일반 팀원 두 명을 연결했습니다. 최초 참가자가 끊긴 뒤 다른 팀원이 역할을 맡고 공통 조작·저장을 수행했습니다. 업그레이드 전 장부와 코드·실습 ID가 그대로 유지됐습니다. 이어 Render의 Restart service를 실제 실행하고 같은 쿠키의 참가자 ID·원장 유지, 새 실행 ID·토큰 발급, 이전 토큰 거부, 다른 브라우저의 참가자 사칭 거부, 재접속 후 일반 팀원 조작을 확인했습니다. 열어 둔 실제 브라우저도 새로고침 없이 같은 링크에서 연결을 복구했으며 역할은 다시 선택하는 상태였습니다. 원래 장부의 지갑·체인·UTXO·잔액은 바꾸지 않았습니다. Render Free·Neon Free, 카드 미등록·외부 PostgreSQL 구성도 유지했습니다.
+같은 운영 코드를 Render Free에 배포한 뒤 **기존 공동 실습 링크**에서 HTTPS·실제 WSS로 일반 팀원 두 명을 연결했습니다. 최초 참가자가 끊긴 뒤 다른 팀원이 역할을 맡고 공통 조작·저장을 수행했습니다. 업그레이드 전 장부와 코드·실습 ID가 그대로 유지됐습니다. 이어 Render의 Restart service를 실제 실행하고 같은 쿠키의 참가자 ID·원장 유지, 새 실행 ID·토큰 발급, 이전 토큰 거부, 다른 브라우저의 참가자 사칭 거부, 재접속 후 일반 팀원 조작을 확인했습니다. 열어 둔 실제 브라우저도 새로고침 없이 같은 링크에서 연결을 복구했으며 역할은 다시 선택하는 상태였습니다. 원래 장부의 지갑·체인·UTXO·잔액은 바꾸지 않았습니다. Render Free·Neon Free, 카드 미등록·외부 PostgreSQL 구성도 유지했습니다.
 
 검증일: 2026-11-16 (한국 시간). 당시 대상: `codex/kakao-flask-run`의 Flask 앱. 개선 전 기준은 `01b31ad`입니다. 기존 React 앱과 Flask 앱의 버전·실행 경로는 별도로 유지합니다.
 

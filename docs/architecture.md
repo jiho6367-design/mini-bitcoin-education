@@ -1,14 +1,15 @@
 # 블록체인 실습실 설계
 
-2026-11-17 기준 팀 브랜치 `blockchain-practice`의 구조입니다 실행 코드는 `experiments/blockchain-practice/`에 있으며 개인 프로젝트와 독립적으로 운영합니다 이전 React 개인 앱의 설계는 [보존한 원문](archive/personal-react/docs/architecture.md)에 있습니다
+팀 브랜치 `blockchain-practice`의 운영 앱 기준은 `c2720fb`이며 실행 코드는 `experiments/blockchain-practice/`에 있습니다. 이전 개인 React 앱의 설계는 [보존한 원문](archive/personal-react/docs/architecture.md)에 있습니다
 
 ## 화면과 실행 경계
 
 | 화면 | 경로 | 계산·상태의 주체 |
 | --- | --- | --- |
 | 기초 실습 | `/`, `/basic` | Flask의 계정 잔액·거래 순번 모델, 브라우저별 독립 실습 |
-| 공동 실습 | `/?classroom=join&room=…` | Flask 교육 엔진의 UTXO 모델, 방 코드별 공유 장부 |
+| 공동 실습 | `/?classroom=join` | Flask 교육 엔진의 UTXO 모델, 방 코드별 공유 장부 |
 | 넌스 찾기 | `/hashcash` | 접속 기기의 Web Worker·Web Crypto·WebGPU, 브라우저별 결과 기록 |
+| 팀원 예비 평가 | `/assessment/join/<초대코드>`, `/assessment/admin` | 참가자별 응답·평가용 기초 장부, 회차별 제출·채점 |
 | 이전 개인 실습·보관함 | `/advanced` | 팀 앱에 복사한 교육 엔진, 소유자별 접근 제한을 유지하는 호환 경로 |
 
 공개 메뉴는 **기초 실습 · 공동 실습 · 넌스 찾기**입니다 `/advanced`는 메뉴에서 제외했지만 코드·API·저장 기록은 유지합니다 기초와 공동 실습은 거래 형식·서명·발행 규칙이 다른 별도 장부이며 자동 변환하거나 서로 합치지 않습니다
@@ -27,7 +28,10 @@ flowchart TD
   Account --> Store[저장 어댑터]
   Rooms --> Store
   Engine --> Store
-  Store --> SQLite[로컬 · 별도 SQLite 2개]
+  Browser --> Assessment[팀원 평가 · 참가자와 운영자]
+  Assessment --> Survey[응답·채점 및 참가자별 평가용 장부]
+  Survey --> Store
+  Store --> SQLite[로컬 · 용도별 SQLite]
   Store --> Postgres[운영 · Neon PostgreSQL]
   Nonce --> Device[접속 기기의 CPU·GPU]
   Nonce --> History[브라우저 localStorage]
@@ -62,6 +66,10 @@ UTXO 거래는 확정 입력 선택 → 거스름돈·수수료 계산 → 전�
 
 팀원은 별명으로 입장하고 비어 있는 A/B/C 역할을 맡습니다 자기 팀 거래 서명은 대표 권한을 확인하고 채굴·전파 등 공통 조작은 다른 팀원도 실행할 수 있습니다 시작한 사람이나 교사가 접속해 있을 필요는 없습니다 가이드는 현재 선택한 거래·예약 입력·후보·노드별 실제 블록 포함 여부를 읽어 완료와 다음 동작을 표시하며 안내 이동 자체로 거래를 실행하지 않습니다
 
+## 평가 참여와 결과 확인
+
+참가자는 회차 링크에서 별명과 실습 경험을 입력합니다. 같은 난이도 안에서 사전·사후에 다른 A/B 문항지를 받습니다. 사전 답안을 확정한 뒤 별도 탭에서 기초 실습과 넌스 찾기를 수행하고 사후 평가와 편의성 응답을 제출합니다. 일반 실습의 장부와 평가용 장부는 분리하며, 넌스 결과는 평가 서버에서 재검증합니다. 운영자는 제출 답안을 채점하고 입문형·심화형별 사전·사후 점수와 실습별 편의성 응답을 확인합니다. [평가 절차와 채점](assessment.md)
+
 ## 저장과 재접속
 
 | 데이터 | 로컬 기본 | 운영 PostgreSQL |
@@ -69,9 +77,11 @@ UTXO 거래는 확정 입력 선택 → 거스름돈·수수료 계산 → 전�
 | 기초 지갑·거래·체인·자동 저장 실습 | `instance/practices.sqlite3` | `team_basic` |
 | 교육 엔진·공동 방·보관함·참가자 소유 정보 | `instance/education.sqlite3` | `team_education` |
 | 배포 쓰기 권한 제어 | 해당 없음 | `team_control` |
-| 넌스 발견 기록 | 해당 브라우저의 최근 50개 | 서버에 기록하지 않음 |
+| 평가 회차·참가자 응답과 채점 | `assessment.sqlite3` | `team_survey` |
+| 참가자별 평가용 기초 장부 | 기초 DB와 분리된 `*-assessment-lab.sqlite3` | 기초 스키마의 `assessment_practices` 테이블 |
+| 일반 넌스 찾기의 발견 기록 | 해당 브라우저의 최근 50개 | 서버에 기록하지 않음 |
 
-운영은 **Render Free Docker 한 인스턴스 + Neon Free PostgreSQL**입니다 `TEAM_DATABASE_URL` 설정 시 두 장부는 외부 DB를 사용하며 임시 컨테이너 파일을 영속 저장으로 취급하지 않습니다 저장 실패는 성공으로 응답하지 않고 지원하는 변경 경계에서 메모리도 원복합니다 새 배포의 초기화가 성공한 뒤 쓰기 권한을 넘겨받아 이전 프로세스의 낡은 상태 덮어쓰기를 막습니다
+운영은 **Render Free Docker 한 인스턴스 + Neon Free PostgreSQL**입니다 `TEAM_DATABASE_URL` 설정 시 장부와 평가 응답은 외부 DB를 사용하며 임시 컨테이너 파일을 영속 저장으로 취급하지 않습니다 저장 실패는 성공으로 응답하지 않고 지원하는 변경 경계에서 메모리도 원복합니다 새 배포의 초기화가 성공한 뒤 쓰기 권한을 넘겨받아 이전 프로세스의 낡은 상태 덮어쓰기를 막습니다
 
 실행 중인 방과 채굴 스케줄러는 프로세스 메모리에 있으므로 Gunicorn **worker 1개·thread 64개**를 사용합니다 여러 worker나 여러 서버로 자동 확장하는 구조가 아닙니다 공동 기본 방과 추가 방 최대 3개를 동시에 유지하며 접속자가 없는 추가 방은 저장·일시정지 후 메모리에서 비울 수 있습니다 링크와 DB 기록은 유지합니다
 

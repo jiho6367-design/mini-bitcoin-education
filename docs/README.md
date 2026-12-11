@@ -1,29 +1,25 @@
 # 블록체인 실습실 문서
 
-현재 팀 앱 기준일 **2026-11-20** · 브랜치 `blockchain-practice` · 실행 폴더 `experiments/blockchain-practice/`
+운영 사이트에서 **기초 실습**을 열면 **실습 가이드 → 정석 따라가기**로 시작할 수 있습니다. 함께 실습할 때는 공동 실습에서 방을 만들고 팀원에게 그 방의 링크를 공유합니다.
 
-**[온라인 실습실](https://blockchain-practice.onrender.com)** · **[최종보고서](final-report.md)**
+[기초 실습](https://blockchain-practice.onrender.com/) · [공동 실습](https://blockchain-practice.onrender.com/?classroom=join) · [넌스 찾기](https://blockchain-practice.onrender.com/hashcash)
 
-| 문서 | 확인할 내용 |
+| 궁금한 내용 | 문서 |
 | --- | --- |
-| [사용 안내](user-guide.md) | 기초 6단계, 혼자·팀 공동 실습, 넌스 찾기와 문제 해결 |
-| [요구사항](requirements.md) | 현재 기능·학습 목표·데이터 보존과 완료 조건 |
-| [설계](architecture.md) | Flask·기초 장부·UTXO·공동 실습·브라우저 연산·저장 구조 |
-| [Bitcoin과의 차이](bitcoin-differences.md) | 기초·공동·넌스 모델의 규칙과 실제 네트워크 대비 한계 |
-| [검증 기록](test-results.md) | 확인한 커밋, 실제 검사 결과와 재현 명령 |
-| [최종보고서 · 팀 확인본](final-report.md) | 과제 요약·기여·6단계 학습·제출용 코드 발췌·검증 결과 |
-| [최종보고서 검토 반영](final-report-review.md) | 독립 추가 검토의 지적·반영 위치와 확인 범위 |
-| [제출용 시연 대본](demo-script.md) | 최신 세 화면을 보여주는 5분 이내 구성 |
-| [개발 기록](development-log.md) | 팀 앱으로 이어진 실제 커밋과 설계 결정 |
-| [변경 이력](../CHANGELOG.md) | 팀 앱 최신 업데이트와 과거 기록 구분 |
-| [검토·피드백 반영](review-resolution.md) | 화면 간소화·가이드·기록·연산 모드 등 반영 상태 |
-| [배포 상태 JSON](release-status.json) | 마지막 확인한 운영 커밋·주소·무료 구성·검증 근거 |
-| [앱 실행 안내](../experiments/blockchain-practice/README.md) | 로컬 실행, 현재 화면과 저장 방식 |
-| [운영 안내](../experiments/blockchain-practice/DEPLOYMENT.md) | 기존 Render·Neon 서비스의 유지보수와 재배포 |
-| [상세 검증 이력](../experiments/blockchain-practice/VERIFICATION.md) | 이전 검증 당시의 결과와 최신 검증 요약 |
+| 지급받은 50코인은 언제 쓸 수 있나요? 거래가 포함된 블록은 어디에서 확인하나요? | [실습별 사용 안내와 문제 해결](user-guide.md) |
+| 영상에서 넌스 찾기와 공동 실습은 언제 시작하나요? | [4분 6초 시연 구간과 관찰 결과](demo-script.md) |
+| 평가에서는 어떤 실습을 하며 자료는 어떻게 집계하나요? | [웹 예비 평가 진행·채점·CSV](assessment.md) |
+| 기초·공동 실습의 장부는 어떻게 다르며, 응답은 어디에 저장하나요? | [시스템 설계](architecture.md) · [요구사항](requirements.md) |
+| 이 실습과 실제 비트코인은 어디에서 차이가 나나요? | [장부·작업증명·네트워크 비교](bitcoin-differences.md) |
+| 구현과 실험을 정리한 자료는 어디에 있나요? | [프로젝트 보고서](final-report.md) · [검증 기록](test-results.md) · [보고서 검토 기록](final-report-review.md) |
+| 로컬에서 실행하거나 배포 구성을 확인하려면 어디를 보나요? | [앱 실행 안내](../experiments/blockchain-practice/README.md) · [배포·운영 안내](../experiments/blockchain-practice/DEPLOYMENT.md) |
 
-실제 마우스 조작과 한국어 설명 음성과 클릭 자막을 담은 **4분 33초 시연 영상**은 앱의 **시작하기 → 시연 영상 보기**와 [MP4 파일](../experiments/blockchain-practice/static/media/blockchain-practice-demo-narrated.mp4)에서 확인합니다
+## 시연 영상
 
-개인 React 모델의 옛 문서와 캡처는 [과거 자료](archive/personal-react/README.md)에 따로 보관했습니다 그 자료의 ‘백엔드 없음’, ‘상태 미저장’ 등은 당시 개인 모델 설명입니다 현재 팀 앱 안내는 이 목차의 문서를 사용합니다 제공된 `졸업논문_수행계획서.pdf`는 수정하지 않은 배경자료입니다
+한국어 설명 음성과 자막이 있는 운영 영상에서 기초 실습과 변조·복구, 넌스 찾기, 공동 실습을 차례로 볼 수 있습니다. **시작하기 → 시연 영상 보기**에서도 재생할 수 있습니다. [전체 영상](https://blockchain-practice.onrender.com/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4) · [공동 실습부터 보기 · 2분 35초](https://blockchain-practice.onrender.com/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4#t=155)
 
-검증 결과는 실행 날짜·대상 커밋·범위를 함께 기록하며, 과거 결과를 새 검증 결과로 바꾸지 않습니다 비공개 DB 연결값·쿠키·교사 코드·키·개인 상태 파일은 문서나 Git에 포함하지 않습니다
+## 개발·검증 이력
+
+배포 기록은 각 항목에 명시된 날짜와 커밋의 결과입니다. 초기 개인 React 앱의 화면과 설명은 보관 자료에서 확인할 수 있습니다.
+
+[개발 기록](development-log.md) · [변경 이력](../CHANGELOG.md) · [피드백 반영 기록](review-resolution.md) · [배포 상태 기록](release-status.json) · [상세 검증 이력](../experiments/blockchain-practice/VERIFICATION.md) · [개인 React 자료](archive/personal-react/README.md)

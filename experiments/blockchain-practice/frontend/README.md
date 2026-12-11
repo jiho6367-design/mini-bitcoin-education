@@ -7,7 +7,7 @@
 | 주소 | 제공 화면 |
 | --- | --- |
 | `/`, `/basic` | Flask의 `static/index.html`이 제공하는 기초 실습·6단계 안내·선택형 시연 영상 |
-| `/?classroom=join` | 이 React 앱의 교사 없는 공동 실습·쉬운 실습·자동 진행 가이드 |
+| `/?classroom=join` | 방을 만들거나 참여하는 공동 실습, 쉬운 실습·자동 진행 가이드 |
 | `/?classroom=teacher` | 기존 교사 방·대표 지정·실행 제어 |
 | `/hashcash` | 브라우저 CPU·GPU·CPU+GPU 넌스 찾기와 선택적 Python·C PC 모드 |
 | `/advanced` | 이전 UTXO 개인 실습·보관함의 호환 화면, 공개 메뉴에서 제외 |
@@ -16,6 +16,8 @@
 공개 메뉴는 **기초 실습 · 공동 실습 · 넌스 찾기**입니다 모든 화면은 같은 Flask 서버에서 제공하며 별도 FastAPI 서버는 실행하지 않습니다 공동·이전 개인 실습의 HTTP·WebSocket은 `/api/education`, 기초 장부는 `/api`, 선택적 로컬 PC 연산은 `/api/hashcash-native`를 사용합니다 기초 잔액 모델과 교육용 UTXO 장부는 별도 저장소이며 자동 변환하지 않습니다
 
 공동 실습은 별명으로 기존 링크에 입장하거나 별도 새 실습을 만들 수 있습니다 혼자 A만 맡아 송금·서명·전송·한 노드 채굴을 끝낼 수 있고, 세 팀이 함께 채굴 경쟁을 진행할 수도 있습니다 가이드의 완료 표시는 실제 거래·블록·노드 상태를 읽으며 안내 화면 이동만으로 명령을 실행하지 않습니다 준비 중인 서버에는 자동으로 다시 연결하되 변경 요청을 자동 재전송하지 않습니다
+
+평가 링크에서 연 넌스 찾기는 난이도 2·3의 성공 결과를 평가 탭에 전달합니다. 참가자의 평가용 기초 장부와 설문은 Flask가 관리합니다. [팀원 평가 흐름](../../../docs/assessment.md)
 
 브라우저 설정·기록은 기존 키를 유지합니다
 
@@ -48,7 +50,7 @@ Vite의 `/education-assets/` 화면은 `/api/education` HTTP·WebSocket을 위 F
 
 ## 시연 영상과 검증 기준
 
-기초 실습 메인의 **시연 영상 보기**는 `/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4`를 사용합니다. 이전 개인 실습 화면은 기존 `/static/media/blockchain-practice-demo-narrated.mp4`를 유지합니다. 두 영상은 자동 재생 없이 제공합니다.
+기초 실습 메인의 **시연 영상 보기**는 `/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4`를 사용합니다. 이전 개인 실습 화면은 기존 `/static/media/blockchain-practice-demo-narrated.mp4`를 유지합니다. 기초 영상은 4분 6초이며 공동 실습은 2분 35초부터 시작합니다. 두 영상은 재생 버튼으로 시작합니다.
 
 2026-11-17 운영 기준 `9fca791`에서 프런트 단위 147개·타입·린트·빌드가 통과했습니다 별도 Linux 운영 컨테이너·PostgreSQL 재시작 [CI 43961448887](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/43961448887)도 성공했습니다 이는 당시 실행 기록이며 이번 문서 정리에서 전체 브라우저 검사를 재실행한 것은 아닙니다
 

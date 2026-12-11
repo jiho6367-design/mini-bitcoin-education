@@ -1,10 +1,20 @@
 # 블록체인 실습실 검증 기록
 
-기준일 **2026-11-17 (Asia/Seoul)** · 운영·앱 검사 대상 **`9fca79179e4f93cfbde089dfb24d043aa9a8b952`** · 팀 브랜치 `blockchain-practice`
+## 2026-12-12 운영 파일 대조
 
-2026-11-17 운영 배포 검사와 2026-11-20 가독성·영상 보완의 로컬 검사 결과를 기록합니다 초기 개인 React 모델의 19·36·41개 단위 검사와 과거 화면 캡처는 [과거 테스트 기록](archive/personal-react/docs/test-results.md)에 보관했습니다
+| 대상 | 확인한 결과 |
+| --- | --- |
+| 운영 기초 화면 | `/static/style.css`, `/static/app.js`, `/static/interactive-guide.js`의 바이트가 코드 `c2720fb`와 일치했습니다. |
+| 교육 엔진 | `/api/education/health`가 HTTP 200과 앱 3.0.0·엔진 3.2.0을 반환했습니다. |
+| 운영 시연 영상 | 공동 실습을 포함한 MP4의 재생 길이는 245.594초입니다. 운영 파일과 저장소 파일의 SHA-256이 같았으며, 일부 바이트 요청은 HTTP 206을 반환했습니다. |
+| 컨테이너·저장 | `c2720fb`의 `production-restart`와 `postgres-restart` 작업 모두 성공했습니다. [GitHub Actions 실행 48788816277](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48788816277) |
+| 직전 실습 가이드 수정 | `4c570c4`에서 Chrome 25건·Edge 25건이 통과했습니다. 로컬 Python 검사는 253건 중 234건 통과로, PostgreSQL 연결 조건이 필요한 19건을 건너뛰었습니다. 같은 커밋의 PostgreSQL을 연결한 별도 재시작 검사도 통과했습니다. [GitHub Actions 실행 48786579213](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48786579213) |
 
-## 환경과 검사 결과
+팀원 예비 평가는 기초 실습과 넌스 찾기를 대상으로 합니다. 학생 점수와 편의성 응답은 운영자 화면에서 제출·채점된 표본으로 집계합니다. 위의 기능 검사 수는 학습 효과 표본에 포함하지 않습니다.
+
+## 2026-11-17 운영 배포 검사
+
+당시 검사 대상은 `9fca79179e4f93cfbde089dfb24d043aa9a8b952`입니다. 개인 React 모델의 과거 검사 결과는 [별도 기록](archive/personal-react/docs/test-results.md)에 있습니다.
 
 로컬 환경은 Windows, Node.js **24.19.0**, npm **11.17.0**, Python **3.13.15**입니다 팀 UI는 React·TypeScript·Vite를 사용하며 실제 의존성 버전은 [팀 package.json](../experiments/blockchain-practice/frontend/package.json)과 잠금 파일, Python 의존성은 [requirements.txt](../experiments/blockchain-practice/requirements.txt)를 기준으로 합니다
 
@@ -45,7 +55,7 @@ DB 연결값·접속 키·실제 쿠키·개별 장부·개인 상태 파일은 
 
 팀 화면의 `npm run check`에서 타입 검사·ESLint·147개 단위 검사·빌드를 통과했습니다 Chrome·Edge 브라우저 검사 16건에서 영상 재생·재재생·탭 이동 시 일시정지, 기초·공동 실습 전환과 기록 유지, 모바일 가로 넘침 여부를 확인했습니다
 
-현재 브랜치의 [한국어 음성 포함 시연 영상](../experiments/blockchain-practice/static/media/blockchain-practice-demo-narrated.mp4)은 273.033초, 2880×1980, 30fps입니다 오디오를 합친 뒤 원본과 동일한 영상 패킷과 한국어 AAC 발화를 확인했습니다 SHA-256은 `F9A1960F96FECC87D204A56DE65969195CB679F71176D91D07B2CC1D05B69442`입니다
+당시 기초 화면의 [한국어 음성 포함 시연 영상](../experiments/blockchain-practice/static/media/blockchain-practice-demo-narrated.mp4)은 273.033초, 2880×1980, 30fps입니다 오디오를 합친 뒤 원본과 동일한 영상 패킷과 한국어 AAC 발화를 확인했습니다 SHA-256은 `F9A1960F96FECC87D204A56DE65969195CB679F71176D91D07B2CC1D05B69442`입니다
 
 구성도 저장 설명을 보완한 `eb3bb20`에서 Chrome·Edge 구성도 재검사 2건을 통과했습니다 운영 배포가 Live에 도달한 뒤 기존 주소에서 구성도 문구와 영상의 HTTP 206 응답을 확인했습니다 같은 커밋의 두 컨테이너 재시작 검사도 통과했습니다 [GitHub Actions 검사 결과](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/44697244368)
 
@@ -77,8 +87,8 @@ npm.cmd run test:blockchain:e2e -- --list
 
 실제 브라우저 시나리오 실행은 `npm.cmd run test:blockchain:e2e` 또는 팀 프런트엔드의 `test:e2e:*` 명령을 사용합니다 각각의 설정이 사용하는 포트와 전용 테스트 DB를 확인하세요 PostgreSQL 전용 검사는 운영 DB 대신 별도 테스트 DB를 명시적으로 지정하며 운영 자료에 실행하지 않습니다 Linux Docker·Gunicorn 검사는 CI로 재현합니다
 
-## 문서 정리 검증과 한계
+## 2026년 11월 문서 정리 검증과 한계
 
-이번 정리는 현재 코드·실행 설정·공개 배포 상태·Git 이력·확인된 검사 자료를 대조한 문서 작업입니다 Markdown 31개(현재 문서 18개와 보관 자료 13개)의 상대 링크 164개를 확인했고 깨진 링크는 0개였습니다 이미지·명령 경로·버전·영상 SHA-256도 확인했습니다 기능 코드 변경은 없으며 과거 검증 결과를 새 실행 결과로 대체하지 않았습니다
+당시에는 코드·실행 설정·공개 배포 상태·Git 이력·확인된 검사 자료를 대조했습니다. Markdown 31개(현재 문서 18개와 보관 자료 13개)의 상대 링크 164개를 확인했고 깨진 링크는 0개였습니다 이미지·명령 경로·버전·영상 SHA-256도 확인했습니다 기능 코드 변경은 없으며 과거 검증 결과를 새 실행 결과로 대체하지 않았습니다
 
 실제 Bitcoin 호환성·외부 P2P·완전한 분산 합의·대규모 동시 접속·계속 켜져 있는 무료 서버·모든 기기의 WebGPU·CUDA 성능·교육 효과·접근성 인증을 보장하는 검사는 아닙니다 서버 기록 유지와 브라우저 데이터 삭제 후 접근 정보 복구는 서로 다릅니다 자세한 모델 차이는 [Bitcoin과의 차이](bitcoin-differences.md)를 확인하세요
