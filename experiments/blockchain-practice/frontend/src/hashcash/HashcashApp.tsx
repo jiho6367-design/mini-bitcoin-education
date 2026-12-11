@@ -116,9 +116,7 @@ export function HashcashApp() {
   const searchRef = useRef(search);
   const active = search?.status === "running";
   const needsAssessmentMessage = linkedAssessment && message !== assessmentMessage;
-  const assessmentMessageIssue = message
-    ? "설문에서 지정한 메시지와 달라요. 원래 열어 둔 설문 탭에서 ‘사용할 메시지’를 다시 복사해 그대로 붙여넣으세요."
-    : "설문 탭의 ‘사용할 메시지’를 복사해 위 칸에 붙여넣으면 탐색을 시작할 수 있어요.";
+  const wrongAssessmentMessage = needsAssessmentMessage && Boolean(message);
 
   useEffect(() => { searchRef.current = search; }, [search]);
 
@@ -430,17 +428,18 @@ export function HashcashApp() {
             <form onSubmit={(event) => { event.preventDefault(); start(); }}>
               <label htmlFor="nonce-message">메시지
                 <textarea id="nonce-message"
-                  aria-describedby={linkedAssessment ? "nonce-message-hint nonce-assessment-message-issue" : "nonce-message-hint"}
-                  aria-invalid={needsAssessmentMessage && Boolean(message) ? true : undefined}
+                  aria-describedby="nonce-message-hint"
+                  aria-invalid={wrongAssessmentMessage || undefined}
                   placeholder={linkedAssessment ? "설문에서 복사한 메시지를 여기에 붙여넣으세요" : undefined}
                   value={message} onChange={(event) => { setMessage(event.target.value); setError(""); }} rows={3} disabled={active} />
               </label>
-              <small id="nonce-message-hint">{linkedAssessment
-                ? "공백과 줄바꿈도 계산에 포함돼요. 메시지는 원래 설문 탭에서 확인할 수 있습니다."
-                : "공백과 줄바꿈도 그대로 계산합니다"}</small>
-              {linkedAssessment && <div id="nonce-assessment-message-issue" role="status">
-                {needsAssessmentMessage && <p className={message ? "nonce-error" : "nonce-hint"}>{assessmentMessageIssue}</p>}
-              </div>}
+              {linkedAssessment ? (
+                <div id="nonce-message-hint" role="status">
+                  {wrongAssessmentMessage
+                    ? <p className="nonce-error">설문에서 지정한 메시지와 달라요. 원래 열어 둔 설문 탭에서 ‘사용할 메시지’를 다시 복사해 그대로 붙여넣으세요.</p>
+                    : <small>설문 탭에서 ‘사용할 메시지’를 복사해 오세요.</small>}
+                </div>
+              ) : <small id="nonce-message-hint">공백과 줄바꿈도 그대로 계산합니다</small>}
               <label htmlFor="nonce-difficulty">목표 난이도<input id="nonce-difficulty" type="number" min={1} max={64} step={1} value={Number.isNaN(difficulty) ? "" : difficulty} onChange={(event) => setDifficulty(event.target.value === "" ? NaN : Number(event.target.value))} disabled={active} aria-describedby="nonce-difficulty-hint" /></label>
               <small id="nonce-difficulty-hint">해시 앞의 16진수 0 개수 · 처음에는 2~3을 추천합니다</small>
               <div className="nonce-target"><span>목표</span><code>{"0".repeat(Math.min(16, Math.max(0, Number.isFinite(difficulty) ? Math.trunc(difficulty) : 0)))}…</code><small>평균 {Number.isFinite(attempts) ? attempts < 1e9 ? decimalText(attempts) : attempts.toExponential(1) : "—"}회 계산</small></div>
@@ -455,7 +454,7 @@ export function HashcashApp() {
               </details>
               <div className="button-row nonce-actions">
                 <button id="nonce-run" type="submit" disabled={active || needsAssessmentMessage}
-                  aria-describedby={needsAssessmentMessage ? "nonce-assessment-message-issue" : undefined}>탐색 시작</button>
+                  aria-describedby={needsAssessmentMessage ? "nonce-message-hint" : undefined}>탐색 시작</button>
                 <button type="button" className="secondary" onClick={stop} disabled={!active}>중지</button>
               </div>
               {error && <p className="nonce-error" role="alert">{error}</p>}

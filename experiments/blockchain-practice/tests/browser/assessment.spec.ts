@@ -174,7 +174,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(nonceMessage).toHaveValue("");
     await expect(nonceMessage).toHaveAttribute("placeholder", /설문에서 복사한 메시지/);
     await expect(beginSearch).toBeDisabled();
-    await expect(finder.getByText(/붙여넣으면 탐색을 시작할 수 있어요/)).toBeVisible();
+    await expect(finder.locator("#nonce-message-hint")).toHaveText("설문 탭에서 ‘사용할 메시지’를 복사해 오세요.");
     await nonceMessage.fill("다른 실습 메시지");
     await expect(beginSearch).toBeDisabled();
     await expect(finder.getByText(/설문에서 지정한 메시지와 달라요/)).toBeVisible();
