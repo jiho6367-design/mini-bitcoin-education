@@ -158,11 +158,6 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(studyMessage).toHaveValue("mini-bitcoin-nonce-study-01");
     await expect(studyMessage).not.toBeEditable();
     await visitor.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await phone.bringToFront();
-    await phone.getByRole("button", { name: "메시지 복사", exact: true }).click();
-    await expect(phone.getByText("메시지를 복사했습니다.", { exact: true })).toBeVisible();
-    const copiedMessage = await phone.evaluate(() => navigator.clipboard.readText());
-    expect(copiedMessage).toBe(await studyMessage.inputValue());
 
     const nonceNotes = phone.getByLabel("받은 도움 또는 막힌 부분 (선택)");
     await nonceNotes.fill("넌스 탭을 열기 전에 적은 메모");
@@ -174,14 +169,32 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await expect(phone).toHaveURL(url);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     await expect(finder.locator("#nonce-mode")).toHaveValue("auto");
-    await finder.locator(".nonce-options summary").click();
-    await finder.locator("#nonce-start").fill("0");
-    await finder.locator("#nonce-message").fill("다른 실습 메시지");
-    await finder.locator("#nonce-difficulty").fill("2");
-    await finder.getByRole("button", { name: "탐색 시작" }).click();
-    await expect(finder.getByText(/평가에 연결하려면 지정 메시지/)).toBeVisible();
+    const nonceMessage = finder.locator("#nonce-message");
+    const beginSearch = finder.getByRole("button", { name: "탐색 시작" });
+    await expect(nonceMessage).toHaveValue("");
+    await expect(nonceMessage).toHaveAttribute("placeholder", /설문에서 복사한 메시지/);
+    await expect(beginSearch).toBeDisabled();
+    await expect(finder.getByText(/붙여넣으면 탐색을 시작할 수 있어요/)).toBeVisible();
+    await nonceMessage.fill("다른 실습 메시지");
+    await expect(beginSearch).toBeDisabled();
+    await expect(finder.getByText(/설문에서 지정한 메시지와 달라요/)).toBeVisible();
+    await beginSearch.locator("xpath=ancestor::form").evaluate((form) => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await expect(nonceMessage).toBeFocused();
+    await expect(finder.getByTestId("nonce-status")).toHaveText("입력 후 시작하세요");
     await expect(phone.getByRole("group", { name: "난이도 2", exact: true }).getByLabel("찾은 넌스")).toHaveValue("");
-    await finder.locator("#nonce-message").fill(copiedMessage);
+    await visitor.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await phone.bringToFront();
+    await phone.getByRole("button", { name: "메시지 복사", exact: true }).click();
+    await expect(phone.getByText("메시지를 복사했습니다.", { exact: true })).toBeVisible();
+    const copiedMessage = await phone.evaluate(() => navigator.clipboard.readText());
+    expect(copiedMessage).toBe(await studyMessage.inputValue());
+
+    await finder.bringToFront();
+    await nonceMessage.fill(copiedMessage);
+    await expect(beginSearch).toBeEnabled();
+    await expect(finder.getByText(/설문에서 지정한 메시지와 달라요/)).toHaveCount(0);
     for (const difficulty of [2, 3]) {
       await finder.locator("#nonce-difficulty").fill(String(difficulty));
       await finder.getByRole("button", { name: "탐색 시작" }).click();

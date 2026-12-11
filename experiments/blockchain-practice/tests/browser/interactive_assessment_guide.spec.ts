@@ -142,11 +142,17 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await tamper.locator("#tamper-block").selectOption("2");
   await tamper.locator("#tamper-tx").selectOption("1");
   await expect(tamper.getByRole("complementary",{name:"실습 가이드"})).toContainText("현재 금액(20코인)과 다른 양의 정수");
+  const tamperProgress = tamper.locator("#assessment-tamper-progress");
+  await expect(tamperProgress).toBeVisible();
+  await expect(tamperProgress).toContainText("지금 할 일");
+  await expect(tamperProgress).toContainText("21");
   await tamper.locator("#tamper-value").fill("21");
+  await expect(tamperProgress).toContainText("대상 확인 후 변조");
   await tamper.locator("#tamper-start").click();
   await expect(tamper.locator("#confirm-accept .manual-action-arrow")).toBeVisible();
   await tamper.locator("#confirm-accept").click();
   await expect(tamper.locator("#chain-survey-evidence")).toContainText("실패한 검사와 이유");
+  await expect(tamperProgress).toContainText("변조 적용 완료");
   const failureEvidence = tamper.locator(".block-card.invalid .survey-reason").first();
   await expect(failureEvidence.locator("figcaption")).toHaveText("실패 이유");
   await expect(failureEvidence.locator("p")).toContainText(/Merkle|머클|해시/);
@@ -165,6 +171,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(tamper).toHaveURL(/#network$/);
   await expect(tamper.locator('#network-list article:has([data-sync="B"]) dd.mono')).toHaveClass(/guide-anchor/);
   await expect(tamperReturn).toBeVisible();
+  await expect(tamperProgress).toContainText("복구 완료");
   const reason = page.getByLabel("왜 실패했나요? 한 문장으로 적어 주세요.");
   await expect(reason).toHaveAttribute("placeholder",/비워두거나, 실습을 다시 열어/);
   await expect(reason).toHaveValue("");

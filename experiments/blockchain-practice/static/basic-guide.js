@@ -20,6 +20,16 @@ export function mountBasicGuide({ model, params }) {
   const retryButton = document.querySelector("#guide-retry-tamper");
   const note = document.querySelector("#chain-survey-evidence");
   const noteText = note.querySelector("span");
+  const assessmentTamper = Boolean(params && mode === "task2");
+  const progress = document.querySelector("#assessment-tamper-progress");
+  const progressHeading = progress.querySelector("strong");
+  const progressText = progress.querySelector("span");
+  const formSteps = new Set(["retry-ready", "tamper-block", "tamper-target", "tamper-field", "tamper-mode", "tamper-input", "tamper"]);
+  const progressAnchors = {
+    chain: document.querySelector("#chain-status"),
+    form: document.querySelector("#tamper-target"),
+    network: document.querySelector("#page-network .soft-panel h2"),
+  };
   retryButton.addEventListener("click", () => {
     retrying = true;
     repeated = seenFailure = false;
@@ -122,7 +132,20 @@ export function mountBasicGuide({ model, params }) {
         record({recovery:"Node B 체인 유효 · Node A와 B의 끝 블록 해시가 일치합니다."});
       if (retrySawFailure) { repeated = true; retrying = retrySawFailure = false; }
     }
-    const show = step => guide.update(step);
+    const show = step => {
+      if (assessmentTamper) {
+        const anchor = model.page === "network" ? progressAnchors.network
+          : model.page === "chain" ? progressAnchors[formSteps.has(step.key) ? "form" : "chain"] : null;
+        progress.hidden = !anchor;
+        if (anchor) {
+          if (anchor.nextElementSibling !== progress) anchor.after(progress);
+          const heading = step.title ?? "지금 할 일";
+          if (progressHeading.textContent !== heading) progressHeading.textContent = heading;
+          if (progressText.textContent !== step.text) progressText.textContent = step.text;
+        }
+      }
+      return guide.update(step);
+    };
     if (mode === "task2") {
       if (retryRequested && evidence.recovery && chain.valid !== false && !retrying && !repeated) {
         retryButton.hidden = false;
@@ -133,9 +156,11 @@ export function mountBasicGuide({ model, params }) {
       if (!retrying && evidence.recovery && chain.valid !== false) {
         if (model.page !== "network") return show({
           key:"review-recovery", selector:nav("network"), hideIncomplete:true,
+          title:assessmentTamper ? "복구 완료" : undefined,
           text:"동기화가 끝났어요. 상단 ‘노드·동기화’ 탭을 눌러 Node A와 B의 끝 블록 해시를 비교하세요.",
         });
         return show({key:"recovered", selector:'#network-list article:has([data-sync="B"]) dd.mono',
+          title:assessmentTamper ? "복구 완료" : undefined,
           result:true, returnTo:back, text:evidence.recovery + (repeated
             ? " 재실습을 마쳤어요. 설문으로 돌아가 확인한 이유를 적어 주세요."
             : " 비교를 마쳤다면 설문으로 돌아가세요.")});
@@ -143,12 +168,16 @@ export function mountBasicGuide({ model, params }) {
       if (failedBlock) {
         if (reason && !seenFailure)
           return show(action("failure-reason","chain",`#verified-block-${failedBlock.index} [data-failure-reasons]`,
-            "‘실패 이유’ 아래에 표시된 검사 결과를 확인하세요. 이어서 동기화할 차례예요.",
-            {result:true, navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
+            assessmentTamper
+              ? "빨간 ×는 변조를 검출했다는 뜻이에요. ‘실패 이유’를 읽은 뒤 동기화하세요."
+              : "‘실패 이유’ 아래에 표시된 검사 결과를 확인하세요. 이어서 동기화할 차례예요.",
+            {title:assessmentTamper ? "변조 적용 완료" : undefined,
+              result:true, navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
         return show(action("invalid","chain","#chain-sync",
-          params ? "‘설문에 기록할 곳’의 표시와 실패 이유를 읽은 뒤 ‘다른 노드와 동기화’를 누르세요."
+          assessmentTamper ? "Node B에서 변조를 검출했어요. ‘다른 노드와 동기화’를 눌러 복구하세요."
             : "실패한 검사와 그 아래 이유를 확인한 뒤 ‘다른 노드와 동기화’를 누르세요.",
-          {navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
+          {title:assessmentTamper ? "변조 적용 완료" : undefined,
+            navHint:"실패한 검사와 이유가 그 화면에 표시돼요."}));
       }
       if (model.node !== "B") return show({key:"pick-node",selector:"#node-select",text:"관찰 노드를 Node B로 바꾸세요.",intro:true});
       if (model.page !== "chain")
@@ -169,10 +198,12 @@ export function mountBasicGuide({ model, params }) {
         return show(action("tamper-mode","chain","#tamper-mode","변경 방식을 ‘내용만 변경’으로 고르세요."));
       const nextAmount = document.querySelector("#tamper-value").value.trim();
       if (!/^\d+$/.test(nextAmount) || Number(nextAmount) <= 0 || Number(nextAmount) === tx.amount)
-        return show(action("tamper-input","chain","#tamper-value",`현재 금액(${tx.amount}코인)과 다른 양의 정수를 입력하세요.`));
+        return show(action("tamper-input","chain","#tamper-value",
+          `현재 금액(${tx.amount}코인)과 다른 양의 정수를 입력하세요.${assessmentTamper ? " 예를 들어 20코인 송금은 ‘새 값’에 21을 입력하세요." : ""}`));
       return show(action("tamper","chain","#tamper-start",
         retrying ? "‘대상 확인 후 변조’를 눌러 실패한 검사를 다시 관찰하세요. 설문에 적은 답은 유지됩니다."
-          : "‘대상 확인 후 변조’를 눌러 실패한 검사를 확인하세요."));
+          : assessmentTamper ? "‘대상 확인 후 변조’를 누르고 확인 창에서 ‘실행’을 누르세요."
+            : "‘대상 확인 후 변조’를 눌러 실패한 검사를 확인하세요."));
     }
     if (params && model.node !== "A")
       return show({key:"node-a",selector:"#node-select",text:"관찰 노드를 Node A로 돌려주세요."});
