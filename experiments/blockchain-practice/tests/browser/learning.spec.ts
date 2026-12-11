@@ -78,22 +78,22 @@ test("home opens the narrated demo, plays and replays it, and fits a narrow view
   await video.evaluate((v: HTMLVideoElement) => v.play());
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth))
-    .toBe(2880);
+    .toBe(1440);
   expect(await video.evaluate((v: HTMLVideoElement) => v.videoHeight)).toBe(
-    1980,
+    968,
   );
   expect(await video.evaluate((v: HTMLVideoElement) => v.duration)).toBeCloseTo(
-    273.033,
+    154.875,
     1,
   );
   expect(await video.evaluate((v: HTMLVideoElement) => new URL(v.currentSrc).pathname)).toBe(
-    "/static/media/blockchain-practice-demo-narrated.mp4",
+    "/static/media/blockchain-practice-demo-sunhi-20261211.mp4",
   );
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.5);
   await video.evaluate((v: HTMLVideoElement) => v.pause());
-  const ranged = await page.request.get("/static/media/blockchain-practice-demo-narrated.mp4", {
+  const ranged = await page.request.get("/static/media/blockchain-practice-demo-sunhi-20261211.mp4", {
     headers: { Range: "bytes=0-1023" },
   });
   expect(ranged.status()).toBe(206);
