@@ -434,6 +434,20 @@ class PostgresDeploymentTests(unittest.TestCase):
         def login(client):
             assessment(client, "POST", "/api/admin/login", {"password": TEACHER_SECRET})
 
+        def lab(client, method, path, body=None, *, repair=False):
+            suffix = query + ("&repair=1" if repair else "")
+            return assessment(client, method, "/lab/api" + path + suffix, body)
+
+        def mine(client):
+            job = lab(client, "POST", "/nodes/A/mine/start", {}, repair=True)["job_id"]
+            for _ in range(5):
+                progress = lab(client, "POST", "/nodes/A/mine/step",
+                               {"job_id": job, "batch": 5000}, repair=True)
+                if progress["found"]:
+                    self.assertTrue(progress["accepted"], progress)
+                    return
+            self.fail("Difficulty-two assessment mining did not find a block")
+
         original = self.client
         login(original)
         round_ = assessment(original, "POST", "/api/admin/rounds", {"title": "PostgreSQL 평가"})["round"]
@@ -442,7 +456,8 @@ class PostgresDeploymentTests(unittest.TestCase):
         session = assessment(original, "POST", "/api/join", participant)["session"]
         session = advance(original, session, {"choices": ["2"], "answers": ["", "", "사전 코드 비교"]})
         assessment(original, "POST", "/lab/open", {"code": round_["code"]})
-        assessment(original, "POST", "/lab/api/wallets" + query, {"name": "평가 지갑"})
+        sender = lab(original, "POST", "/wallets", {"name": "평가 지갑"})["address"]
+        receiver = lab(original, "POST", "/wallets", {"name": "받는 지갑"})["address"]
         basic = self.call("GET", "/api/wallets")
         self.assertNotIn("평가 지갑", {wallet["name"] for wallet in basic})
         other = self.app.test_client()
@@ -451,7 +466,7 @@ class PostgresDeploymentTests(unittest.TestCase):
         draft = assessment(original, "PUT", "/api/draft", stage(session, {"pending": "대기 중"}))["session"]
         owner = original.get_cookie(PARTICIPANT_COOKIE, path="/assessment").value
 
-        _, replacement = self.make_app()
+        replacement_app, replacement = self.make_app()
         replacement.set_cookie(PARTICIPANT_COOKIE, owner, path="/assessment")
         self.assertEqual(assessment(replacement, "GET", "/api/session" + query)["session"], draft)
         self.assertIn("평가 지갑", {wallet["name"] for wallet in assessment(replacement, "GET", "/lab/api/wallets" + query)})
@@ -459,16 +474,42 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(fenced["code"], "ASSESSMENT_STORAGE_ERROR")
 
         task2 = advance(replacement, draft, {"outcome": "incomplete"})
-        assessment(replacement, "POST", "/lab/prepare", {"code": round_["code"]})
-        prepared = assessment(replacement, "GET", "/lab/api/nodes/A/chain" + query + "&variant=prepared")
-        self.assertTrue(prepared["valid"])
-        self.assertEqual(prepared["height"], 2)
-        nonce = advance(replacement, task2, {"outcome": "assisted"})
+        self.assertFalse(assessment(replacement, "GET", "/lab/readiness" + query)["ready"])
+        blocked = assessment(replacement, "POST", "/lab/open", {"code": round_["code"]}, status=409)
+        self.assertEqual(blocked["code"], "ASSESSMENT_MINING_REQUIRED")
+        repair = assessment(replacement, "POST", "/lab/repair", {"code": round_["code"]})
+        self.assertIn("repair=1", repair["url"])
+        mine(replacement)
+        tx = lab(replacement, "POST", "/tx/prepare", {"from": sender, "to": receiver, "amount": 20}, repair=True)["tx"]
+        signed = lab(replacement, "POST", "/tx/sign", {"tx": tx}, repair=True)["tx"]
+        self.assertTrue(lab(replacement, "POST", "/tx/submit", {"tx": signed}, repair=True)["ok"])
+        mine(replacement)
+        self.assertTrue(assessment(replacement, "GET", "/lab/readiness" + query)["ready"])
+        opened = assessment(replacement, "POST", "/lab/open", {"code": round_["code"]})
+        self.assertIn("guide=task2", opened["url"])
+        original_chain = lab(replacement, "GET", "/nodes/A/chain")
+        self.assertEqual(original_chain["height"], 2)
+        transfers = original_chain["blocks"][2]["transactions"]
+        tx_index = next(index for index, item in enumerate(transfers) if item["type"] == "transfer")
+        self.assertEqual(transfers[tx_index]["amount"], 20)
+        lab(replacement, "POST", "/nodes/B/tamper", {
+            "block_index": 2, "tx_index": tx_index, "field": "amount", "value": 21, "mode": "simple",
+        })
+        self.assertFalse(lab(replacement, "GET", "/nodes/B/chain")["valid"])
+        self.assertTrue(lab(replacement, "POST", "/nodes/B/sync", {})["changed"])
+        recovered = lab(replacement, "GET", "/nodes/B/chain")
+        self.assertTrue(recovered["valid"])
+        self.assertEqual(recovered["blocks"], original_chain["blocks"])
+        practice_id = lab(replacement, "GET", "/state")["practice"]["id"]
+        checkpoint = replacement_app.extensions["assessment_lab_manager"].store.read(practice_id)
+        self.assertIsNotNone(checkpoint)
+        nonce = advance(replacement, task2, {"outcome": "assisted", "failure": "거래 검사 실패",
+                                             "failure_reason": "기존 서명은 변경 전 송금에 대한 승인이다."})
         post = advance(replacement, nonce, {"outcome": "incomplete"})
         submitted = advance(replacement, post, {"choices": ["1"], "answers": ["", "", "사후 코드 비교"]})
         self.assertEqual(submitted["phase"], "submitted")
 
-        _, latest = self.make_app()
+        latest_app, latest = self.make_app()
         latest.set_cookie(PARTICIPANT_COOKIE, owner, path="/assessment")
         self.assertEqual(assessment(latest, "GET", "/api/session" + query)["session"], submitted)
         login(latest)
@@ -477,7 +518,9 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(row["records"]["pre"]["answers"][2], "사전 코드 비교")
         self.assertEqual(row["auto_scores"]["pre"][0], 2)
         self.assertEqual(row["records"]["task1"]["pending"], "대기 중")
-        self.assertTrue(row["records"]["task2"]["prepared"])
+        self.assertFalse(row["records"]["task2"]["prepared"])
+        self.assertEqual(row["records"]["task2"]["failure_reason"], "기존 서명은 변경 전 송금에 대한 승인이다.")
+        self.assertEqual(latest_app.extensions["assessment_lab_manager"].store.read(practice_id), checkpoint)
         self.assertEqual(row["records"]["post"]["choices"][0], "1")
         self.assertEqual(row["records"]["post"]["answers"][2], "사후 코드 비교")
         self.assertEqual(row["auto_scores"]["post"][0], 2)

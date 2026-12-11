@@ -277,6 +277,23 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     const basicStats = page.locator("#mode-stats section").first();
     await expect(basicStats.locator('[data-question-version="intro"]')).toContainText("사전 6.00 / 사후 7.00");
     await expect(basicStats.locator('[data-question-version="advanced"]')).toContainText("사전 6.00 / 사후 2.00");
+
+    const legacyFailure = '이전 응답, "연결 검사" 실패\n직전 블록 해시가 달랐어요.';
+    await page.route("**/assessment/api/admin/rounds/*/responses", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const legacy = data.responses.find((row: { id: string }) => row.id === advanced.id);
+      // The old submission used a single field and had no dedicated reason key.
+      legacy.records.task2.failure = legacyFailure;
+      delete legacy.records.task2.failure_reason;
+      await route.fulfill({response, json: data});
+    });
+    await page.reload();
+    await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("2");
+    const legacyDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: "익명 CSV 저장" }).click();
+    const revisedCsv = await readFile(await (await legacyDownload).path(), "utf8");
+    expect(revisedCsv).toContain('"' + legacyFailure.replaceAll('"', '""') + '"');
   } finally {
     await visitor.close();
     await other.close();

@@ -506,7 +506,11 @@ function exportCsv() {
   for (const mode of modes) for (const item of items) column.push(mode.name + " " + item);
   const commentColumns = [
     ...Object.entries(taskNames).map(([key, label]) => [label + " 받은 도움 또는 막힌 부분", (row) => row.records?.[key]?.help]),
-    ["변조·복구 실패 이유", (row) => row.records?.task2?.failure_reason],
+    ["변조·복구 실패 이유", (row) => {
+      const task = row.records?.task2;
+      // Before the separate reason field, this contained both the failed check and its reason.
+      return task?.failure_reason ?? task?.failure;
+    }],
     ...modes.flatMap(({ key, name }) => [
       [name + " 막힌 화면", (row) => row.records?.post?.usability?.[key]?.stuck],
       [name + " 필요한 도움", (row) => row.records?.post?.usability?.[key]?.help],
