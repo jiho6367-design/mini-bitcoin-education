@@ -544,9 +544,9 @@ function refreshSurveyCue() {
   }
   $("assessment-outcome-frame")?.classList.toggle("assessment-outcome-highlight", highlightOutcome);
   $("assessment-records")?.classList.toggle("assessment-outcome-highlight", highlightRecords);
-  if (target || ["pre","post","submitted"].includes(phase) ||
+  if (target || ["pre","post"].includes(phase) ||
       (["task1","task2","nonce"].includes(phase) && state.draft.outcome)) {
-    pointTo(target ?? $("assessment-next") ?? $("assessment-home"));
+    pointTo(target ?? $("assessment-next"));
   } else if (activeCue) {
     activeCue.classList.remove("manual-action-target");
     activeCue.querySelector(":scope > .manual-action-arrow")?.remove();
@@ -940,14 +940,14 @@ function renderStage(focusStage = false) {
   const region = $("assessment-stage");
   region.replaceChildren(title);
   if (phase === "submitted") {
-    region.append(paragraph("응답을 제출했습니다. 실습 평가에 참여해 주셔서 감사합니다."),
-      node("a", {id:"assessment-home", href:"/", class:"assessment-button"}, "실습실 첫 화면으로 가기"));
+    region.append(paragraph("설문이 끝났어요. 응답이 제출됐고, 이제 이 탭을 닫아도 돼요."));
     if (state.session.submitted_at) {
       const submitted = new Intl.DateTimeFormat("ko-KR", {
         dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
       }).format(new Date(state.session.submitted_at));
       region.append(paragraph("제출 시각 " + submitted, "assessment-note"));
     }
+    region.append(node("a", {href:"/", class:"assessment-optional-link"}, "자유 실습 열기 · 선택"));
     setStatus("제출 완료", "saved");
   } else {
     region.append(populateClock(page.minutes));

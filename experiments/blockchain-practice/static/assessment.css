@@ -429,6 +429,12 @@ textarea {
   margin: 0;
 }
 
+.assessment-optional-link {
+  color: var(--accent);
+  font-size: 0.9rem;
+  text-underline-offset: 0.18em;
+}
+
 dialog {
   width: min(92vw, 460px);
   max-height: calc(100dvh - 24px);

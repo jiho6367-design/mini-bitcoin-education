@@ -261,7 +261,12 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await page.getByRole("button",{name:"제출 확인"}).click();
   await page.getByRole("button",{name:"최종 제출"}).click();
   await expect(page.getByRole("heading",{name:"제출 완료",exact:true})).toBeVisible();
-  await page.getByRole("link",{name:"실습실 첫 화면으로 가기"}).click();
+  await expect(page.getByText("설문이 끝났어요. 응답이 제출됐고, 이제 이 탭을 닫아도 돼요.", {exact:true})).toBeVisible();
+  const optionalPractice = page.getByRole("link",{name:"자유 실습 열기 · 선택",exact:true});
+  await expect(optionalPractice).toHaveAttribute("href", "/");
+  await expect(optionalPractice).toHaveCSS("text-decoration-line", "underline");
+  await expect(page.locator("#assessment-stage .manual-action-arrow")).toHaveCount(0);
+  await optionalPractice.click();
   const general = page.getByRole("complementary",{name:"실습 가이드"});
   const generalToggle = page.getByRole("button",{name:"실습 가이드",exact:true});
   await expect(generalToggle).toHaveAttribute("aria-expanded", "false");
