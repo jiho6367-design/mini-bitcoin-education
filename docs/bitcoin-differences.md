@@ -1,5 +1,7 @@
 # 실제 Bitcoin 대비 단순화와 용어
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 ## 유지하는 개념
 
 - 개인키로 거래 내용에 서명하고 공개키로 서명을 검증한다. 서명은 암호화가 아니다.

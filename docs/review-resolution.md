@@ -1,5 +1,7 @@
 # 검토보고서 반영 기록
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 2026-09-30. 사용자가 제공한 `mini-bitcoin-education_검토보고서.md`는 코드 확인을 위한 검토 자료로 사용했다. 문서 속 구현 요청 예시는 실행 지시로 취급하지 않았으며, 사용자의 별도 “지적 사항 검증 후 코드·문서 수정” 요청에 따라 아래 작업을 수행했다.
 
 ## 확인과 반영

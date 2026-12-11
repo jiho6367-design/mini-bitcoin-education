@@ -1,5 +1,7 @@
 # 결과보고서 초안
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 ## 과제명
 
 비트코인 핵심 동작 원리 학습을 위한 웹 기반 교육용 블록체인 시스템 설계 및 구현

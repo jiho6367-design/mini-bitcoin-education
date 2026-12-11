@@ -1,5 +1,7 @@
 # 개발 기록
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 ## 2026-09-30 — 최초 구현과 실행 검증
 
 - 저장소의 초기 README·문서 및 수행계획서 PDF를 확인하고, 기존 자료를 보존한 상태에서 구현했다.

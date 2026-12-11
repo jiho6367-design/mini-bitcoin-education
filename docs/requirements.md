@@ -1,5 +1,7 @@
 # 요구사항
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 ## 목표와 전제
 
 블록체인을 처음 배우는 학생이 거래 생성부터 블록체인 기록까지 직접 조작하고 설명한다. 실제 Bitcoin과의 개념적 차이를 숨기지 않는다. 한 명의 대학생이 이해할 수 있는 React·TypeScript 단일 프로젝트로, Windows·Node.js 24·Chrome/Edge에서 실행한다.

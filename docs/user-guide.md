@@ -1,5 +1,7 @@
 # 사용 안내
 
+> 이 문서는 초기 개인용 React·TypeScript 모델의 기록입니다. [현재 운영 버전 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/blockchain-practice/docs/README.md)에서 팀 실습실의 화면과 기능을 확인할 수 있습니다.
+
 ## 실행과 초기화
 
 저장소에서 `npm.cmd ci` → `npm.cmd run dev` 후 표시된 로컬 주소를 엽니다. Node.js 24.x를 사용합니다. 지갑·개인키·거래·블록체인 등 실습 상태는 메모리에만 있으므로 새로고침·브라우저 닫기로 초기화됩니다. 실습 저장·복원 기능은 없습니다. 화면 테마 설정만 브라우저에 보관합니다.
