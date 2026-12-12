@@ -361,6 +361,7 @@ function saveDraft() {
     state.session = reply.session;
     state.retryMessage = "";
     updateNonceProof();
+    if (state.session.phase === "nonce") refreshSurveyCue();
     if (dirty()) {
       persistLocal();
       setStatus("서버 저장 대기", "pending");
@@ -456,7 +457,7 @@ function outcomeField() {
     node("legend", {}, "실습 결과"),
     node("p", {id:"assessment-outcome-instruction", class:"assessment-note"},
       "아래 결과 중 하나를 선택하면 ‘다음 단계’ 버튼이 활성화됩니다."),
-    paragraph("화면 안내는 모두 사용할 수 있습니다. 팀원이나 진행자의 개별 도움을 받았다면 ‘도움 후 완료’를 선택하세요.", "assessment-note"),
+    paragraph("실제로 마친 범위에 맞게 답해 주세요. 화면 안내만 이용했다면 ‘독립 완료’, 사람의 도움을 받았다면 ‘도움 후 완료’, 끝내지 못했다면 ‘미완료’를 선택하세요.", "assessment-note"),
     options));
 }
 
@@ -648,10 +649,11 @@ function taskFields(phase) {
     return [
       taskGuide("20코인 송금을 블록에 기록하기", [
         "‘지갑’ 탭에서 지갑 두 개를 만드세요. 50코인은 각 지갑에 자동 지급되는 시작 코인입니다.",
-        "‘채굴’ 탭에서 ‘보상을 받을 지갑’을 ‘Node A 채굴자’로 설정하세요. ‘목표 난이도’를 2로 두고 ‘연속 실행’을 눌러 각 지갑의 시작 코인 50개를 확정하세요.",
+        "‘채굴’ 탭에서 ‘보상을 받을 지갑’이 ‘Node A 채굴자’이고 ‘목표 난이도’가 2인지 확인하세요. ‘연속 실행’을 눌러 각 지갑의 시작 코인 50개를 확정하세요.",
         "‘거래·서명’ 탭에서 첫 지갑을 ‘보내는 지갑’, 둘째 지갑을 ‘받는 지갑’으로 고르세요. 실제로 보낼 금액은 20코인입니다. ‘송금액’을 20으로 두고 ‘거래 작성 → 개인키로 서명 → 검증·제출’ 순서로 누르세요.",
         "‘거래 대기열’ 탭에서 20코인 송금을, ‘지갑’ 탭에서 채굴 전 확정 잔액을 확인하세요.",
-        "‘채굴’ 탭에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. ‘지갑’ 탭에서 두 지갑의 잔액을 확인하고, 채굴 결과의 ‘블록 검증 결과 보기’에서 블록에 담긴 거래와 검사 결과를 확인하세요.",
+        "‘채굴’에서 ‘연속 실행’을 다시 눌러 송금을 블록에 기록하세요. 채굴 결과의 ‘블록 검증 결과 보기’에서 거래와 검사 결과를 볼 수 있습니다.",
+        "‘지갑’에서 보낸 지갑 30코인, 받은 지갑 70코인을 확인한 뒤 ‘설문으로 돌아가기’를 누르세요. 여기서 ‘실습 결과’를 선택하고 ‘다음 단계’를 누르면 ‘변조 실습 열기’가 나옵니다.",
       ]),
       node("p", {id:"assessment-basic-return-note", class:"assessment-callout", hidden:"", role:"status"}, "기초 실습을 완료했어요. 아래에서 채굴 대기열과 두 지갑의 잔액을 확인한 뒤, ‘실습 결과’를 선택하고 ‘다음 단계’를 누르세요."),
       node("div", { class: "assessment-actions" }, open),
@@ -677,8 +679,8 @@ function taskFields(phase) {
   const retry = node("div", { class:"assessment-actions", id:"assessment-retry-tamper", hidden:"" }, reopen);
   return [
     taskGuide("변조 실패와 동기화로 복구 확인하기", [
-      "관찰 노드를 Node B로 바꾸고 송금이 담긴 블록과 서명된 송금 거래를 고르세요.",
-      "거래 금액을 바꾸고 ‘내용만 변경’을 선택하세요. ‘대상 확인 후 변조’를 눌러 실행하고 표시된 검사 결과와 이유를 읽으세요.",
+      "관찰 노드를 Node B로 바꾸고 변조 대상이 두 지갑 사이의 20코인 송금인지 확인하세요. 채굴 보상은 바꾸지 않습니다.",
+      "‘내용만 변경’으로 설정되어 있는지 확인하고 금액을 20이 아닌 양의 정수로 바꾸세요. ‘대상 확인 후 변조’를 누르고 실패한 검사와 이유를 읽으세요.",
       "‘다른 노드와 동기화’를 누르세요. ‘노드·동기화’에서 Node B의 체인 유효 여부와 Node A와 B의 끝 블록 해시를 비교하세요.",
     ]),
     links,
@@ -743,6 +745,10 @@ function receiveBasicResults() {
   refreshSurveyCue();
 }
 
+// Bridge the gap between receiving a result and the autosave response. This
+// progress is only a guide. Server checks still decide whether proof is valid.
+const incomingNonceProofs = new Map();
+let nonceProgress = [];
 function receiveNonceResults() {
   if (state.session?.phase !== "nonce" || !canWrite() || state.busy) return;
   for (const difficulty of [2, 3]) {
@@ -762,6 +768,7 @@ function receiveNonceResults() {
     const draft = state.draft[slot];
     // A different manual proof must stay together rather than be mixed with this result.
     if ((draft.nonce && draft.nonce !== nonce) || (draft.hash && draft.hash !== hash)) continue;
+    incomingNonceProofs.set(storage, { nonce, hash });
     const fields = Object.entries({ nonce, hash, attempts }).filter(([name]) => !draft[name]);
     if (fields.length) {
       updateDraft((data) => {
@@ -771,7 +778,7 @@ function receiveNonceResults() {
           if (input) input.value = value;
         }
       });
-    }
+    } else updateNonceProof();
     try {
       if (state.localAvailable) localStorage.removeItem(storage);
     } catch { /* The result is also stored through the regular draft request. */ }
@@ -780,24 +787,34 @@ function receiveNonceResults() {
 
 function updateNonceProof(reported) {
   if (state.session?.phase !== "nonce") return;
+  const progress = [];
   for (const number of [2, 3]) {
     const element = $("assessment-proof-" + number);
     if (!element) continue;
     const key = "d" + number;
     const current = state.draft[key];
     const stored = state.session.data?.[key];
+    const transfer = nonceTransferKey(number);
+    const pending = incomingNonceProofs.get(transfer);
     if (!current.nonce || !current.hash) element.textContent = "넌스와 해시를 입력하면 서버에서 확인합니다.";
     else if (!reported && (current.nonce !== stored?.nonce || current.hash !== stored?.hash)) {
       element.textContent = "서버 확인 대기";
+      if (pending?.nonce === current.nonce && pending.hash === current.hash) progress.push(number);
     } else {
+      incomingNonceProofs.delete(transfer);
       const proof = (reported ?? state.session.proof)?.[number];
+      if (proof) progress.push(number);
       element.textContent = proof ? "서버에서 입력과 난이도 조건을 확인했습니다." : "넌스와 해시가 조건에 맞는지 다시 확인하세요.";
     }
   }
+  nonceProgress = progress;
+  try {
+    if (canWrite()) localStorage.setItem("blockchain-assessment-nonce-progress:" + state.session.id, JSON.stringify(progress));
+  } catch { /* The visible proof labels and server-side validation still work. */ }
 }
 
 function nonceResultsReady() {
-  return [state.draft.d2, state.draft.d3].every(r => r.nonce !== "" && r.hash !== "");
+  return nonceProgress.length === 2;
 }
 
 function nonceFields() {

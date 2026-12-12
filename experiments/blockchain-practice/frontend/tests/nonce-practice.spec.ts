@@ -36,7 +36,9 @@ test("원본 브랜치와 같은 실제 SHA-256 넌스를 찾고 재검증·재�
   await ready(page);
   await settings(page);
   await page.getByLabel("기록 이름", { exact: true }).fill("원본 비교 참가자");
-  await expect(page.getByRole("textbox", { name: "메시지", exact: true })).toHaveValue(defaultMessage);
+  const message = page.getByRole("textbox", { name: "메시지", exact: true });
+  await expect(message).toHaveValue("");
+  await message.fill(defaultMessage);
   await page.getByRole("button", { name: "탐색 시작", exact: true }).click();
   await found(page, "3055", defaultProof);
   expect((await page.getByTestId("nonce-checked").innerText()).replaceAll(",", "")).toContain("3056");
@@ -51,6 +53,7 @@ test("원본 브랜치와 같은 실제 SHA-256 넌스를 찾고 재검증·재�
 
   await page.reload();
   await ready(page);
+  await expect(message).toHaveValue("");
   await expect(records).toHaveCount(1);
   await expect(records.first()).toContainText(defaultProof);
   await records.first().getByRole("button", { name: "결과 조건 불러오기", exact: true }).click();
@@ -83,6 +86,7 @@ test("실제 탐색을 중지한 뒤 새 조건으로 재시작해도 이전 작
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/hashcash");
   await ready(page);
+  await page.locator("#nonce-message").fill(defaultMessage);
   await page.getByLabel("목표 난이도", { exact: true }).fill("64");
   await page.getByRole("button", { name: "탐색 시작", exact: true }).click();
   await expect.poll(async () => Number((await page.getByTestId("nonce-checked").innerText()).replace(/[^\d]/g, ""))).toBeGreaterThan(0);
@@ -134,6 +138,7 @@ test("브라우저 기록 저장이 막혀도 여러 결과를 현재 화면에�
 test("다른 탭으로 이동하고 브라우저 뒤로 돌아와도 떠난 탐색은 계속 실행되지 않는다", async ({ page }) => {
   await page.goto("/hashcash");
   await ready(page);
+  await page.locator("#nonce-message").fill(defaultMessage);
   await page.getByLabel("목표 난이도", { exact: true }).fill("64");
   await page.getByRole("button", { name: "탐색 시작", exact: true }).click();
   await expect.poll(async () => Number((await page.getByTestId("nonce-checked").innerText()).replace(/[^\d]/g, ""))).toBeGreaterThan(0);

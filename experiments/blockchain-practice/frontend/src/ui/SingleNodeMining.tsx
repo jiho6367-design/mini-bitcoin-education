@@ -29,7 +29,7 @@ export function SingleNodeMining({ race, selected, select, disabled, command }: 
             <option value="fast">빠르게 · 묶음 계산</option>
           </select>
         </label>
-        <button onClick={() => void command("prepare", { raceId: race?.id, singleNode: selected, guided: true, mode })}>선택 노드 후보 준비</button>
+        <button onClick={() => void command("prepare", { raceId: race?.id ?? null, singleNode: selected, guided: true, mode })}>선택 노드 후보 준비</button>
         <button disabled={disabled || !ready || race?.status === "running" || race?.status === "stopped"}
           onClick={() => act("resume")}>채굴 시작 / 계속</button>
         <button disabled={disabled || !ready || race?.status !== "paused"}

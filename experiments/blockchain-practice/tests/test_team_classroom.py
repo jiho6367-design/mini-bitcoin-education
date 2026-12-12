@@ -97,6 +97,55 @@ class TeamClassroomTests(unittest.TestCase):
         self.assertCountEqual(outcomes, ["ok", "TEAM_TAKEN"])
         self.assertEqual(sum(p.team == "B" for p in self.room.people.values()), 1)
 
+    def test_only_last_socket_disconnect_announces_role_expiration(self):
+        self.send(self.member, "claim", {"team": "A"})
+        seq = self.room.seq
+        self.room.connected(self.member, 1)
+        self.room.connected(self.member, -1)
+        self.clock.now = 16
+        self.room.tick()
+        self.assertEqual(self.member.team, "A")
+        self.assertEqual(self.member.connections, 1)
+        self.assertEqual(self.room.seq, seq)
+        self.room.connected(self.member, -1)
+        self.assertIn("연결 끊김", self.room.activity[-1]["message"])
+
+    def test_easy_prepare_cannot_replace_existing_or_newly_started_candidate(self):
+        first = {"easyStart": True, "raceId": None, "singleNode": "A"}
+        self.send(self.creator, "prepare", first)
+        race = self.room.session.race
+        self.assert_error("STALE_RACE", self.member, "prepare", {**first, "singleNode": "B"})
+        retry = {**first, "singleNode": "B", "raceId": race.id}
+        self.assert_error("RACE_IN_PROGRESS", self.member, "prepare", retry)
+        self.send(self.creator, "resume", {"raceId": race.id})
+        self.assert_error("RACE_IN_PROGRESS", self.member, "prepare", retry)
+        self.assertIs(self.room.session.race, race)
+        self.assertEqual(race.status, "running")
+        self.send(self.creator, "stop", {"raceId": race.id})
+        self.send(self.member, "prepare", retry)
+        current = self.room.session.race
+        self.assertEqual(current.single_node, "B")
+        self.assert_error("STALE_RACE", self.creator, "prepare", {"raceId": race.id})
+        self.assertIs(self.room.session.race, current)
+
+    def test_replacing_a_draft_publishes_only_the_new_revision_to_other_views(self):
+        self.send(self.creator, "claim", {"team": "A"})
+        wallets = self.room.session.wallets
+        order = {"senderAddress": wallets[0].address, "recipientAddress": wallets[1].address,
+                 "amount": 10, "fee": 1}
+        draft = self.send(self.creator, "draft", order)
+        signed = self.send(self.creator, "sign", {"draftId": draft["signingHash"]})
+        second = self.send(self.creator, "draft", {**order, "amount": 5})
+        self.assertGreater(second["draftRevision"], draft["draftRevision"])
+        person = self.room.snapshot()["participants"][0]
+        self.assertEqual(person["draftRevision"], second["draftRevision"])
+        self.assertNotIn("draft", person)
+        self.assertNotIn("signed", person)
+        self.assert_error("NO_SIGNATURE", self.creator, "submit", {"transactionId": signed["signed"]["id"]})
+        confirmed = self.send(self.creator, "sign", {"draftId": second["signingHash"]})
+        self.send(self.creator, "submit", {"transactionId": confirmed["signed"]["id"]})
+        self.assertGreater(self.room.snapshot()["participants"][0]["draftRevision"], second["draftRevision"])
+
     def test_failed_switch_keeps_own_assignment_and_retries_do_not_repeat_claim(self):
         command = Command(self.room, self.member, "claim", {"team": "A"})
         self.room.command(self.member, command)

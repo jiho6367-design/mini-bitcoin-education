@@ -110,8 +110,11 @@ class AssessmentStore:
     def prune_test_rounds(self, prefix, code_length, cutoff, connection):
         query = f"SELECT id FROM {self.round_table} WHERE code LIKE ? AND LENGTH(code) = ? AND created_at <= ?"
         params = (prefix + "%", code_length, cutoff)
+        expired = self.run(connection, f"SELECT id FROM {self.session_table} WHERE round_id IN ({query})",
+                           params).fetchall()
         self.run(connection, f"DELETE FROM {self.session_table} WHERE round_id IN ({query})", params)
         self.run(connection, f"DELETE FROM {self.round_table} WHERE id IN ({query})", params)
+        return [row["id"] for row in expired]
 
     def set_open(self, connection, round_id, enabled):
         self.run(connection, f"UPDATE {self.round_table} SET is_open=? WHERE id=?", (int(enabled), round_id))

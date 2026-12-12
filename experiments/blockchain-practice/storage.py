@@ -116,6 +116,16 @@ class PracticeStore:
             raise StorageError("저장되지 않아 이번 작업을 되돌렸습니다. 저장 공간과 폴더 권한을 확인하세요.") from error
         return now
 
+    def remove_expired_test_labs(self, practice_ids):
+        """Called only on the separate assessment database with server-derived keys."""
+        try:
+            with self._lock:
+                db = self._connect()
+                with db:
+                    db.executemany("DELETE FROM practices WHERE id=?", [(key,) for key in practice_ids])
+        except (sqlite3.Error, OSError) as error:
+            raise StorageError("만료된 테스트 실습을 정리하지 못했습니다.") from error
+
     def close(self):
         with self._lock:
             if self._db is not None:

@@ -65,12 +65,34 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(lab.locator("#wallet-assessment-limit")).toContainText("지갑을 두 개까지만");
   await expect(lab.locator("#wallet-assessment-note")).toContainText("50코인이 자동");
   const nav = (name:string) => lab.locator("#primary-nav [data-page="+name+"]").click();
+  const [diagram] = await Promise.all([lab.context().waitForEvent("page"),
+    lab.getByRole("link", {name:/구성도/}).click()]);
+  await expect(diagram).toHaveURL(/architecture#assessment$/);
+  await returnFromLab(diagram, diagram.getByRole("link",{name:/평가 실습으로 돌아가기/}).first());
+  await expect(lab.locator("#wallet-count")).toContainText("학습용 지갑 2개");
+  await nav("transaction");
+  await expect(lab.locator("#tx-prepare")).toBeDisabled();
+  await expect(lab.locator("#assessment-transfer-hint")).toContainText("50코인");
+  await expect(lab.locator("#tx-tamper")).toBeHidden();
+  await nav("wallet");
   await expect(lab.locator("#primary-nav [data-page=mining]")).toHaveClass(/guide-anchor/);
   await expect(lab.locator(".guide-pointer")).toBeVisible();
   await expect(guide.getByRole("button",{name:"채굴 화면으로"})).toHaveCount(0);
   await expect(lab).toHaveURL(/#wallet$/);
   await nav("mining");
   await expect(lab).toHaveURL(/#mining$/);
+  // Reopen a paused candidate without guessing whether a single hash will find a block.
+  const labApi = (path:string) => "/assessment/lab/api/nodes/A/mine/" + path + "?code=" + testRound;
+  const headers = {Origin:new URL(lab.url()).origin};
+  const job = await lab.request.post(labApi("start"), {data:{},headers});
+  expect(job.ok()).toBe(true);
+  const pause = await lab.request.post(labApi("pause"), {data:{job_id:(await job.json()).job_id},headers});
+  expect(pause.ok()).toBe(true);
+  await lab.getByTestId("refresh").click();
+  await expect(guide).toContainText("일시정지");
+  await nav("wallet");
+  await expect(guide).toContainText("멈춘 채굴");
+  await nav("mining");
   await lab.locator("#mining-fast").click();
   await expect(lab.locator("#mining-view-compare")).toBeHidden();
   await expect(lab.locator("#assessment-mining-note")).toContainText("한 노드 채굴");
@@ -80,6 +102,9 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await nav("transaction");
   await expect(lab.locator(".guide-ring")).toHaveCSS("background-image", /linear-gradient/);
   await lab.locator("#tx-from").selectOption({label:"Alice"});
+  await lab.locator("#tx-to").selectOption({label:"Alice"});
+  await expect(lab.locator("#tx-prepare")).toBeDisabled();
+  await expect(guide).toContainText("보내는 지갑과 다르게");
   await lab.locator("#tx-to").selectOption({label:"Bob"});
   await expect(lab.locator("#tx-from option")).toHaveText(["Alice","Bob"]);
   await lab.locator("#tx-amount").fill("50");
@@ -164,10 +189,19 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(tamper.locator('[data-node="B"] .connection')).toHaveText("네트워크 연결됨");
   await expect(tamper.getByRole("button", {name:"오프라인으로",exact:true})).toHaveCount(0);
   await tamper.locator("#primary-nav [data-page=chain]").click();
+  await expect(tamper.locator("#tamper-start")).toBeDisabled();
   await tamper.locator("#node-select").selectOption("B");
   await expect(tamper).toHaveURL(/#chain$/);
   await tamper.locator("#tamper-block").selectOption("2");
   await tamper.locator("#tamper-tx").selectOption("1");
+  await expect(tamper.locator("#tamper-tx option")).toHaveCount(1);
+  await expect(tamper.locator("#tamper-tx option")).toContainText("서명된 송금");
+  await expect(tamper.locator("#tamper-field")).toBeDisabled();
+  await expect(tamper.locator("#tamper-mode")).toBeDisabled();
+  for (const invalid of ["0", "-5", "20", "9007199254740992"]) {
+    await tamper.locator("#tamper-value").fill(invalid);
+    await expect(tamper.locator("#tamper-start")).toBeDisabled();
+  }
   await expect(tamper.getByRole("complementary",{name:"실습 가이드"})).toContainText("현재 금액(20코인)과 다른 양의 정수");
   const tamperProgress = tamper.locator("#assessment-tamper-progress");
   await expect(tamperProgress).toBeVisible();

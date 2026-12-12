@@ -86,6 +86,11 @@ class BasicStore:
             raise StorageError("저장되지 않아 이번 작업을 되돌렸습니다. DB 연결·용량 또는 현재 배포 상태를 확인하세요.") from None
         return stamp
 
+    def remove_expired_test_labs(self, practice_ids):
+        # Nested under the survey transaction, on the same fenced connection.
+        with self.backend.transaction(write=True) as connection:
+            connection.execute(f"DELETE FROM {self._table} WHERE id = ANY(%s)", (list(practice_ids),))
+
     def close(self):
         self.backend.close()
 

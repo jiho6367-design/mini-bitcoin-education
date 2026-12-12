@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import COOKIE_NAME, create_app
 from assessment import PARTICIPANT_COOKIE
+from assessment_lab import assessment_lab_evidence
 
 
 class AssessmentLabTests(unittest.TestCase):
@@ -24,7 +25,9 @@ class AssessmentLabTests(unittest.TestCase):
         self.client = self.app.test_client()
         admin = self.app.test_client()
         self.post("/assessment/api/admin/login", {"password": "test-only-admin"}, client=admin)
-        self.code = self.post("/assessment/api/admin/rounds", {"title": "격리 검사"}, client=admin)["round"]["code"]
+        self.admin = admin
+        self.round = self.post("/assessment/api/admin/rounds", {"title": "격리 검사"}, client=admin)["round"]
+        self.code = self.round["code"]
         self.session = self.join(self.client)
 
     def start_app(self):
@@ -64,6 +67,67 @@ class AssessmentLabTests(unittest.TestCase):
 
     def open_lab(self, variant="open", **kwargs):
         return self.post(f"/assessment/lab/{variant}", {"code": self.code}, **kwargs)["url"]
+
+    def mine(self):
+        job = self.post(self.lab("/nodes/A/mine/start"), {})["job_id"]
+        for _ in range(5):
+            result = self.post(self.lab("/nodes/A/mine/step"), {"job_id": job, "batch": 5000})
+            if result["found"]:
+                self.assertTrue(result["accepted"])
+                return
+        self.fail("no candidate found")
+
+    def test_confirmed_grants_distinct_learner_transfer_and_targeted_tamper_recovery(self):
+        self.advance({"answers": []})
+        self.open_lab()
+        sender, receiver = [self.post(self.lab("/wallets"), {"name": name})["address"]
+                            for name in ("Alice", "Bob")]
+        payment = {"from": sender, "to": receiver, "amount": 20}
+        self.assertEqual(self.post(self.lab("/tx/prepare"), payment, status=409)["code"],
+                         "ASSESSMENT_FUNDING_REQUIRED")
+        self.mine()
+        for invalid in ({"to": sender}, {"node": "B"}, {"amount": 10}):
+            self.assertEqual(self.post(self.lab("/tx/prepare"), {**payment, **invalid}, status=409)["code"],
+                             "ASSESSMENT_TRANSFER_REQUIRED")
+        draft = self.post(self.lab("/tx/prepare"), payment)["tx"]
+        bad = {**draft, "receiver_address": sender}
+        for step in ("sign", "submit"):
+            self.assertEqual(self.post(self.lab("/tx/" + step), {"tx": bad}, status=409)["code"],
+                             "ASSESSMENT_TRANSFER_REQUIRED")
+        signed = self.post(self.lab("/tx/sign"), {"tx": draft})["tx"]
+        self.post(self.lab("/tx/submit"), {"tx": signed})
+        self.assertFalse(assessment_lab_evidence(self.app, self.session)["task1"])
+        self.assertEqual(self.post(self.lab("/tx/prepare"), payment, status=409)["code"],
+                         "ASSESSMENT_PAYMENT_PENDING")
+        self.mine()
+        self.assertTrue(assessment_lab_evidence(self.app, self.session)["task1"])
+        self.assertEqual(self.post(self.lab("/tx/submit"), {"tx": signed}, status=409)["code"],
+                         "ASSESSMENT_PAYMENT_CONFIRMED")
+        change = {"block_index": 2, "tx_index": 1, "field": "amount", "value": 21}
+        self.post(self.lab("/nodes/B/tamper"), change, status=409)
+        self.advance({"outcome": "independent"})
+        self.open_lab()
+        for nid, invalid in (("A", {}), ("B", {"tx_index": 0}), ("B", {"block_index": 1}),
+                             ("B", {"value": 20}), ("B", {"value": 0}), ("B", {"mode": "remine"}),
+                             ("B", {"field": "receiver_address", "value": sender})):
+            result = self.post(self.lab(f"/nodes/{nid}/tamper"), {**change, **invalid}, status=409)
+            self.assertEqual(result["code"], "ASSESSMENT_TAMPER_TARGET")
+        self.post(self.lab("/nodes/B/sync"), {})
+        self.assertFalse(assessment_lab_evidence(self.app, self.session)["task2"])
+        self.assertFalse(self.post(self.lab("/nodes/B/tamper"), change)["valid"])
+        self.assertFalse(assessment_lab_evidence(self.app, self.session)["task2"])
+        self.assertTrue(self.post(self.lab("/nodes/B/sync"), {})["changed"])
+        self.assertTrue(assessment_lab_evidence(self.start_app(), self.session)["task2"])
+        self.advance({"outcome": "assisted"})
+        rows = self.get(f"/assessment/api/admin/rounds/{self.round['id']}/responses", client=self.admin)
+        self.assertEqual(rows["responses"][0]["verified"], {"task1": True, "task2": True})
+
+    def test_reported_completion_without_ledger_remains_distinct_from_evidence(self):
+        self.advance({"answers": []})
+        self.advance({"outcome": "independent", "confirmed": "직접 입력"})
+        self.advance({"outcome": "independent", "failure": "직접 입력", "recovery": "직접 입력"})
+        rows = self.get(f"/assessment/api/admin/rounds/{self.round['id']}/responses", client=self.admin)
+        self.assertEqual(rows["responses"][0]["verified"], {"task1": False, "task2": False})
 
     def test_fresh_lab_does_not_replace_the_basic_cookie_or_read_another_owner(self):
         old_id = self.get("/api/state")["practice"]["id"]

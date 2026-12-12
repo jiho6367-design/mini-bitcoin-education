@@ -5,11 +5,12 @@ from pathlib import Path
 
 from flask import g, request, send_from_directory, url_for
 
-from assessment import require_assessment_participant
+from assessment import prune_expired_tests, require_assessment_participant
+from blockchain import FAUCET_AMOUNT
 from node import Network
 from operations import OperationError, PracticeManager
 from storage import PracticeStore
-from transaction import TRANSFER
+from transaction import FAUCET, TRANSFER, Transaction
 
 
 PREFIX = "/assessment/lab"
@@ -33,6 +34,87 @@ def _learner_wallets(network):
     return set(network.wallets) - {node.wallet.address for node in network.nodes.values()}
 
 
+def _payment(tx, learners):
+    return (tx.tx_type == TRANSFER and tx.amount == 20 and tx.signature
+            and tx.sender_address in learners and tx.receiver_address in learners
+            and tx.sender_address != tx.receiver_address)
+
+
+def _grants(block):
+    return {tx.receiver_address for tx in block.transactions
+            if tx.tx_type == FAUCET and tx.amount == FAUCET_AMOUNT}
+
+
+def _validate_transfer(network, operation, body):
+    if operation == "prepare":
+        sender, receiver, amount = body.get("from"), body.get("to"), body.get("amount")
+    else:
+        # The base handler already checked the payload shape. Recompute the
+        # sender from the public key instead of trusting a display field.
+        tx = Transaction.from_dict(body["tx"])
+        sender, receiver, amount = tx.sender_address, tx.receiver_address, tx.amount
+    learners = _learner_wallets(network)
+    if (not isinstance(sender, str) or not isinstance(receiver, str)
+            or sender not in learners or receiver not in learners
+            or sender == receiver or amount != 20 or body.get("node", "A") != "A"):
+        raise OperationError("ASSESSMENT_TRANSFER_REQUIRED",
+                             "Node A에서 서로 다른 학습용 지갑을 선택해 20코인을 보내세요.", 409)
+    node = network.nodes["A"]
+    funds = set().union(*(_grants(block) for block in node.blockchain.chain))
+    if not {sender, receiver} <= funds or not node.blockchain.is_valid():
+        raise OperationError("ASSESSMENT_FUNDING_REQUIRED",
+                             "먼저 ‘채굴’에서 두 지갑의 50코인 지급을 확정하세요.", 409)
+    if any(_payment(tx, learners) for tx in node.mempool):
+        raise OperationError("ASSESSMENT_PAYMENT_PENDING", "20코인 송금이 대기 중이에요. 채굴로 확정하세요.", 409)
+    if any(_payment(tx, learners) for block in node.blockchain.chain for tx in block.transactions):
+        raise OperationError("ASSESSMENT_PAYMENT_CONFIRMED", "이미 송금을 마쳤어요. 두 지갑의 확정 잔액을 확인하세요.", 409)
+
+
+def validate_assessment_tamper(practice, node, tx, field, value, mode):
+    """Return the unmodified transaction ID to bind the failure to its recovery."""
+    if not getattr(g, "assessment_task", None):
+        return None
+    if (g.assessment_task != "task2" or node.id != "B" or field != "amount" or mode != "simple"
+            or not _payment(tx, _learner_wallets(practice.network))
+            or value <= 0 or value == tx.amount or not node.blockchain.is_valid()):
+        raise OperationError("ASSESSMENT_TAMPER_TARGET",
+                             "변조 실습에서 Node B의 서명된 20코인 송금을 고르고 다른 양의 정수로 금액만 바꾸세요.", 409)
+    return tx.txid()
+
+
+def assessment_lab_evidence(app, participant):
+    """Read committed ledger snapshots without taking a lab lock inside the survey transaction."""
+    store = app.extensions["assessment_lab_manager"].store
+    verified = {"task1": False, "task2": False}
+    variants = ("original", "prepared") if participant["data"].get("prepared") else ("original",)
+    for variant in variants:
+        record = store.read(_practice_id(participant["id"], variant))
+        if record is None:
+            continue
+        net = Network.from_dict(record["payload"]["network"], restore_jobs=True)
+        chain, peer = net.nodes["A"].blockchain, net.nodes["B"].blockchain
+        if not chain.is_valid():
+            continue
+        learners, funded, payments = _learner_wallets(net), set(), set()
+        for block in chain.chain:
+            for tx in block.transactions:
+                if _payment(tx, learners):
+                    payments.add(tx.txid())
+                    if variant == "original" and {tx.sender_address, tx.receiver_address} <= funded:
+                        verified["task1"] = True
+            funded.update(_grants(block))
+        # Only server-validated task 2 changes carry this marker. A detached
+        # failure, a sync alone or a self-reported result cannot supply it.
+        failure = next((event for event in reversed(net.events)
+                        if event["node"] == "B" and event["kind"] == "tamper"), None)
+        if (failure and failure.get("assessment_payment") in payments
+                and any(event["node"] == "B" and event["kind"] == "sync"
+                        and event["seq"] > failure["seq"] for event in net.events)
+                and chain.tip.hash == peer.tip.hash and peer.is_valid()):
+            verified["task2"] = True
+    return verified
+
+
 def validate_assessment_mutation(practice, body):
     """Check the current assessment ledger inside the normal mutation lock."""
     endpoint = request.endpoint or ""
@@ -40,6 +122,16 @@ def validate_assessment_mutation(practice, body):
         return
     operation = endpoint.removeprefix(API_ENDPOINT_PREFIX)
     command = request.view_args.get("command")
+    if operation == "faucet":
+        raise OperationError("ASSESSMENT_AUTO_GRANT", "평가에서는 지갑을 만들 때 50코인이 자동으로 지급돼요.", 409)
+    if (g.assessment_task == "task2" and operation in (
+            "create_wallet", "prepare", "sign", "submit", "difficulty", "mine_start", "mine_step", "mine_control")
+            and command != "stop"):
+        raise OperationError("ASSESSMENT_TAMPER_PHASE", "지금은 Node B에서 변조와 복구를 실습하세요.", 409)
+    if operation in ("prepare", "sign", "submit"):
+        _validate_transfer(practice.network, operation, body)
+    if operation == "difficulty" and body.get("difficulty") != 2:
+        raise OperationError("ASSESSMENT_DIFFICULTY", "거래·채굴 평가의 난이도는 2로 유지하세요.", 409)
     if operation == "create_wallet" and len(_learner_wallets(practice.network)) >= LEARNER_WALLET_LIMIT:
         raise OperationError("ASSESSMENT_WALLET_LIMIT", "평가에서는 송금할 지갑과 받을 지갑, 두 개만 만드세요.", 409)
     if operation == "online" and body.get("online") is False:
@@ -53,13 +145,18 @@ def validate_assessment_mutation(practice, body):
             raise OperationError("ASSESSMENT_SINGLE_MINING_ONLY", "기존 채굴 비교를 중지한 뒤 한 노드에서 시작하세요.", 409)
         if any(n.candidate is not None and n.id != request.view_args["nid"] for n in practice.network.nodes.values()):
             raise OperationError("ASSESSMENT_SINGLE_MINING_ONLY", "다른 노드의 채굴을 중지한 뒤 한 노드에서 진행하세요.", 409)
+        if operation == "mine_start" and (request.view_args["nid"] != "A" or practice.network.difficulty != 2
+                                         or body.get("miner") not in (None, practice.network.nodes["A"].wallet.address)):
+            raise OperationError("ASSESSMENT_MINING_TARGET", "Node A에서 ‘Node A 채굴자’와 난이도 2로 진행하세요.", 409)
 
 
 def _restoring_lab_controls():
     if request.endpoint == API_ENDPOINT_PREFIX + "online":
         body = request.get_json(silent=True)
         return isinstance(body, dict) and body.get("online") is True
-    return (request.endpoint == API_ENDPOINT_PREFIX + "comparison_control" and
+    if request.endpoint == API_ENDPOINT_PREFIX + "tamper_cancel":
+        return True
+    return (request.endpoint in (API_ENDPOINT_PREFIX + "comparison_control", API_ENDPOINT_PREFIX + "mine_control") and
             request.view_args.get("command") == "stop")
 
 
@@ -71,9 +168,7 @@ def _has_confirmed_payment(practice):
         learners = _learner_wallets(net)
         for node in net.nodes.values():
             chain = node.blockchain
-            if any(tx.tx_type == TRANSFER and tx.amount == 20 and tx.signature
-                   and tx.sender_address in learners and tx.receiver_address in learners
-                   and tx.sender_address != tx.receiver_address
+            if any(_payment(tx, learners)
                    for block in chain.chain for tx in block.transactions) and chain.is_valid():
                 return True
         return False
@@ -121,6 +216,7 @@ def register_assessment_lab(app):
         participant = require_assessment_participant(app, LAB_PHASES)
         variant = request.args.get("variant", "original")
         repair = request.args.get("repair") == "1"
+        g.assessment_task = "task1" if repair else participant["phase"]
         if variant == "prepared":
             _require_prepared_access(participant)
         elif variant != "original":
@@ -164,6 +260,7 @@ def register_assessment_lab(app):
             _require_prepared_access(participant)
         variant = "original"
         if repair or phase == "task1":
+            prune_expired_tests(app)
             manager.create_named(_practice_id(participant["id"], variant), lambda: Network(difficulty=2))
         else:
             variant = "prepared" if kind == "prepare" else ready_variant(participant)

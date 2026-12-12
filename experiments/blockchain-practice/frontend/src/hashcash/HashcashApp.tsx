@@ -67,6 +67,25 @@ const statuses = {
 const numberText = (value: string) => BigInt(value).toLocaleString("ko-KR");
 const decimalText = (value: number) => new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 }).format(value);
 const assessmentMessage = "mini-bitcoin-nonce-study-01";
+const assessmentTargets = [2, 3];
+
+// The survey consumes transfer keys and publishes its current proof status.
+// A reopened practice tab can also find transfers still waiting for the survey.
+function assessmentProgress(id: string): number[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem("blockchain-assessment-nonce-progress:" + id) ?? "[]");
+    return assessmentTargets.filter(d => {
+      if (Array.isArray(saved) && saved.includes(d)) return true;
+      const pending = localStorage.getItem(`blockchain-assessment-nonce:${id}:${d}`);
+      if (!pending) return false;
+      try {
+        const result = JSON.parse(pending);
+        return /^(0|[1-9]\d{0,19})$/.test(result.nonce) && /^[0-9a-f]{64}$/.test(result.hash)
+          && result.hash.startsWith("0".repeat(d)) && /^[1-9]\d{0,31}$/.test(result.attempts);
+      } catch { return false; }
+    });
+  } catch { return []; }
+}
 
 function readHistory() {
   try { return parseHistory(localStorage.getItem(HISTORY_KEY)); }
@@ -105,11 +124,8 @@ export function HashcashApp() {
   const guideButton = useRef<HTMLButtonElement | null>(null);
   const returnHost = useRef<HTMLDivElement | null>(null);
   const [walkthrough, setWalkthrough] = useState<Walkthrough | null>(null);
-  const [completedTargets, setCompletedTargets] = useState<number[]>(() => {
-    if (!linkedAssessment) return [];
-    try { return ([2, 3] as const).filter(d => sessionStorage.getItem("nonce-guide:" + assessmentId + ":" + d) === "verified"); }
-    catch { return []; }
-  });
+  const [completedTargets, setCompletedTargets] = useState<number[]>(() =>
+    linkedAssessment ? assessmentProgress(assessmentId) : []);
   const worker = useRef<Worker | null>(null);
   const currentRun = useRef("");
   const historyRef = useRef(history);
@@ -117,6 +133,23 @@ export function HashcashApp() {
   const active = search?.status === "running";
   const needsAssessmentMessage = linkedAssessment && message !== assessmentMessage;
   const wrongAssessmentMessage = needsAssessmentMessage && Boolean(message);
+  const invalidTarget = linkedAssessment && !assessmentTargets.includes(difficulty);
+  const invalidStart = linkedAssessment && startNonce !== "0";
+
+  useEffect(() => {
+    if (!linkedAssessment) return;
+    const sync = () => setCompletedTargets(assessmentProgress(assessmentId));
+    const update = (event: StorageEvent) => {
+      if (event.key === null || event.key === "blockchain-assessment-nonce-progress:" + assessmentId ||
+          event.key.startsWith(`blockchain-assessment-nonce:${assessmentId}:`)) sync();
+    };
+    window.addEventListener("storage", update);
+    window.addEventListener("pageshow", sync);
+    return () => {
+      window.removeEventListener("storage", update);
+      window.removeEventListener("pageshow", sync);
+    };
+  }, [assessmentId, linkedAssessment]);
 
   useEffect(() => { searchRef.current = search; }, [search]);
 
@@ -140,12 +173,12 @@ export function HashcashApp() {
 
   useEffect(() => {
     if (!walkthrough) return;
-    const remaining = [2, 3].filter(d => !completedTargets.includes(d));
+    const remaining = assessmentTargets.filter(d => !completedTargets.includes(d));
     const set = (step: GuideStep) => walkthrough.update(step);
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
     if (linkedAssessment && remaining.length === 0)
-      return set({key:"done", selector:".nonce-proof", result:true,returnTo,
+      return set({key:"done", selector:search?.status === "found" ? ".nonce-proof" : "#nonce-progress", result:true,returnTo,
         text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
     if (linkedAssessment && message !== assessmentMessage)
       return set({key:"message", selector:"#nonce-message", intro:true, text:"설문에 표시된 메시지를 복사해 여기에 붙여넣으세요."});
@@ -269,7 +302,6 @@ export function HashcashApp() {
         nonce: result.nonce, hash, attempts: result.checked,
       }));
       setCompletedTargets(prev => prev.includes(difficulty) ? prev : [...prev,difficulty]);
-      try { sessionStorage.setItem("nonce-guide:" + assessmentId + ":" + difficulty, "verified"); } catch { /* transfer already saved */ }
       setAssessmentStatus(`난이도 ${difficulty} 결과를 평가 탭으로 보냈습니다.`);
     } catch {
       if (currentRun.current === result.id) {
@@ -284,6 +316,7 @@ export function HashcashApp() {
       document.getElementById("nonce-message")?.focus();
       return;
     }
+    if (invalidTarget || invalidStart) return;
     if (!message) {
       setError("메시지를 먼저 입력해 주세요.");
       document.getElementById("nonce-message")?.focus();
@@ -407,7 +440,11 @@ export function HashcashApp() {
       <a className="skip-link" href="#nonce-main">넌스 찾기 본문으로 바로가기</a>
       <header className="classroom-header">
         <div><strong>블록체인 실습실 · 넌스 찾기</strong><p>숫자를 바꾸며 작업 증명 이해하기</p></div>
-        <TeamNavigation hashcash />
+        {linkedAssessment ? (
+          <nav className="team-navigation" aria-label="실습 모드">
+            <a href="#nonce-main" aria-current="page">넌스 찾기</a>
+          </nav>
+        ) : <TeamNavigation hashcash />}
         <button ref={guideButton} className="secondary" type="button">실습 가이드</button>
 
         <label>화면 테마<select aria-label="화면 테마" value={preference} onChange={(event) => selectTheme(event.target.value as ThemePreference)}>
@@ -420,6 +457,9 @@ export function HashcashApp() {
           <h1 id="nonce-title">넌스 찾기</h1>
           <p>메시지 뒤에 붙일 숫자, 넌스(Nonce)를 찾습니다 해시가 정한 개수의 0으로 시작하면 성공입니다</p>
           {linkedAssessment && <p>평가 화면에서 연 실습입니다. 지정한 조건에서 찾은 결과를 평가 탭으로 보냅니다.</p>}
+          {linkedAssessment && <p id="nonce-progress" role="status">
+            {assessmentTargets.map(d => `난이도 ${d} ${completedTargets.includes(d) ? "기록 완료" : "대기"}`).join(" · ")}
+          </p>}
           <div className="nonce-formula"><span>메시지 + 넌스</span><span aria-hidden="true">→</span><strong>SHA-256</strong><span aria-hidden="true">→</span><code>000…</code></div>
         </section>
         <div className="nonce-workspace">
@@ -440,8 +480,10 @@ export function HashcashApp() {
                     : <small>설문 탭에서 ‘사용할 메시지’를 복사해 오세요.</small>}
                 </div>
               ) : <small id="nonce-message-hint">공백과 줄바꿈도 그대로 계산합니다</small>}
-              <label htmlFor="nonce-difficulty">목표 난이도<input id="nonce-difficulty" type="number" min={1} max={64} step={1} value={Number.isNaN(difficulty) ? "" : difficulty} onChange={(event) => setDifficulty(event.target.value === "" ? NaN : Number(event.target.value))} disabled={active} aria-describedby="nonce-difficulty-hint" /></label>
-              <small id="nonce-difficulty-hint">해시 앞의 16진수 0 개수 · 처음에는 2~3을 추천합니다</small>
+              <label htmlFor="nonce-difficulty">목표 난이도<input id="nonce-difficulty" type="number" min={linkedAssessment ? 2 : 1} max={linkedAssessment ? 3 : 64} step={1} value={Number.isNaN(difficulty) ? "" : difficulty} onChange={(event) => setDifficulty(event.target.value === "" ? NaN : Number(event.target.value))} disabled={active} aria-invalid={invalidTarget || undefined} aria-describedby="nonce-difficulty-hint" /></label>
+              <small id="nonce-difficulty-hint" className={invalidTarget ? "nonce-error" : undefined}>
+                {linkedAssessment ? "평가에서는 난이도 2와 3을 한 번씩 실행하세요." : "해시 앞의 16진수 0 개수 · 처음에는 2~3을 추천합니다"}
+              </small>
               <div className="nonce-target"><span>목표</span><code>{"0".repeat(Math.min(16, Math.max(0, Number.isFinite(difficulty) ? Math.trunc(difficulty) : 0)))}…</code><small>평균 {Number.isFinite(attempts) ? attempts < 1e9 ? decimalText(attempts) : attempts.toExponential(1) : "—"}회 계산</small></div>
               <label htmlFor="nonce-mode">연산 방식<select id="nonce-mode" value={mode} onChange={(event) => setMode(event.target.value as HashcashMode)} disabled={active} aria-describedby="nonce-mode-hint">
                 <option value="auto">자동</option><option value="cpu">CPU</option><option value="gpu">GPU</option><option value="hybrid">CPU+GPU</option>
@@ -449,12 +491,13 @@ export function HashcashApp() {
               </select></label>
               <small id="nonce-mode-hint">{modeHints[mode]}</small>
               <details className="nonce-options" onToggle={(event) => setOptionsOpen(event.currentTarget.open)}><summary>추가 설정</summary>
-                <label htmlFor="nonce-start">시작 넌스<input id="nonce-start" inputMode="numeric" value={startNonce} onChange={(event) => setStartNonce(event.target.value)} disabled={active} autoComplete="off" /></label>
+                <label htmlFor="nonce-start">시작 넌스<input id="nonce-start" inputMode="numeric" value={startNonce} onChange={(event) => setStartNonce(event.target.value)} disabled={active} autoComplete="off" aria-invalid={invalidStart || undefined} aria-describedby={invalidStart ? "nonce-start-hint" : undefined} /></label>
                 <label htmlFor="nonce-name">기록 이름<input id="nonce-name" value={participantName} maxLength={60} onChange={(event) => setParticipantName(event.target.value)} disabled={active} autoComplete="nickname" /></label>
               </details>
+              {invalidStart && <p id="nonce-start-hint" role="alert" className="nonce-error">‘추가 설정’에서 시작 넌스를 0으로 바꾸세요.</p>}
               <div className="button-row nonce-actions">
-                <button id="nonce-run" type="submit" disabled={active || needsAssessmentMessage}
-                  aria-describedby={needsAssessmentMessage ? "nonce-message-hint" : undefined}>탐색 시작</button>
+                <button id="nonce-run" type="submit" disabled={active || needsAssessmentMessage || invalidTarget || invalidStart}
+                  aria-describedby={needsAssessmentMessage ? "nonce-message-hint" : invalidTarget ? "nonce-difficulty-hint" : invalidStart ? "nonce-start-hint" : undefined}>탐색 시작</button>
                 <button type="button" className="secondary" onClick={stop} disabled={!active}>중지</button>
               </div>
               {error && <p className="nonce-error" role="alert">{error}</p>}
@@ -505,7 +548,7 @@ export function HashcashApp() {
               <p>넌스 <strong>{record.nonce}</strong> · {numberText(record.checked)}회 계산</p>
               <p className="nonce-record-engine">{backendLabels[record.backend ?? "cpu"]}{record.deviceLabel ? ` · ${record.deviceLabel}` : ""}</p>
               <code>{record.hash}</code>
-              <button className="secondary" onClick={() => loadRecord(record)} disabled={active}>결과 조건 불러오기</button>
+              {!linkedAssessment && <button className="secondary" onClick={() => loadRecord(record)} disabled={active}>결과 조건 불러오기</button>}
             </li>)}
           </ol>}
         </section>

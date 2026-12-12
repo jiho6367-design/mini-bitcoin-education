@@ -141,9 +141,9 @@
             </div>
           </div>
           <p class="desc">
-            브라우저에서 조작하면 Python 서버가 서명·검증·해시 계산·저장을
-            처리해요 세 노드는 한 서버 안에서 장부를 따로 관리하며, 실제 P2P
-            연결은 아니에요
+            아래 그림은 기초 실습의 구조예요. 브라우저에서 조작하면 Python 서버가
+            서명·검증·해시 계산·저장을 처리해요. 세 노드는 한 서버 안에서 장부를
+            따로 관리하며, 실제 P2P 연결은 아니에요.
           </p>
           <div class="architecture-grid">
             <div class="architecture-layer">
@@ -272,7 +272,20 @@
           </dl>
         </section>
         <section class="panel">
-          <h2>학습 모델의 범위</h2>
+          <h2>실습별 장부와 평가 기록</h2>
+          <dl>
+            <dt>기초 실습</dt>
+            <dd>지갑별 잔액을 확인하고 세 모의 노드에서 같은 거래가 어떻게 검증되는지 비교해요.</dd>
+            <dt>공동 실습</dt>
+            <dd>같은 방에 들어온 참가자들이 아직 쓰지 않은 거래 출력(UTXO)을 사용하는 장부를 공유해요.</dd>
+            <dt>넌스 찾기</dt>
+            <dd>기본 모드는 브라우저에서 메시지와 넌스의 해시를 계산해요. 최근 탐색 기록은 이 브라우저에 남아요.</dd>
+            <dt>웹 평가</dt>
+            <dd>평가용 기초 장부는 참가자별로 분리해요. 서버는 송금·변조·복구 기록과 넌스의 해시 조건을 확인하고, 응답과 채점 결과를 회차별로 저장해요.</dd>
+          </dl>
+        </section>
+        <section class="panel">
+          <h2>기초 실습 모델의 범위</h2>
           <p class="desc">
             계정 잔액과 거래 순번을 쓰는 교육용 모델이에요 실제 비트코인의
             UTXO·주소 형식·바이너리 직렬화·이중 SHA-256·자동 난이도 조정·P2P
@@ -307,5 +320,18 @@
         ><span>블록체인 실습실 · 교육용 모델</span>
       </footer>
     </main>
+    <script>
+      if (location.hash === "#assessment") {
+        for (const link of document.querySelectorAll('a[href="/basic#home"]')) {
+          link.href = "#assessment";
+          if (!link.classList.contains("brand")) link.textContent = "탭 닫고 평가 실습으로 돌아가기";
+          link.addEventListener("click", event => {
+            event.preventDefault();
+            window.close();
+            link.textContent = "이 탭을 닫고 원래 평가 실습 탭으로 돌아가세요.";
+          });
+        }
+      }
+    </script>
   </body>
 </html>

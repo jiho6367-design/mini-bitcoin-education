@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { NODE_IDS, type DraftResult, type Transaction } from "../api/types";
-import { type RoomState, useClassroom } from "./useClassroom";
+import { NODE_IDS, type DraftResult } from "../api/types";
+import { type RoomState, useClassroom, useClassroomDraft } from "./useClassroom";
 import { collectGuideTransactions, deriveGuideProgress, pickPendingGuideTransaction } from "./teamGuideProgress";
 import { walletAvailability } from "./walletAvailability";
 import type { GuidePage } from "./TeamPracticeGuide";
@@ -20,8 +20,7 @@ export function TeamEasyStart({ room, participantId, selected, observe, command,
   const [amount, setAmount] = useState(String(Math.min(10, Math.max(1, available - 1))));
   const [fee, setFee] = useState(available <= 1 ? "0" : "1");
   const [recipient, setRecipient] = useState(room.lab.wallets[team === "A" ? 1 : 0].address);
-  const [draft, setDraft] = useState<DraftResult | null>(null);
-  const [signed, setSigned] = useState<Transaction | null>(null);
+  const { draft, signed, stale, setDraft, setSigned } = useClassroomDraft(me?.draftRevision);
   const [validation, setValidation] = useState("");
   const progress = deriveGuideProgress(room, selected);
   const target = collectGuideTransactions(room).find((transaction) => transaction.id === selected);
@@ -72,7 +71,7 @@ export function TeamEasyStart({ room, participantId, selected, observe, command,
         if (result?.signed) setSigned(result.signed);
       } else {
         const result = await command("draft", { senderAddress: wallet!.address, recipientAddress: recipient, amount: Number(amount), fee: Number(fee) });
-        if (result?.draft) setDraft(result as DraftResult);
+        if (result?.draft) { setDraft(result as DraftResult); setSigned(null); setValidation(""); }
       }
     };
   } else if (progress.nodes.some((node) => node.status === "invalid" || node.status === "conflict")) {
@@ -88,11 +87,19 @@ export function TeamEasyStart({ room, participantId, selected, observe, command,
     const job = race?.jobs[team];
     const ready = race?.singleNode === team && race.status !== "stopped" && job
       && ["paused", "running"].includes(job.status) && job.block.transactions.some((tx) => tx.id === selected);
-    if (!ready) {
+    if (!ready && race && (race.status === "running" ||
+        (race.status === "paused" && (!race.completed.length || race.advance)))) {
+      title = race.singleNode ? `노드 ${race.singleNode}의 채굴 후보가 있습니다` : "세 노드의 채굴 경쟁을 준비했습니다";
+      explanation = race.status === "running"
+        ? "이미 채굴 중입니다. 결과를 기다리거나 채굴 상태를 확인하세요."
+        : "기존 후보를 유지합니다. 채굴 화면에서 준비한 후보를 확인하고 이어가세요.";
+      label = "채굴 상태 확인";
+      action = () => navigate("채굴");
+    } else if (!ready) {
       title = "이 거래를 담은 채굴 후보를 준비하세요";
       explanation = `노드 ${team} 하나로 빠르게 계산합니다 다른 팀의 참여 버튼은 누를 필요가 없습니다`;
       label = "채굴 준비";
-      action = () => command("prepare", { raceId: race?.id, singleNode: team, mode: "fast", guided: true });
+      action = () => command("prepare", { raceId: race?.id ?? null, singleNode: team, mode: "fast", guided: true, easyStart: true });
     } else if (race.status === "running") {
       title = "블록을 찾는 중입니다";
       explanation = `노드 ${team}가 실제 해시를 계산하고 있습니다 현재 ${job.attempts}회 시도했습니다 첫 발견 후 자동으로 멈춥니다`;
@@ -125,7 +132,8 @@ export function TeamEasyStart({ room, participantId, selected, observe, command,
     {progress.completeCount === 6 && <button className="secondary" disabled={disabled} onClick={() => { clear(); observe(pending); }}>
       {pending ? "다른 대기 거래 이어가기" : "다음 송금 연습"}
     </button>}
-    {validation && <p role="alert">{validation}</p>}
+    {showForm && stale && <p role="status">다른 화면에서 거래가 바뀌었습니다. 여기서 송금하려면 내용을 다시 확인하세요.</p>}
+    {!stale && validation && <p role="alert">{validation}</p>}
     <p className="team-easy-footnote">혼자 연습해도 됩니다 버튼은 한 번씩 순서대로 누르세요 팀원과 할 때는 한 사람이 공통 버튼을 진행하세요</p>
   </section>;
 }

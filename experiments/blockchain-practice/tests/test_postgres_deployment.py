@@ -416,6 +416,10 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(current["checkpoint"], corrupt)
         self.assertEqual(current["digest"], raw["digest"])
 
+    def test_expired_assessment_labs_release_capacity_under_writer_fence(self):
+        from test_assessment_expiry import check_lab_expiry
+        check_lab_expiry(self, self.app, TEACHER_SECRET)
+
     def test_survey_draft_and_submission_survive_replacement_with_isolated_labs(self):
         from assessment import PARTICIPANT_COOKIE
 
@@ -518,6 +522,7 @@ class PostgresDeploymentTests(unittest.TestCase):
         self.assertEqual(row["records"]["pre"]["answers"][2], "사전 코드 비교")
         self.assertEqual(row["auto_scores"]["pre"][0], 2)
         self.assertEqual(row["records"]["task1"]["pending"], "대기 중")
+        self.assertEqual(row["verified"], {"task1": False, "task2": True})
         self.assertFalse(row["records"]["task2"]["prepared"])
         self.assertEqual(row["records"]["task2"]["failure_reason"], "기존 서명은 변경 전 송금에 대한 승인이다.")
         self.assertEqual(latest_app.extensions["assessment_lab_manager"].store.read(practice_id), checkpoint)

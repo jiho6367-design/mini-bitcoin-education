@@ -10,7 +10,7 @@ import {
   confirmedBlockIndex,
 } from "./ui-state.js";
 
-import { mountBasicGuide } from "./basic-guide.js";
+import { assessmentPayment, confirmedGrants, mountBasicGuide } from "./basic-guide.js";
 import { mountGeneralGuide } from "./general-guide.js";
 
 let interactiveGuide;
@@ -18,6 +18,7 @@ const $ = (selector) => document.querySelector(selector);
 const assessmentLab = location.pathname === "/assessment/lab/basic"
   ? new URLSearchParams(location.search)
   : null;
+const assessmentTamper = assessmentLab?.get("guide") === "task2";
 const queue = createSerialQueue();
 const pages = {
   home: ["시작하기", "블록체인 실습", "지갑 → 거래 → 채굴 → 검증"],
@@ -678,14 +679,15 @@ function renderWallets() {
     .map((w) => `${w.address}:${w.name}`)
     .join("|");
   if (signature !== model.walletSignature) {
-    const transferWallets = assessmentLab?.get("guide") === "task1" ? users : model.wallets;
+    const transferWallets = assessmentLab ? users : model.wallets;
     fillWalletSelect("#tx-from", transferWallets, users[0]?.address);
     fillWalletSelect(
       "#tx-to",
       transferWallets,
       users[1]?.address ?? users[0]?.address,
     );
-    fillWalletSelect("#mining-wallet", model.wallets, currentNode()?.wallet);
+    const miners = assessmentLab ? model.wallets.filter(w => w.address === model.state.nodes.find(n => n.id === "A")?.wallet) : model.wallets;
+    fillWalletSelect("#mining-wallet", miners, miners.find(w => w.address === currentNode()?.wallet)?.address);
     if (!model.formTouched && !model.tx) {
       if (users[0]) $("#tx-from").value = users[0].address;
       if (users[1]) $("#tx-to").value = users[1].address;
@@ -925,8 +927,10 @@ function renderChain() {
   renderTamperOptions();
 }
 function renderTamperOptions() {
+  const users = learnerWallets();
   const blocks = (model.chain?.blocks ?? []).filter(
-    (b) => b.index > 0 && b.transactions.length,
+    (b) => b.index > 0 && b.transactions.length &&
+      (!assessmentLab || b.transactions.some(tx => assessmentPayment(tx, users))),
   );
   const el = $("#tamper-block");
   const previous = el.value;
@@ -937,7 +941,7 @@ function renderTamperOptions() {
             `<option value="${b.index}">블록 #${b.index} · 거래 ${b.transactions.length}개</option>`,
         )
         .join("")
-    : '<option value="">블록을 먼저 채굴하세요</option>';
+    : assessmentLab ? '<option value="">변조할 20코인 송금 없음</option>' : '<option value="">블록을 먼저 채굴하세요</option>';
   const preferred =
     blocks
       .slice()
@@ -951,28 +955,37 @@ function renderTamperOptions() {
   renderTamperTransactions();
 }
 function renderTamperTransactions() {
-  const block = model.chain?.blocks?.find(
+  const block = $("#tamper-block").value && model.chain?.blocks?.find(
     (b) => b.index === Number($("#tamper-block").value),
   );
   const el = $("#tamper-tx");
   const previous = el.value;
+  const users = learnerWallets();
+  const eligible = block ? block.transactions.map((tx, i) => ({tx, i}))
+    .filter(({tx}) => !assessmentLab || assessmentPayment(tx, users)) : [];
   el.innerHTML = block
-    ? block.transactions
+    ? eligible
         .map(
-          (t, i) =>
+          ({tx:t, i}) =>
             `<option value="${i}">#${i} ${esc({ coinbase: "채굴 보상", faucet: "지급", transfer: "서명된 송금" }[t.type] ?? t.type)} · ${esc(nameOf(t.receiver_address))} ${t.amount}</option>`,
         )
         .join("")
     : '<option value="">거래 없음</option>';
-  const defaultIndex =
-    block?.transactions.findIndex((t) => t.type === "transfer") ?? -1;
+  const defaultIndex = eligible.find(({tx}) => tx.type === "transfer")?.i;
   el.value =
-    model.tamperTouched && block?.transactions[Number(previous)]
+    model.tamperTouched && eligible.some(({i}) => i === Number(previous))
       ? previous
-      : String(defaultIndex >= 0 ? defaultIndex : 0);
+      : String(defaultIndex ?? 0);
   renderTamperTarget();
 }
 function renderTamperTarget() {
+  if (assessmentLab && (!assessmentTamper || model.node !== "B" || !$("#tamper-block").value)) {
+    $("#tamper-target").textContent = !assessmentTamper ? "송금을 채굴한 뒤 설문에서 ‘변조 실습 열기’를 누르세요."
+      : model.node !== "B" ? "평가에서는 관찰 노드를 Node B로 바꿔 주세요."
+      : !model.chain?.valid ? "변조 후 실패 이유를 확인하고 ‘다른 노드와 동기화’를 누르세요."
+      : "‘다른 노드와 동기화’를 눌러 20코인 송금이 담긴 블록을 가져오세요.";
+    return;
+  }
   const block = model.chain?.blocks?.find(
     (b) => b.index === Number($("#tamper-block").value),
   );
@@ -1035,22 +1048,44 @@ function renderControls() {
     "#tx-tamper",
   ].forEach((id) => set(id, locked));
   const walletLimit = assessmentWalletLimitReached();
-  set("#wallet-create", locked || walletLimit);
-  set("#wallet-name", locked || walletLimit);
+  const wrongStage = assessmentLab && (assessmentTamper || model.node !== "A");
+  set("#wallet-create", locked || walletLimit || wrongStage);
+  set("#wallet-name", locked || walletLimit || wrongStage);
   $("#wallet-assessment-limit").hidden = !walletLimit;
   set("#node-select", !ready || busy() || work);
   set("#refresh", !model.serverReady || busy());
   set("#practice-new", !model.serverReady || busy());
   set("#practice-reset", !ready || busy());
   const validChain = model.chain?.valid !== false;
-  set("#tx-prepare", locked || model.wallets.length < 2 || !validChain);
+  let transferBlocked = false;
+  if (assessmentLab) {
+    const users = learnerWallets();
+    const input = txInput(), grants = confirmedGrants(model.chain);
+    const hint = assessmentTamper ? "송금은 마쳤어요. ‘블록·변조’에서 Node B의 거래를 확인하세요."
+      : model.node !== "A" ? "관찰 노드를 Node A로 바꾸세요."
+      : users.length < 2 ? "먼저 ‘지갑’에서 학습용 지갑을 두 개 만드세요."
+      : !grants.has(input.from) || !grants.has(input.to) ? "‘채굴’에서 두 지갑에 지급된 50코인을 먼저 확정하세요."
+      : input.from === input.to ? "보내는 지갑과 받는 지갑을 서로 다르게 선택하세요."
+      : model.mempool.some(tx => assessmentPayment(tx, users)) ? "대기 중인 20코인 송금을 채굴하세요."
+      : model.chain?.blocks.some(b => b.transactions.some(tx => assessmentPayment(tx, users)))
+        ? "20코인 송금을 마쳤어요. ‘지갑’에서 두 지갑의 확정 잔액을 확인하세요." : "";
+    transferBlocked = Boolean(hint);
+    const message = hint || (strictInteger(input.amount) !== 20 ? "평가용 송금액은 20코인입니다." : "");
+    $("#assessment-transfer-hint").hidden = !message;
+    $("#assessment-transfer-hint").textContent = message;
+    set("#tx-tamper", true);
+    set("#mining-wallet", true);
+    set("#difficulty", locked || wrongStage || model.state?.difficulty === 2);
+    set("#difficulty-apply", locked || wrongStage || model.state?.difficulty === 2);
+  }
+  set("#tx-prepare", locked || model.wallets.length < 2 || !validChain || transferBlocked);
   const fingerprint = draftFingerprint(txInput());
   const same =
     model.tx &&
     model.tx.fingerprint === fingerprint &&
     model.tx.node === model.node;
-  set("#tx-sign", locked || !same || model.txStage !== "prepared");
-  set("#tx-submit", locked || !same || model.txStage !== "signed");
+  set("#tx-sign", locked || !same || transferBlocked || model.txStage !== "prepared");
+  set("#tx-submit", locked || !same || transferBlocked || model.txStage !== "signed");
   const mining = jobIsActive(model.mining);
   const controlsLocked = !ready || model.controlPending || activeTamper() || activeComparison();
   set(
@@ -1078,6 +1113,11 @@ function renderControls() {
   );
   set("#mining-resume", controlsLocked || busy() || !mining || model.looping);
   set("#mining-stop", controlsLocked || !mining);
+  if (assessmentLab && (wrongStage || (!mining && (learnerWallets().length < 2 ||
+      model.state?.difficulty !== 2 || !model.mempool.length)))) {
+    for (const id of ["#mining-step", "#mining-slow", "#mining-fast", "#mining-start", "#mining-resume"])
+      set(id, true);
+  }
   const comparison = activeComparison();
   const comparisonLocked = !ready || busy() || model.controlPending || activeTamper();
   const singleWork = mining && !comparison;
@@ -1113,6 +1153,14 @@ function renderControls() {
       !$("#tamper-block").value,
   );
   $("#tamper-start").textContent = activeTamper() ? "재채굴 계속" : "대상 확인 후 변조";
+  if (assessmentLab) {
+    const canTamper = assessmentTamper && model.node === "B" && validChain && $("#tamper-block").value;
+    const amount = strictInteger($("#tamper-value").value);
+    for (const id of ["#tamper-block", "#tamper-tx", "#tamper-value"]) set(id, locked || !canTamper);
+    set("#tamper-field", true);
+    set("#tamper-mode", true);
+    set("#tamper-start", locked || !canTamper || amount === null || amount === 20);
+  }
   set("#tamper-cancel", !ready || !activeTamper() || model.controlPending);
   set("#chain-sync", locked || !currentNode()?.online);
   set("#invalid-sync", locked || !currentNode()?.online);
@@ -1243,7 +1291,7 @@ async function submitTransaction() {
   )
     throw new Error("입력 변경 · 거래 작성과 서명을 다시 진행하세요");
   const payload = structuredClone(tx.signed);
-  const tampered = $("#tx-tamper").checked;
+  const tampered = !assessmentLab && $("#tx-tamper").checked;
   if (tampered) payload.amount += 1000;
   // A rejected transaction is an expected learning result, not a transport error.
   try {
@@ -1716,7 +1764,7 @@ $("#wallet-form").addEventListener("submit", (event) => {
     model.formTouched = true;
     interactiveGuide?.clearFailure?.();
     invalidateDraft("입력 변경 · 거래를 다시 작성하세요");
-    if (!assessmentLab) interactiveGuide?.render();
+    interactiveGuide?.render();
   }),
 );
 $("#tx-prepare").addEventListener("click", () =>
@@ -1949,6 +1997,8 @@ if (assessmentLab) {
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
   $(".mode-switch").replaceChildren(modeLabel);
+  Object.assign($('a[href="/architecture"]'), {href:"/architecture#assessment", target:"_blank", rel:"noopener noreferrer"});
+  $("#tx-tamper").closest("article").hidden = true;
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
   $("#wallet-assessment-note").hidden = false;
@@ -1957,7 +2007,10 @@ if (assessmentLab) {
   $("#assessment-mining-note").hidden = false;
   $("#assessment-network-note").hidden = false;
   $("#network-general-note").hidden = true;
-  if (assessmentLab.get("guide") === "task2") $("#tamper-value").value = "";
+  if (assessmentTamper) {
+    $("#tamper-value").value = "";
+    $("#tamper-value").addEventListener("input", renderControls);
+  }
 }
 interactiveGuide = assessmentLab ? mountBasicGuide({model, params:assessmentLab}) : mountGeneralGuide(model);
 for (const id of ["wallet-name","tamper-value","difficulty"])

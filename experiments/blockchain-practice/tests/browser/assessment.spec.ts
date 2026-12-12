@@ -250,8 +250,17 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await page.getByRole("button", { name: "채점 저장" }).click();
     await expect(page.getByText(/사전 6.00 \/ 사후 7.00 \/ 변화 1.00/)).toBeVisible();
     await expect(page.getByText("4.00 / 5 · 1명", { exact: true })).toBeVisible();
-    const download = page.waitForEvent("download");
+    const anonymousDownload = page.waitForEvent("download");
     await page.getByRole("button", { name: "익명 CSV 저장" }).click();
+    const anonymous = await readFile(await (await anonymousDownload).path(), "utf8");
+    expect(anonymous).toContain('"기초 사전","기초 사후","넌스 사전","넌스 사후"');
+    expect(anonymous).toContain('"송금·채굴 수행 기록","변조·복구 수행 기록"');
+    expect(anonymous).toContain('"6","7"');
+    for (const privateValue of [firstState.session.id, "참가번호", "경과(초)", "실패 이유", "서술 답변", "테스트 별명", "거래 금액이 변경되었다.", "두 코드가 모두 M4다.", "비교할 코드 위치", "넌스 탭을 열기 전에 적은 메모"]) {
+      expect(anonymous).not.toContain(privateValue);
+    }
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "운영자용 CSV 저장" }).click();
     const exported = await download;
     expect(exported.suggestedFilename()).toMatch(/\.csv$/);
     const csv = await readFile(await exported.path(), "utf8");
@@ -304,7 +313,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await page.reload();
     await expect(page.locator("#totals .metric").nth(1).locator("strong")).toHaveText("2");
     const legacyDownload = page.waitForEvent("download");
-    await page.getByRole("button", { name: "익명 CSV 저장" }).click();
+    await page.getByRole("button", { name: "운영자용 CSV 저장" }).click();
     const revisedCsv = await readFile(await (await legacyDownload).path(), "utf8");
     expect(revisedCsv).toContain('"' + legacyFailure.replaceAll('"', '""') + '"');
   } finally {

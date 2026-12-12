@@ -203,6 +203,24 @@ def is_test_round(row):
     return row is not None and is_test_code(row["code"])
 
 
+def prune_expired_tests(app):
+    """Expire operator test data together, without touching any ordinary round."""
+    store = app.extensions["assessment_store"]
+    manager = app.extensions.get("assessment_lab_manager")
+    keys = []
+    with store.transaction(write=True) as connection:
+        expired = store.prune_test_rounds(TEST_PREFIX, TEST_CODE_LENGTH, now_ms() - TEST_ROUND_TTL_MS, connection)
+        if manager and expired:
+            from assessment_lab import _practice_id
+            keys = [_practice_id(pid, variant) for pid in expired for variant in ("original", "prepared")]
+            manager.store.remove_expired_test_labs(keys)
+    # Do not take the manager lock while holding the shared PostgreSQL connection.
+    if keys:
+        with manager.lock:
+            for key in keys:
+                manager.practices.pop(key, None)
+
+
 def active_round(store, connection, code):
     if is_test_code(code):
         require_admin(current_app)
@@ -298,6 +316,12 @@ def assess_change(store, owner, body, *, advance):
                 checks = nonce_checks(values)
                 if not all(checks.values()):
                     raise AssessmentError("INVALID_PROOF", "두 난이도의 넌스와 해시를 다시 확인하거나 미완료를 선택해 주세요.", 422, proof=checks)
+            if phase in ("task1", "task2") and "assessment_lab_manager" in current_app.extensions:
+                # Keep the participant's own answer and the ledger check distinct.
+                # Snapshot at advance time; a subsequent repair cannot rewrite task 1.
+                from assessment_lab import assessment_lab_evidence
+                verified = assessment_lab_evidence(current_app, session)
+                session.setdefault("verified", {})[phase] = verified[phase]
             stamp = now_ms()
             session["durations"][phase] = max(0, stamp - session["phase_started_at"]) / 1000
             session["records"][phase] = values
@@ -380,8 +404,11 @@ def choice_scores(session, summary, version):
 def admin_response(session):
     summary = {key: session[key] for key in ("id", "nickname", "experience", "pre_form", "phase",
                                              "durations", "score", "prepared")}
+    # Grading has its own revision. It must never invalidate participant drafts.
+    summary["score_revision"] = session.get("score_revision", 0)
     summary["submitted_at"] = session.get("submitted_at")
     summary["proof"] = nonce_checks(session["records"].get("nonce", {}))
+    summary["verified"] = session.get("verified", {})
     version = summary["question_version"] = question_version(session)
     if session["phase"] == "submitted":
         summary["records"] = session["records"]
@@ -506,9 +533,9 @@ def register_assessment(app):
     @routes.post("/api/admin/test-runs")
     def start_test_run():
         require_admin(app)
+        prune_expired_tests(app)
         with store.transaction(write=True) as connection:
             stamp = now_ms()
-            store.prune_test_rounds(TEST_PREFIX, TEST_CODE_LENGTH, stamp - TEST_ROUND_TTL_MS, connection)
             row = store.add_round(connection, secrets.token_hex(16),
                                   TEST_PREFIX + secrets.token_urlsafe(24), "운영자 테스트 · 집계 제외", stamp)
         return jsonify(ok=True, url="/assessment/join/" + row["code"])
@@ -529,15 +556,20 @@ def register_assessment(app):
     @routes.patch("/api/admin/rounds/<round_id>")
     def update_round(round_id):
         require_admin(app)
-        enabled = json_body().get("open")
-        if type(enabled) is not bool:
+        body = json_body()
+        enabled = body.get("open")
+        # A legacy tab may close an open round, but must not silently reopen it.
+        expected = body.get("expected_open", True)
+        if type(enabled) is not bool or type(expected) is not bool:
             raise AssessmentError("INVALID_ROUND_STATUS", "평가 회차 상태를 확인해 주세요.")
         with store.transaction(write=True) as connection:
-            if is_test_round(store.round_by_id(connection, round_id)):
+            current = store.round_by_id(connection, round_id)
+            if current is None or is_test_round(current):
                 raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
+            if expected != bool(current["is_open"]) or expected == enabled:
+                raise AssessmentError("STALE_ROUND", "회차 상태가 변경됐습니다. 현재 상태를 확인해 주세요.",
+                                      409, round=public_round(current))
             row = store.set_open(connection, round_id, enabled)
-            if row is None:
-                raise AssessmentError("ROUND_NOT_FOUND", "평가 회차를 찾을 수 없습니다.", 404)
         return jsonify(ok=True, round=public_round(row))
 
     @routes.get("/api/admin/rounds/<round_id>/responses")
@@ -571,7 +603,15 @@ def register_assessment(app):
                     for index in REASON_INDICES:
                         if values[index] == 1 and not session["records"][phase]["answers"][index].strip():
                             raise AssessmentError("INVALID_SCORE", "이유를 적지 않은 문항은 이유 점수 0점입니다.")
+            # Old records and clients start at zero. Check and write inside the
+            # same transaction, including on the shared PostgreSQL backend.
+            revision = body.get("score_revision", 0)
+            if type(revision) is not int or revision != session.get("score_revision", 0):
+                raise AssessmentError("STALE_SCORE", "다른 화면에서 먼저 채점해 저장되지 않았습니다. "
+                                      "‘변경 되돌리기’로 최신 점수를 확인한 뒤 다시 채점해 주세요.",
+                                      409, response=admin_response(session))
             session["score"] = marks
+            session["score_revision"] = revision + 1
             store.save_session(connection, session)
         return jsonify(ok=True, response=admin_response(session))
 

@@ -38,18 +38,28 @@ export interface RoomState {
     team: NodeId | null;
     connected: boolean;
     assignmentId?: string;
+    draftRevision?: number;
   }[];
   activity: { seq: number; actor: string; message: string }[];
   lab: LabSnapshot;
 }
 export interface CommandResult {
   ok?: boolean;
+  draftRevision?: number;
   draft?: DraftResult["draft"];
   inputs?: DraftResult["inputs"];
   signingHash?: string;
   signingText?: string;
   signed?: Transaction;
   validation?: { valid: boolean; message: string };
+}
+/** The server owns one draft per participant. Snapshot and command replies can
+ * arrive in either order, so only a strictly newer draft invalidates this one. */
+export function useClassroomDraft(revision = 0) {
+  const [draft, setDraft] = useState<(DraftResult & { draftRevision?: number }) | null>(null);
+  const [signed, setSigned] = useState<Transaction | null>(null);
+  const stale = draft?.draftRevision !== undefined && revision > draft.draftRevision;
+  return { draft: stale ? null : draft, signed: stale ? null : signed, stale, setDraft, setSigned };
 }
 export const ROOM_KEY = "team-blockchain-classroom";
 export function savedCredential(): Credential | null {

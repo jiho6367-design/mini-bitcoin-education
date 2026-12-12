@@ -486,12 +486,13 @@ def create_app(config=None, *, database_path=None):
         def action(p):
             no_mining(p)
             n, bi, ti, field_name, value, mode = tamper_fields(p, nid, body)
+            tx = n.blockchain.chain[bi].transactions[ti]
+            payment = validate_assessment_tamper(p, n, tx, field_name, value, mode)
             if mode == "remine":
                 p.tamper_job = TamperJob(nid, bi, ti, field_name, value,
                                         [b.copy() for b in n.blockchain.chain], chain_fingerprint(n.blockchain.chain))
                 return {"ok": True, **p.tamper_job.progress()}, 202
             started = time.monotonic()
-            tx = n.blockchain.chain[bi].transactions[ti]
             setattr(tx, field_name, value)
             if mode == "rehash":
                 block = n.blockchain.chain[bi]
@@ -500,6 +501,8 @@ def create_app(config=None, *, database_path=None):
             n.invalidate_validation_cache()
             n.log("tamper", f"[실험] {n.name} 블록#{bi} 거래#{ti}의 {field_name} 변조 (모드: {mode})")
             valid, results = n.blockchain.validate_chain()
+            if payment and not valid:
+                p.network.events[-1]["assessment_payment"] = payment
             return {"ok": True, "status": "completed", "valid": valid, "results": results,
                     "attempts": 0, "seconds": round(time.monotonic() - started, 3)}
         return change(body, action)
@@ -643,7 +646,7 @@ def create_app(config=None, *, database_path=None):
         from assessment import register_assessment
         register_assessment(app)
 
-        from assessment_lab import register_assessment_lab, validate_assessment_mutation
+        from assessment_lab import register_assessment_lab, validate_assessment_mutation, validate_assessment_tamper
         register_assessment_lab(app)
 
         # Keep the prior deployment's writer lease if link migration fails.

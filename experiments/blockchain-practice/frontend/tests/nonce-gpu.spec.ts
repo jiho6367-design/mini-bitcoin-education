@@ -13,6 +13,8 @@ async function ready(page: Page) {
   await expect(page.getByRole("heading", { name: "넌스 찾기", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "연산 방식", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "탐색 시작", exact: true })).toBeEnabled();
+  await expect(page.locator("#nonce-message")).toHaveValue("");
+  await page.locator("#nonce-message").fill(defaultMessage);
 }
 
 async function settings(page: Page) {
@@ -80,7 +82,10 @@ test("GPU가 uint64 끝값과 55바이트 단일 블록을 정확히 계산한�
   await page.getByRole("combobox", { name: "연산 방식", exact: true }).selectOption("gpu");
   await page.getByLabel("목표 난이도", { exact: true }).fill("64");
   await page.getByLabel("시작 넌스", { exact: true }).fill("18446744073709551615");
-  for (const message of ["", "a".repeat(35), "한글🙂\n".repeat(3)]) {
+  await page.locator("#nonce-message").fill("");
+  await start(page);
+  await expect(page.getByRole("alert")).toContainText("메시지를 먼저 입력해 주세요");
+  for (const message of ["a", "a".repeat(35), "한글🙂\n".repeat(3)]) {
     await page.getByRole("textbox", { name: "메시지", exact: true }).fill(message);
     await start(page);
     await expect(page.getByTestId("nonce-status")).toContainText(/범위|끝/);

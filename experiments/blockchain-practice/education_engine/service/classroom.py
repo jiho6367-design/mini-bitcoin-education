@@ -38,6 +38,7 @@ class Participant:
     commands: OrderedDict = field(default_factory=OrderedDict)
     draft: dict | None = None
     signed: dict | None = None
+    draft_revision: int = 0
     assignment_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -143,7 +144,12 @@ class Classroom:
                 and self.clock() - p.disconnected >= REPRESENTATIVE_GRACE_SECONDS
             ):
                 self._expire_representative(p)
+            was_connected = p.connections > 0
             p.connections = max(0, p.connections + delta)
+            # One participant can watch from several tabs. Only the last
+            # departing socket starts the role grace period.
+            if was_connected == (p.connections > 0):
+                return
             if p.connections == 0:
                 p.disconnected = self.clock()
             else:
@@ -240,6 +246,7 @@ class Classroom:
                             "team": p.team,
                             "connected": p.connections > 0,
                             "assignmentId": p.assignment_id,
+                            "draftRevision": p.draft_revision,
                         }
                         for p in self.people.values()
                     ],
@@ -407,6 +414,10 @@ class Classroom:
                     data.get("fee", 1),
                     data.get("selectedInputs"),
                 )
+                # Both easy and detailed forms share one server-side draft.
+                # Publish only its generation, never its unsigned contents.
+                p.draft_revision += 1
+                result["draftRevision"] = p.draft_revision
                 p.draft, p.signed = result, None
             elif action == "sign":
                 if not p.draft:
@@ -422,6 +433,7 @@ class Classroom:
                 result.pop("lab", None)
                 if result["validation"]["valid"]:
                     p.draft = p.signed = None
+                    p.draft_revision += 1
         elif action == "participate":
             if not self.session.race or data.get("raceId") != self.session.race.id:
                 fail("STALE_RACE", "현재 후보를 확인하세요.")
@@ -458,6 +470,15 @@ class Classroom:
                     fail("INVALID_MINING_NODE", "한 노드 채굴에 사용할 노드를 선택하세요", 400)
             elif "singleNode" in data:
                 fail("INVALID_MINING_NODE", "새 후보를 준비할 때 채굴 노드를 선택하세요", 400)
+            if self.team_mode and action in {"prepare", "fork"}:
+                race = self.session.race
+                if "raceId" in data and data["raceId"] != (race.id if race else None):
+                    fail("STALE_RACE", "다른 참가자가 후보를 바꿨습니다. 현재 채굴 상태를 확인하세요.")
+                if data.get("easyStart") and race and (
+                    race.status == "running" or
+                    (race.status == "paused" and (not race.completed or race.target_reward))
+                ):
+                    fail("RACE_IN_PROGRESS", "이미 준비한 후보가 있습니다. 채굴 화면에서 이어가세요.")
             if action == "advance" and self.session.race and self.session.race.single_node is not None \
                     and data.get("nodeId") != self.session.race.single_node:
                 fail("SINGLE_MINING", "선택한 노드의 보상만 진행할 수 있습니다")

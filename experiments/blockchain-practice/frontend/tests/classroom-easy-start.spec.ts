@@ -31,6 +31,52 @@ async function state(page: Page, code: string): Promise<RoomState> {
 const easy = (page: Page) => page.getByTestId("team-easy-start");
 const guide = (page: Page) => page.getByTestId("team-practice-guide");
 
+test("쉬운 실습과 직접 조작의 서명 버튼은 가장 최근에 작성한 거래만 사용한다", async ({ page }) => {
+  await create(page, "거래 전환");
+  const quick = (name: string) => easy(page).getByRole("button", { name, exact: true });
+  await quick("팀 A로 시작").click();
+  await quick("자동 전달 켜기").click();
+  await quick("송금 내용 확인").click();
+  await quick("전자서명하기").click();
+  await expect(quick("거래 보내기")).toBeEnabled();
+  await page.locator(".team-detailed-practice > summary").click();
+  const manual = (name: string) => page.getByRole("button", { name, exact: true });
+  await manual("1. 거래 작성").click();
+  await expect(manual("2. 전자서명")).toBeEnabled();
+  await expect(quick("송금 내용 확인")).toBeEnabled();
+  await expect(quick("거래 보내기")).toHaveCount(0);
+  await manual("2. 전자서명").click();
+  await expect(manual("3. 검증·전파")).toBeEnabled();
+  await quick("송금 내용 확인").click();
+  await expect(manual("3. 검증·전파")).toBeDisabled();
+  await expect(quick("전자서명하기")).toBeEnabled();
+});
+
+test("다른 팀이 준비한 후보를 쉬운 실습에서 교체하지 않는다", async ({ page, browser, baseURL }) => {
+  const code = await create(page, "첫 번째 팀");
+  const other = await browser.newPage({ baseURL });
+  try {
+    const quick = (tab: Page, name: string) => easy(tab).getByRole("button", { name, exact: true });
+    await quick(page, "팀 A로 시작").click();
+    await quick(page, "자동 전달 켜기").click();
+    await enter(other, "두 번째 팀", code);
+    await quick(other, "팀 B로 시작").click();
+    for (const label of ["송금 내용 확인", "전자서명하기", "거래 보내기", "채굴 준비"]) {
+      await quick(page, label).click();
+    }
+    await expect(quick(page, "채굴 시작")).toBeEnabled();
+    await expect(quick(other, "채굴 상태 확인")).toBeEnabled();
+    await expect(quick(other, "채굴 준비")).toHaveCount(0);
+    const before = (await state(page, code)).lab.race!.id;
+    await quick(other, "채굴 상태 확인").click();
+    expect((await state(page, code)).lab.race!.id).toBe(before);
+    await quick(page, "채굴 시작").click();
+    await expect(easy(other)).toContainText("송금과 채굴을 완료했습니다");
+  } finally {
+    await other.close();
+  }
+});
+
 test("입장은 한 가지 기본 행동으로 안내하고 중복 통합 실습 버튼을 없앤다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?classroom=join");

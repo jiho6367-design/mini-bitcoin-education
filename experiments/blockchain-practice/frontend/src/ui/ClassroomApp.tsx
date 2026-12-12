@@ -5,7 +5,6 @@ import {
   NODE_IDS,
   type NodeId,
   type DraftResult,
-  type Transaction,
   type LabSnapshot,
 } from "../api/types";
 import { Panel, Notice, short } from "./shared";
@@ -27,6 +26,7 @@ import {
   teamRequest,
   savedCredential,
   useClassroom,
+  useClassroomDraft,
   type Credential,
   type RoomState,
 } from "./useClassroom";
@@ -587,6 +587,7 @@ export function ClassroomApp({
                   <TeamWallet
                     key={`${credential.runId}:${credential.participantId}:${me?.assignmentId ?? `${me?.role}:${me?.team}`}`}
                     lab={room.state.lab}
+                    draftRevision={me?.draftRevision}
                     teamMode={teamMode}
                     team={me?.team || null}
                     observedTransactionId={teamMode ? guideTransactionId : undefined}
@@ -719,6 +720,7 @@ function TeamPracticeDetails({ enabled, open, setOpen, children }: {
 }
 function TeamWallet({
   lab,
+  draftRevision,
   teamMode,
   team,
   disabled,
@@ -727,6 +729,7 @@ function TeamWallet({
   onObserveTransaction,
 }: {
   lab: LabSnapshot;
+  draftRevision?: number;
   teamMode: boolean;
   team: NodeId | null;
   disabled: boolean;
@@ -742,8 +745,7 @@ function TeamWallet({
   const [reward, setReward] = useState(false);
   const [manual, setManual] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [draft, setDraft] = useState<DraftResult | null>(null);
-  const [signed, setSigned] = useState<Transaction | null>(null);
+  const { draft, signed, stale, setDraft, setSigned } = useClassroomDraft(draftRevision);
   const [result, setResult] = useState("");
   const node = lab.nodes[team || "A"];
   const own = team
@@ -973,6 +975,7 @@ function TeamWallet({
               </button>
             </div>
           </fieldset>
+          {stale && <p role="status">다른 화면에서 거래가 바뀌었습니다. 여기서 진행하려면 거래를 다시 작성하세요.</p>}
           {draft && (
             <div className="notice">
               <p>
@@ -997,7 +1000,7 @@ function TeamWallet({
               </details>
             </div>
           )}
-          {result && <p role="status">{result}</p>}
+          {!stale && result && <p role="status">{result}</p>}
         </Panel>
       )}
     </>
@@ -1024,7 +1027,7 @@ function ClassRace({
   const [miningView, setMiningView] = useState<"single" | "competition">(race?.singleNode ? "single" : "competition");
   const [selectedNode, setSelectedNode] = useState<NodeId>(race?.singleNode || team || "A");
   const act = (action: string, payload: object = {}) =>
-    void command(action, { raceId: race?.id, ...payload });
+    void command(action, { raceId: race?.id ?? null, ...payload });
   return (
     <>
       {state.teamMode && <Panel title="채굴 방식">

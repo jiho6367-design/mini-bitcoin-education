@@ -1,6 +1,6 @@
 const get = (id) => document.getElementById(id);
 const state = {
-  rounds: [], round: null, responses: [], deleted: [], rubric: [], picked: null,
+  rounds: [], round: null, responses: [], deleted: [], rubric: [], picked: null, detailKey: null,
   dirty: false, loading: false, scoreVersion: 0, loadId: 0, responseAction: false, deleteTarget: null,
 };
 const root = "/assessment/api/admin";
@@ -38,6 +38,8 @@ async function request(path, method = "GET", body) {
   if (!response.ok || !data.ok) {
     const failure = new Error(data.error || "서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
     failure.code = data.code;
+    failure.currentRound = data.round;
+    failure.currentResponse = data.response;
     throw failure;
   }
   return data;
@@ -58,6 +60,7 @@ function showLogin() {
   state.responses = [];
   state.deleted = [];
   state.rubric = [];
+  state.detailKey = null;
   get("password").focus();
 }
 
@@ -90,10 +93,23 @@ function displayRound() {
   get("results").hidden = !state.round;
   if (!state.round) {
     get("export").disabled = true;
+    get("export-operator").disabled = true;
     return;
   }
   get("join-url").value = new URL("/assessment/join/" + encodeURIComponent(state.round.code), location.origin).href;
-  get("round-toggle").textContent = state.round.open ? "회차 마감" : "회차 다시 열기";
+  const toggle = get("round-toggle");
+  toggle.dataset.action = state.round.open ? "close" : "reopen";
+  toggle.textContent = state.round.open ? "회차 마감" : "회차 다시 열기";
+}
+
+function syncRound(round) {
+  if (state.round?.id !== round.id) return;
+  const changed = state.round.open !== round.open;
+  state.round = round;
+  if (changed) {
+    state.rounds = state.rounds.map((row) => row.id === round.id ? round : row);
+    displayRound();
+  }
 }
 
 function average(numbers) {
@@ -136,6 +152,12 @@ function taskStarted(row, task) {
   return !!row.records?.[task]?.outcome || timeFor(row, task) !== null;
 }
 
+function evidenceLabel(row, task) {
+  const value = row.verified?.[task];
+  if (typeof value !== "boolean") return "기록 없음";
+  return value ? "확인" : "미확인";
+}
+
 function addScoreStats(block, mode, rows, version) {
   const { label } = questionSets[version];
   const pairs = rows.map((row) => [scoreFor(row, "pre", mode), scoreFor(row, "post", mode)])
@@ -162,10 +184,16 @@ function statsFor(mode, complete) {
     const helped = rows.filter((row) => row.records?.[task]?.outcome === "assisted").length;
     const times = rows.map((row) => timeFor(row, task)).filter((time) => time !== null);
     const over = times.filter((time) => time > 600).length;
-    addStat(tasks, taskNames[task] + " · 시작 " + rows.length + "명", `독립 ${passed} · 도움 ${helped} · 미완료 ${rows.length - passed - helped}`);
+    addStat(tasks, taskNames[task] + " · 자기보고 " + rows.length + "명", `독립 ${passed} · 도움 ${helped} · 미완료 ${rows.length - passed - helped}`);
+    if (task !== "nonce") {
+      const recorded = rows.filter((row) => typeof row.verified?.[task] === "boolean");
+      const verified = recorded.filter((row) => row.verified[task]).length;
+      addStat(tasks, taskNames[task] + " · 수행 기록", recorded.length
+        ? `기록 ${recorded.length}명 중 ${verified}명 확인` : "기록 없음");
+    }
     addStat(tasks, "경과 중앙값 · " + times.length + "명", times.length ? `${median(times)}초 · 권장 시간 초과 ${over}명` : "미측정");
     if (task === "task2") addStat(tasks, "준비된 체인으로 시작", rows.filter((row) => row.prepared).length + "명");
-    if (task === "nonce") addStat(tasks, "해시 두 건 모두 확인", rows.filter((row) => row.proof?.[2] && row.proof?.[3]).length + "명");
+    if (task === "nonce") addStat(tasks, "난이도 2·3 해시 조건 충족", rows.filter((row) => row.proof?.[2] && row.proof?.[3]).length + "명");
   }
   block.append(tasks, element("h3", "사용 편의성"));
   const ratingRows = versionRows.filter(([, rows]) => rows.length);
@@ -226,6 +254,7 @@ function renderStats() {
   }));
   get("mode-stats").replaceChildren(...modes.map((mode) => statsFor(mode, complete)));
   get("export").disabled = !complete.length;
+  get("export-operator").disabled = !complete.length;
 }
 
 function renderPeople() {
@@ -312,7 +341,8 @@ function detailsForTasks(row, node) {
       : key === "task2" ? [["실패", data.failure], ["실패 이유", data.failure_reason], ["복구", data.recovery]]
         : [["난이도 2", row.proof?.[2] ? "검증 통과" : "미확인"], ["난이도 3", row.proof?.[3] ? "검증 통과" : "미확인"]];
     if (data.help) fields.push(["도움", data.help]);
-    lines.push(element("p", `${label} · ${outcomes[data.outcome]} · ${time ?? "—"}초`, "record"));
+    lines.push(element("p", `${label} · 자기보고 ${outcomes[data.outcome]} · ${time ?? "—"}초`, "record"));
+    if (key !== "nonce") fields.unshift(["시스템 수행 기록", evidenceLabel(row, key)]);
     for (const [title, value] of fields) {
       if (value) lines.push(element("p", title + " · " + value, "record"));
     }
@@ -330,13 +360,20 @@ function detailsForTasks(row, node) {
   node.append(details);
 }
 
-function renderDetail() {
+function renderDetail(force = false) {
   if (state.dirty || get("delete-dialog").open) return;
   const node = get("details");
+  const selected = state.responses.find((row) => row.id === state.picked);
+  // Polling must not replace an open rubric, a focused select or a text selection.
+  const key = selected ? [selected.id, selected.phase, selected.score_revision].join("/") : "";
+  const sameParticipant = selected && node.dataset.participant === selected.id;
+  if (!force && (key === state.detailKey || (sameParticipant && node.contains(document.activeElement)))) return;
+  const expanded = sameParticipant ? Array.from(node.querySelectorAll("details"), (details) => details.open) : [];
+  node.dataset.participant = selected?.id ?? "";
+  state.detailKey = key;
   const heading = element("h2", "답안과 채점");
   heading.id = "detail-title";
   node.replaceChildren(heading);
-  const selected = state.responses.find((row) => row.id === state.picked);
   if (!selected || selected.phase !== "submitted") {
     node.append(element("p", selected ? "최종 제출이 끝나면 이곳에서 답안을 열 수 있습니다." : "참가자를 선택하면 제출한 답안과 실습 결과를 볼 수 있습니다."));
     return;
@@ -350,6 +387,9 @@ function renderDetail() {
     topics.forEach((_, index) => addResponse(form, selected, phase, index));
   }
   const actions = element("div", null, "form-actions");
+  const notice = element("p", "", "status error");
+  notice.setAttribute("role", "alert");
+  notice.hidden = true;
   const save = element("button", "채점 저장");
   save.type = "submit";
   const undo = element("button", "변경 되돌리기", "quiet");
@@ -359,22 +399,23 @@ function renderDetail() {
   remove.addEventListener("click", () => openDeleteDialog(selected));
   if (form.querySelector("select")) actions.append(save, undo);
   actions.append(remove);
-  form.append(actions);
+  form.append(notice, actions);
   form.addEventListener("change", () => { state.dirty = true; });
   undo.addEventListener("click", () => {
     state.dirty = false;
-    renderDetail();
+    renderDetail(true);
+    status("저장된 최신 점수를 표시합니다.");
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const body = {};
+    const body = { score_revision: selected.score_revision };
     for (const phase of ["pre", "post"]) {
       body[phase] = topics.map((_, i) => {
         const value = form.elements.namedItem(phase + "-" + i)?.value ?? "";
         return value === "" ? null : Number(value);
       });
     }
-    save.disabled = true;
+    for (const control of form.elements) control.disabled = true;
     state.dirty = true;
     try {
       const { response } = await request("/responses/" + encodeURIComponent(selected.id) + "/scores", "POST", body);
@@ -382,14 +423,23 @@ function renderDetail() {
       state.responses = state.responses.map((row) => row.id === response.id ? response : row);
       state.dirty = false;
       status("채점을 저장했습니다.");
+      state.detailKey = null;
       renderAll();
     } catch (error) {
+      if (error.code === "STALE_SCORE" && error.currentResponse?.id === selected.id) {
+        state.scoreVersion++;
+        state.responses = state.responses.map((row) => row.id === selected.id ? error.currentResponse : row);
+        renderStats();
+      }
+      notice.textContent = error.message;
+      notice.hidden = false;
       showError(error);
     } finally {
-      save.disabled = false;
+      for (const control of form.elements) control.disabled = false;
     }
   });
   node.append(form);
+  node.querySelectorAll("details").forEach((item, index) => { item.open = !!expanded[index]; });
 }
 
 function renderAll() {
@@ -408,7 +458,7 @@ async function loadResponses(force = false) {
   try {
     const data = await request("/rounds/" + encodeURIComponent(id) + "/responses");
     if (state.round?.id !== id || scoreVersion !== state.scoreVersion || loadId !== state.loadId) return;
-    state.round = data.round;
+    syncRound(data.round);
     state.responses = data.responses;
     state.deleted = data.deleted ?? [];
     state.rubric = data.rubric ?? [];
@@ -499,10 +549,14 @@ function csvField(value) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-function exportCsv() {
-  const column = ["참가번호", "선행경험", "문항 버전", "사전형", "기초 사전", "기초 사후", "넌스 사전", "넌스 사후"];
-  for (const label of Object.values(taskNames)) column.push(label + " 결과(자기보고)", label + " 경과(초)");
-  column.push("과제 2 준비 체인", "넌스 2 증명", "넌스 3 증명");
+function exportCsv(anonymous) {
+  const column = anonymous ? ["문항 버전"] : ["참가번호", "선행경험", "문항 버전", "사전형"];
+  column.push("기초 사전", "기초 사후", "넌스 사전", "넌스 사후");
+  for (const label of Object.values(taskNames)) {
+    column.push(label + " 결과(자기보고)");
+    if (!anonymous) column.push(label + " 경과(초)");
+  }
+  column.push("과제 2 준비 체인", "넌스 2 해시 조건", "넌스 3 해시 조건", "송금·채굴 수행 기록", "변조·복구 수행 기록");
   for (const mode of modes) for (const item of items) column.push(mode.name + " " + item);
   const commentColumns = [
     ...Object.entries(taskNames).map(([key, label]) => [label + " 받은 도움 또는 막힌 부분", (row) => row.records?.[key]?.help]),
@@ -519,24 +573,36 @@ function exportCsv() {
       `${phases[phase]} ${index + 1}번 서술 답변`, (row) => row.records?.[phase]?.answers?.[index],
     ])),
   ];
-  column.push(...commentColumns.map(([label]) => label));
+  if (!anonymous) column.push(...commentColumns.map(([label]) => label));
   const rows = submitted().map((row) => {
-    const result = [row.id, row.experience === "some" ? "있음" : "없음", questionVersion(row), row.pre_form];
+    const result = anonymous ? [questionVersion(row)]
+      : [row.id, row.experience === "some" ? "있음" : "없음", questionVersion(row), row.pre_form];
     for (const mode of modes) result.push(scoreFor(row, "pre", mode), scoreFor(row, "post", mode));
-    for (const task of Object.keys(taskNames)) result.push(outcomes[row.records?.[task]?.outcome], timeFor(row, task));
+    for (const task of Object.keys(taskNames)) {
+      result.push(outcomes[row.records?.[task]?.outcome]);
+      if (!anonymous) result.push(timeFor(row, task));
+    }
     result.push(row.prepared ? "사용" : "", row.proof?.[2] ? "통과" : "", row.proof?.[3] ? "통과" : "");
+    for (const task of ["task1", "task2"]) result.push(evidenceLabel(row, task));
     for (const mode of modes) {
       const values = row.records?.post?.usability?.[mode.key]?.ratings ?? [];
       for (let i = 0; i < items.length; i++) result.push(values[i] === 0 ? "보지 않음" : values[i]);
     }
-    result.push(...commentColumns.map(([, valueFor]) => valueFor(row)));
+    if (!anonymous) result.push(...commentColumns.map(([, valueFor]) => valueFor(row)));
     return result;
   });
+  // Remove the registration order as well as identifiers and free text.
+  if (anonymous) {
+    for (let i = rows.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+    }
+  }
   const body = [column, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\uFEFF", body], { type: "text/csv;charset=utf-8" }));
   const link = element("a");
   link.href = url;
-  link.download = "블록체인-학습-평가.csv";
+  link.download = anonymous ? "블록체인-학습-평가-익명.csv" : "블록체인-학습-평가-운영자용.csv";
   document.body.append(link);
   link.click();
   link.remove();
@@ -627,24 +693,27 @@ get("copy-link").addEventListener("click", async () => {
 get("round-toggle").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   const id = state.round.id;
+  const open = button.dataset.action === "reopen";
   button.disabled = true;
   try {
-    const update = await request("/rounds/" + encodeURIComponent(id), "PATCH", { open: !state.round.open });
-    if (!state.dirty) await loadRounds(id);
-    else {
-      state.round = update.round;
-      state.rounds = state.rounds.map((row) => row.id === id ? update.round : row);
-      displayRound();
-    }
+    const update = await request("/rounds/" + encodeURIComponent(id), "PATCH", { open, expected_open: !open });
+    if (state.round?.id !== id) return;
+    state.scoreVersion++;
+    syncRound(update.round);
     status(update.round.open ? "회차를 다시 열었습니다." : "회차를 마감했습니다.");
   } catch (error) {
+    if (error.code === "STALE_ROUND" && error.currentRound?.id === id) {
+      state.scoreVersion++;
+      syncRound(error.currentRound);
+    }
     showError(error);
   } finally {
     button.disabled = false;
   }
 });
 
-get("export").addEventListener("click", exportCsv);
+get("export").addEventListener("click", () => exportCsv(true));
+get("export-operator").addEventListener("click", () => exportCsv(false));
 get("delete-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (state.deleteTarget) void mutateResponse("delete", state.deleteTarget, get("delete-confirm"));
