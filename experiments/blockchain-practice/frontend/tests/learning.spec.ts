@@ -215,8 +215,17 @@ test("설치 후 실습은 외부 네트워크 없이 실행되며 화면이 가
   await start(page);
   await send(page);
   await mine(page);
-  for (const width of [1440, 1024, 390]) {
+  for (const width of [1440, 1366, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    const titleLines = await page.locator(".sidebar .brand span:last-child").evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element.firstChild!);
+      return range.getClientRects().length;
+    });
+    expect(titleLines, "The Korean title should fit on one line").toBe(1);
+    for (const selector of [".sidebar nav", ".learning-flow"]) {
+      expect(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    }
     for (const title of ["지갑·거래", "채굴", "노드·블록체인", "변조 실험"]) {
       await navigate(page, title);
       expect(

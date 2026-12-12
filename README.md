@@ -1,8 +1,12 @@
 # 강지호의 블록체인 실습실 · 통합 실습 베타
 
+**[통합 실습 베타 시작](https://jiho-bitcoin-lab.onrender.com/advanced)** · **[개인판 첫 화면](https://jiho-bitcoin-lab.onrender.com/)** · [따라 하기와 후속 점검표](docs/personal-beta-checklist.md)
+
 이 브랜치는 기존 팀 프로젝트를 기반으로 심화 과정을 다시 공개하는 강지호의 개인 실험판입니다. 별도 서버에서 첫 화면의 **통합 실습 베타** 또는 `/advanced`로 입장합니다. 팀 설문과 실습 기록을 가져오지 않으며 개인 서버가 중단되면 저장 기록이 사라질 수 있습니다.
 
 **예제 실습 시작**을 누르고 100코인 입력 한 건에서 송금 30코인, 거스름돈 69코인, 수수료 1코인이 어떻게 나뉘는지 확인하세요. 서명한 뒤 노드별 대기열과 블록을 비교하고, 복사본에서만 변조를 실험할 수 있습니다.
+
+[![개인 통합 실습 베타의 단계별 거래 미리보기](docs/screenshots/personal-beta-home.png)](https://jiho-bitcoin-lab.onrender.com/advanced)
 
 [예전 통합 실습 메뉴](https://github.com/jiho6367-design/mini-bitcoin-education/blob/8aaa35e236f7f11a458f6b50f171bbbdf48a57ba/experiments/kakao-flask/frontend/src/ui/TeamNavigation.tsx) · [기초 실습이 첫 화면이 된 변경](https://github.com/jiho6367-design/mini-bitcoin-education/commit/7435ded10a4ed7220a6dde33a6510aaaac29974c)
 

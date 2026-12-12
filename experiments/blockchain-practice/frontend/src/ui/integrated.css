@@ -232,3 +232,34 @@
 @media (max-width: 355px) {
   .integrated-app .nav-item { font-size: 11px; }
 }
+
+/* The Korean wordmark and the last two navigation items must fit at laptop widths. */
+@media (min-width: 681px) {
+  .integrated-app .sidebar { overflow-y: auto; }
+  .integrated-app .sidebar .brand { margin-inline: 3px; gap: 8px; white-space: nowrap; }
+  .integrated-app .sidebar .brand small { font-size: 11px; letter-spacing: 0.06em; }
+  .integrated-app .sidebar-note p { word-break: keep-all; }
+  .integrated-app .nav-item { min-height: 44px; }
+  .integrated-app .topbar-actions { gap: 12px; }
+}
+@media (min-width: 961px) {
+  .integrated-app .brand { font-size: 17px; }
+  .integrated-app .nav-item { font-size: 14px; }
+  .integrated-app .learning-flow > div { font-size: 12px; }
+  .integrated-app .learning-flow span { font-size: 11px; }
+}
+@media (min-width: 1201px) {
+  .integrated-app .brand { font-size: 19px; }
+}
+@media (min-width: 681px) and (max-width: 1430px) {
+  .integrated-app .breadcrumb { display: none; }
+  .integrated-app:not(.integrated-entry) .topbar { gap: 8px; }
+}
+@media (min-width: 681px) and (max-width: 1150px) {
+  .integrated-app:not(.integrated-entry) .topbar { justify-content: center; }
+  .integrated-app:not(.integrated-entry) .team-navigation { justify-content: center; width: 100%; }
+}
+@media (min-width: 681px) and (max-height: 795px) {
+  .integrated-app .sidebar .brand { margin-bottom: 24px; }
+  .integrated-app .sidebar-note { display: none; }
+}
