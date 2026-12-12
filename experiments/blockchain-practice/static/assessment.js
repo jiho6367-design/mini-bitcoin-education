@@ -410,6 +410,13 @@ function field(labelText, value, handler, options = {}) {
   if (placeholder) input.placeholder = placeholder;
   if (long) input.rows = rows;
   else input.type = "text";
+  if (options.digest) {
+    input.spellcheck = false;
+    input.autocapitalize = "off";
+    input.addEventListener("input", () => {
+      if (/\s/.test(input.value)) input.value = input.value.replace(/\s/g, "");
+    });
+  }
   if (numeric) input.inputMode = "numeric";
   input.autocomplete = "off";
   input.value = value;
@@ -743,7 +750,7 @@ function nonceResultFields(difficulty) {
     field("찾은 넌스", state.draft[key].nonce, (draft, value) => { draft[key].nonce = value; },
       { long: false, numeric: true, maxLength: 32, id: key + "-nonce" }),
     field("SHA-256 해시", state.draft[key].hash, (draft, value) => { draft[key].hash = value; },
-      { long: false, maxLength: 64, id: key + "-hash" }),
+      { digest: true, maxLength: 64, id: key + "-hash" }),
     field("시도 횟수", state.draft[key].attempts, (draft, value) => { draft[key].attempts = value; },
       { long: false, numeric: true, maxLength: 32, id: key + "-attempts" }),
     node("div", { class: "assessment-verdict", role: "status", "aria-atomic": "true" },

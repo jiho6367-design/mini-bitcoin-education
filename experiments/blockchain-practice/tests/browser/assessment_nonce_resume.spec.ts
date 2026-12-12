@@ -89,6 +89,19 @@ test("평가용 넌스 탭을 닫았다 열어도 기록이 이어지고 자유 
   await expect(progress.first()).toHaveText("난이도 2 정답 확인 · 실행 기록 미확인");
   await expect(guide).toContainText("설문 입력 확인 필요");
   await expect(page.locator("#d2-attempts")).toHaveValue("999");
+  for (const width of [320, 390, 650, 1200]) {
+    await page.setViewportSize({width, height: 844});
+    const boxes = page.locator(".assessment-results textarea");
+    await expect(boxes).toHaveCount(2);
+    expect(await boxes.evaluateAll(nodes => nodes.every(el =>
+      (el as HTMLTextAreaElement).value.length === 64 &&
+      el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+    if (width === 1200) {
+      const ys = await boxes.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().top));
+      expect(ys[0]).toEqual(ys[1]);
+    }
+  }
+  await page.setViewportSize({width: 320, height: 720});
   const mirror = await page.context().newPage();
   await mirror.goto(page.url());
   await expect(mirror.locator("#d2-attempts")).toHaveValue("999");

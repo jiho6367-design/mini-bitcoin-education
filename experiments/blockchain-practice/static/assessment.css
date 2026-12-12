@@ -371,10 +371,21 @@ textarea {
 .assessment-results .assessment-box {
   display: grid;
   gap: 8px;
+  align-content: start;
 }
 
-.assessment-results input {
+.assessment-results input, .assessment-results textarea {
   font-family: ui-monospace, monospace;
+}
+
+.assessment-results textarea {
+  line-height: 1.45;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+  .assessment-results textarea { min-height: calc(5.8em + 18px); }
 }
 
 .assessment-options {
