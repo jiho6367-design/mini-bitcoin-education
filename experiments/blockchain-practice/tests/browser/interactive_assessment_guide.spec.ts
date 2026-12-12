@@ -67,7 +67,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const nav = (name:string) => lab.locator("#primary-nav [data-page="+name+"]").click();
   const [diagram] = await Promise.all([lab.context().waitForEvent("page"),
     lab.getByRole("link", {name:/구성도/}).click()]);
-  await expect(diagram).toHaveURL(/architecture#assessment$/);
+  await expect(diagram).toHaveURL(/architecture\?assessment=1$/);
   await returnFromLab(diagram, diagram.getByRole("link",{name:/평가 실습으로 돌아가기/}).first());
   await expect(lab.locator("#wallet-count")).toContainText("학습용 지갑 2개");
   await nav("transaction");

@@ -87,6 +87,17 @@ class SiteTransferTests(unittest.TestCase):
         self.assertEqual(response.headers["Referrer-Policy"], referrer)
         self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
 
+    def test_new_browser_preserves_assessment_return_on_architecture_page(self):
+        path = "/architecture?assessment=1"
+        first = self.target.get(path, base_url=NEW)
+        self.assertEqual(first.status_code, 302)
+        target = parse_qs(urlsplit(first.location).query)["next"][0]
+        self.assertEqual(target, path)
+        _, _, fields = self.start(target)
+        restored = self.accept(fields)
+        self.assertEqual(restored.status_code, 200)
+        self.assertIn(path, restored.get_data(as_text=True))
+
     def test_copies_exact_identity_and_allowed_storage_only_through_encrypted_post(self):
         self.seed_source()
         begin, exported, fields = self.start()

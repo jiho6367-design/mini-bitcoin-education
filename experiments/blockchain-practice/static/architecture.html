@@ -321,7 +321,7 @@
       </footer>
     </main>
     <script>
-      if (location.hash === "#assessment") {
+      if (new URLSearchParams(location.search).get("assessment") === "1" || location.hash === "#assessment") {
         for (const link of document.querySelectorAll('a[href="/basic#home"]')) {
           link.href = "#assessment";
           if (!link.classList.contains("brand")) link.textContent = "탭 닫고 평가 실습으로 돌아가기";

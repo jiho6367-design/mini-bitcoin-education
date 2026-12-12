@@ -1997,7 +1997,8 @@ if (assessmentLab) {
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
   $(".mode-switch").replaceChildren(modeLabel);
-  Object.assign($('a[href="/architecture"]'), {href:"/architecture#assessment", target:"_blank", rel:"noopener noreferrer"});
+  // The first-visit site transfer preserves query parameters across its form POST.
+  Object.assign($('a[href="/architecture"]'), {href:"/architecture?assessment=1", target:"_blank", rel:"noopener noreferrer"});
   $("#tx-tamper").closest("article").hidden = true;
   $("#practice-new").hidden = true;
   $("#practice-reset").hidden = true;
