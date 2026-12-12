@@ -206,6 +206,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
       await expect(proof.getByLabel("SHA-256 해시")).toHaveValue(await finder.getByTestId("nonce-hash").innerText());
       await expect(proof.getByLabel("시도 횟수")).toHaveValue((await finder.getByTestId("nonce-checked").innerText()).replace(/[^0-9]/g, ""));
       await expect(proof.getByText("서버에서 입력과 난이도 조건을 확인했습니다.")).toBeVisible();
+      await expect(proof.getByText("이 난이도의 실행 기록도 확인했습니다.")).toBeVisible();
     }
     const manualAttempts = phone.getByRole("group", { name: "난이도 2", exact: true }).getByLabel("시도 횟수");
     await manualAttempts.fill("999");
@@ -255,6 +256,8 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     const anonymous = await readFile(await (await anonymousDownload).path(), "utf8");
     expect(anonymous).toContain('"기초 사전","기초 사후","넌스 사전","넌스 사후"');
     expect(anonymous).toContain('"송금·채굴 수행 기록","변조·복구 수행 기록"');
+    expect(anonymous).toContain('"넌스 2 실행 기록","넌스 3 실행 기록"');
+    expect(anonymous).toContain('"실행 미확인","실행 확인"');
     expect(anonymous).toContain('"6","7"');
     for (const privateValue of [firstState.session.id, "참가번호", "경과(초)", "실패 이유", "서술 답변", "테스트 별명", "거래 금액이 변경되었다.", "두 코드가 모두 M4다.", "비교할 코드 위치", "넌스 탭을 열기 전에 적은 메모"]) {
       expect(anonymous).not.toContain(privateValue);

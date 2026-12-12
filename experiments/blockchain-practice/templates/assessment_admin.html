@@ -7,6 +7,7 @@
     <title>학습 평가 운영 · 블록체인 실습실</title>
     <link rel="stylesheet" href="/static/assessment_admin.css">
     <script type="module" src="/static/assessment_admin.js"></script>
+    <script type="module" src="/static/assessment-capacity.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">본문으로 이동</a>
@@ -30,8 +31,9 @@
           <div>
             <h1>학습 평가 운영</h1>
             <p>팀원 예비 평가 · 기초 실습과 넌스 찾기</p>
+            <p id="assessment-capacity" class="secondary" role="status"></p>
             <p>최종 제출만 집계합니다. 완료와 도움 여부는 참가자가 직접 답한 내용입니다.</p>
-            <p class="secondary">수행 기록 집계에서는 기록이 없는 이전 응답을 제외합니다. 넌스는 각 난이도의 해시 조건만 확인합니다.</p>
+            <p class="secondary">수행 기록 집계에서는 기록이 없는 이전 응답을 제외합니다. 넌스는 해시 조건과 탐색 실행 기록을 구분해 표시합니다.</p>
           </div>
           <div>
             <div class="buttons">

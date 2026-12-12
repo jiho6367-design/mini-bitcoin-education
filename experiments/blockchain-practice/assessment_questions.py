@@ -210,6 +210,47 @@ CHOICE_SETS = {
     QUESTION_ADVANCED: (ADVANCED_QUESTIONS, ADVANCED_CORRECT_CHOICES, ADVANCED_REASON_CRITERIA),
 }
 
+# Keep the explanations out of questions_for(). Only the owner of a final
+# submission can review the answers, including those left blank.
+EXPLANATIONS = {
+    QUESTION_CURRENT: {
+        "A": (
+            "‘처리 대기’는 송금 요청을 받았다는 뜻이에요. 이 송금이 담긴 블록을 장부에 추가해야 친구의 잔액이 늘어요.",
+            "난이도 2에서는 해시가 00으로 시작해야 해요. a00f…처럼 중간에 0이 두 개 있어도 조건을 만족하지 않아요.",
+            "새 묶음에 적힌 K7과 바로 앞 묶음의 실제 코드 K1이 달라요. 이렇게 앞뒤 코드가 다르면 연결 검사에서 걸러져요.",
+            "보낸 사람이 승인한 금액은 20코인이에요. 30코인을 보내려면 바뀐 금액을 담은 송금 내역에 다시 서명해야 해요.",
+            "‘안녕’과 ‘안녕 ’은 공백 한 칸만큼 다른 메시지예요. 넌스가 25로 같아도 바뀐 입력으로 해시를 다시 계산해야 해요.",
+            "메시지와 넌스를 함께 계산한 결과가 화면의 조건을 만족했어요. 이 실습에서는 실제 비트코인이 지급되지 않아요.",
+        ),
+        "B": (
+            "송금이 대기 목록에 있을 때는 확정 잔액이 그대로예요. 송금이 담긴 블록을 장부에 추가하면서 잔액이 늘었어요.",
+            "난이도 3에서는 맨 앞 세 자리가 000이어야 해요. 00af…의 세 번째 자리는 a이므로 넌스를 바꿔 다음 결과를 계산해요.",
+            "앞 묶음의 실제 코드와 새 묶음에 기록된 앞 묶음의 코드가 모두 M4예요. 이 두 묶음은 올바르게 연결됐어요.",
+            "보낸 사람은 원래 받는 사람에게 보내는 거래를 승인했어요. 받는 사람이 바뀌면 기존 서명은 새 송금 내용과 맞지 않아요.",
+            "같은 방식으로 해시를 계산하면 입력이 같을 때마다 결과도 같아요. 기기나 계산 시각이 달라도 직접 확인할 수 있어요.",
+            "입력한 메시지와 넌스로 해시를 다시 계산해 맨 앞의 0 개수를 확인했어요. 실제 송금이나 지갑 주인의 승인은 확인하지 않았어요.",
+        ),
+    },
+    QUESTION_ADVANCED: {
+        "A": (
+            "대기열 등록은 거래를 검증해 블록에 넣을 후보로 받아들인 단계예요. Node A가 이 거래를 담은 블록을 장부에 반영할 때 확정 잔액이 늘어요.",
+            "16진수 한 자리에는 16가지 값이 있어요. 맨 앞에 0을 하나 더 요구하면 성공 확률은 1/16이 되고 평균 시도 횟수는 16배가 돼요.",
+            "블록 2의 해시를 다시 계산해도 블록 3에 저장된 값은 그대로예요. 블록 3의 이전 블록 해시가 블록 2의 새 해시와 달라 연결 검사가 실패해요.",
+            "작업증명과 전자서명은 따로 검사해요. 새 해시가 채굴 조건에 맞아도 원래 금액에 대한 서명으로 바뀐 금액을 승인할 수 없어요.",
+            "끝 공백도 해시 입력에 포함돼요. 친구와 같은 해시를 재현하려면 메시지의 공백과 넌스까지 모두 맞춰야 해요.",
+            "비트코인은 이전 블록 해시, 거래를 요약한 머클 루트, 넌스 등이 담긴 블록 헤더를 해시해 목표값과 비교해요.",
+        ),
+        "B": (
+            "각 노드는 자신이 검증해 장부에 반영한 블록을 기준으로 확정 잔액을 계산해요. Node B는 아직 송금 거래만 받았어요.",
+            "서로 다른 입력을 탐색하면 한 번은 높은 난이도에서 더 일찍 성공할 수 있어요. 16진수 0이 한 자리 더 필요하므로 평균적으로는 약 16배의 시도가 필요해요.",
+            "작업증명은 블록 하나의 해시가 조건에 맞는지 확인해요. 블록 3이 가리키는 해시와 실제 블록 2의 해시가 달라 이 연결은 유효하지 않아요.",
+            "받는 주소도 서명 대상이에요. 새 작업증명이 있어도 주소가 바뀐 거래에는 보낸 사람의 새 서명이 필요해요.",
+            "CPU와 GPU는 계산 속도와 탐색 순서가 다를 수 있어요. 같은 메시지와 같은 넌스를 같은 방식으로 SHA-256에 넣으면 해시 값은 같아요.",
+            "실습에서는 메시지와 넌스를 해시해요. 실제 비트코인에서는 해당 블록의 헤더를 해시한 값이 네트워크가 요구하는 목표값 이하여야 해요.",
+        ),
+    },
+}
+
 
 def questions_for(form, version=QUESTION_CURRENT):
     if version == QUESTION_LEGACY:
@@ -232,6 +273,30 @@ def questions_for(form, version=QUESTION_CURRENT):
 
 def correct_choices(form, version=QUESTION_CURRENT):
     return CHOICE_SETS[version][1][form]
+
+
+def review_for(form, version, choices):
+    """Explain submitted selections without altering grades or exposing written responses."""
+    items = []
+    for index, question in enumerate(questions_for(form, version)):
+        options = question["choices"]
+        selected_id = choices[index] if index < len(choices) else None
+        selection = next((option for option in options if option["id"] == selected_id), None)
+        correct_id = correct_choices(form, version)[index]
+        if not selection:
+            status = "blank"
+        elif selected_id == options[-1]["id"]:
+            status = "unknown"
+        else:
+            status = "correct" if selected_id == correct_id else "incorrect"
+        items.append({
+            "question": question["text"],
+            "selected": selection["text"] if selection else None,
+            "answer": options[int(correct_id) - 1]["text"],
+            "status": status,
+            "explanation": EXPLANATIONS[version][form][index],
+        })
+    return items
 
 
 def grading_criteria(version=QUESTION_CURRENT):

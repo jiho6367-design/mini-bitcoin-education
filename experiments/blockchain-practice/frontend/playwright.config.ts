@@ -7,10 +7,12 @@ import { randomUUID } from "node:crypto";
 const flaskDirectory = fileURLToPath(new URL("..", import.meta.url));
 const workspaceDirectory = resolve(flaskDirectory, "../..");
 const databaseRun = randomUUID();
-const windowsPython = resolve(flaskDirectory, ".venv/Scripts/python.exe");
-const pythonExecutable = existsSync(windowsPython)
-  ? windowsPython
-  : resolve(flaskDirectory, ".venv/bin/python");
+const localPython = resolve(
+  flaskDirectory,
+  ".venv",
+  process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+);
+const pythonExecutable = process.env.FLASK_PYTHON ?? (existsSync(localPython) ? localPython : "python");
 const legacyEnvironment = Object.fromEntries(
   Object.keys(process.env).filter(key => key.startsWith("MINI_")).map(key => [key, ""]),
 );
@@ -18,9 +20,12 @@ const legacyEnvironment = Object.fromEntries(
 const server = (port: number, browser: string) => ({
   command: `"${pythonExecutable}" -B app.py`,
   cwd: flaskDirectory,
+  stderr: process.env.CI ? "ignore" as const : "pipe" as const,
   env: {
     ...legacyEnvironment,
     PORT: String(port),
+    TEAM_DATABASE_URL: "",
+    ASSESSMENT_DATABASE: ":memory:",
     KAKAO_PRACTICE_DB: resolve(workspaceDirectory, `work/team-merge/e2e-${databaseRun}-${browser}-basic.sqlite3`),
     TEAM_EDUCATION_DB: resolve(workspaceDirectory, `work/team-merge/e2e-${databaseRun}-${browser}-education.sqlite3`),
     TEAM_TEACHER_SECRET: "classroom-test-only",
@@ -32,6 +37,7 @@ const server = (port: number, browser: string) => ({
 
 export default defineConfig({
   testDir: "./tests",
+  forbidOnly: !!process.env.CI,
   testIgnore: ["**/classroom-team.spec.ts", "**/classroom-guide.spec.ts", "**/classroom-balances.spec.ts", "**/classroom-setup-mining.spec.ts", "**/classroom-easy-start.spec.ts"],
   timeout: 90_000,
   expect: { timeout: 10_000 },

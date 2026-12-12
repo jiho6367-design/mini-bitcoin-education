@@ -1,10 +1,19 @@
-name: Blockchain practice production container
+name: Blockchain practice checks and production containers
 
 on:
   push:
     branches: [blockchain-practice]
     paths:
       - experiments/blockchain-practice/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/blockchain-practice-production.yml
+  pull_request:
+    branches: [blockchain-practice]
+    paths:
+      - experiments/blockchain-practice/**
+      - package.json
+      - package-lock.json
       - .github/workflows/blockchain-practice-production.yml
   workflow_dispatch:
 
@@ -16,6 +25,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  frontend-browser:
+    if: ${{ github.event.repository.private == false }}
+    # Pin Playwright's supported Linux image, including its matching WebKit libraries.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      LAB: experiments/blockchain-practice
+    steps:
+      - name: Fetch exact public commit without credentials
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install Flask and both locked JavaScript workspaces
+        run: |
+          python -m pip install -r "$LAB/requirements.txt"
+          echo "FLASK_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+          npm ci
+          npm ci --prefix "$LAB/frontend"
+
+      - name: Check practice scripts, UI state, ESLint, Vitest, TypeScript and production build
+        run: |
+          cd "$LAB"
+          for script in static/*.js; do node --check "$script"; done
+          node --test tests/*.test.mjs
+          cd frontend
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Prepare Korean fonts, Chrome, Edge and WebKit
+        run: |
+          npx --no-install playwright install --with-deps webkit
+          sudo apt-get install -y fonts-noto-cjk
+          if [[ ! -x /opt/google/chrome/chrome ]]; then npx --no-install playwright install chrome; fi
+          if [[ ! -x /opt/microsoft/msedge/msedge ]]; then npx --no-install playwright install msedge; fi
+
+      - name: Run all practice and assessment tests including nonce and grading on Chrome and Edge
+        run: npm run test:blockchain:e2e -- --reporter=line
+
+      - name: Exercise the mobile assessment flow with iPhone WebKit emulation
+        run: npx --no-install playwright test --config "$LAB/playwright.mobile.config.ts" --reporter=line
+
+      - name: Verify nonce search and classroom easy start on Chrome and Edge
+        run: |
+          cd "$LAB/frontend"
+          npm run test:e2e -- tests/nonce-practice.spec.ts --reporter=line
+          npx --no-install playwright test --config playwright.easy.config.ts --reporter=line
+
   production-restart:
     # Standard public-repository runners are free; never use a private/larger runner.
     if: ${{ github.event.repository.private == false }}
@@ -449,24 +523,19 @@ jobs:
           postgres_id="$(docker inspect --format '{{.Id}}' "$PG_CONTAINER_NAME")"
           postgres_started="$(docker inspect --format '{{.State.StartedAt}}' "$PG_CONTAINER_NAME")"
 
-          # Unit integration tests create and clean their own schemas in this CI-only database.
+          # Run the whole suite once, including assessment, admin, lab and new test modules.
+          # PostgreSQL integration tests create and clean their own schemas in this CI-only database.
           # Do not set TEAM_DATABASE_URL here: importing app must not attach the global app to PostgreSQL.
-          test -f experiments/blockchain-practice/tests/test_postgres_deployment.py
+          for suite in postgres_deployment assessment assessment_admin assessment_lab; do
+            test -s "experiments/blockchain-practice/tests/test_${suite}.py"
+          done
+          test -n "$TEST_POSTGRES_URL"
           docker run --rm --network "$NETWORK_NAME" --user 10001:10001 \
-            --env TEST_POSTGRES_URL \
+            --env TEST_POSTGRES_URL --env TEAM_EDUCATION_RUNNER=0 \
+            --env KAKAO_PRACTICE_DB=:memory: --env TEAM_EDUCATION_DB=:memory: \
             --mount "type=bind,source=${GITHUB_WORKSPACE}/experiments/blockchain-practice/tests,target=/app/tests,readonly" \
             --entrypoint python "$IMAGE_TAG" -B -m unittest discover \
-            -s tests -p test_postgres_deployment.py -v
-          docker run --rm --network "$NETWORK_NAME" --user 10001:10001 \
-            --env TEST_POSTGRES_URL \
-            --mount "type=bind,source=${GITHUB_WORKSPACE}/experiments/blockchain-practice/tests,target=/app/tests,readonly" \
-            --entrypoint python "$IMAGE_TAG" -B -m unittest discover \
-            -s tests -p 'test_assessment.py' -v
-          docker run --rm --network "$NETWORK_NAME" --user 10001:10001 \
-            --env TEST_POSTGRES_URL \
-            --mount "type=bind,source=${GITHUB_WORKSPACE}/experiments/blockchain-practice/tests,target=/app/tests,readonly" \
-            --entrypoint python "$IMAGE_TAG" -B -m unittest discover \
-            -s tests -p 'test_team*.py' -v
+            -s tests -p 'test_*.py' -v
 
           start_server
           first_id="$(docker inspect --format '{{.Id}}' "$CONTAINER_NAME")"

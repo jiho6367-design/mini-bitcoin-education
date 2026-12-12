@@ -1,3 +1,5 @@
+import { learningReview } from "./assessment-review.js";
+
 const phases = [
   { key: "pre", name: "사전 평가", minutes: 5 },
   { key: "task1", name: "거래·채굴", minutes: 10 },
@@ -708,6 +710,7 @@ function nonceResultFields(difficulty) {
     field("시도 횟수", state.draft[key].attempts, (draft, value) => { draft[key].attempts = value; },
       { long: false, numeric: true, maxLength: 32, id: key + "-attempts" }),
     node("p", { id: "assessment-proof-" + difficulty, class: "assessment-note" }),
+    node("p", { id: "assessment-execution-" + difficulty, class: "assessment-note", "aria-live": "polite" }),
   );
 }
 
@@ -778,7 +781,18 @@ function receiveNonceResults() {
           if (input) input.value = value;
         }
       });
-    } else updateNonceProof();
+    } else {
+      updateNonceProof();
+      // Running after a manual entry can add evidence without changing the draft.
+      const before = state.session;
+      void request("/assessment/api/session?code=" + encodeURIComponent(code)).then((reply) => {
+        if (reply.ok && state.session === before && reply.session?.id === before.id &&
+            reply.session.revision === before.revision) {
+          before.nonce_execution = reply.session.nonce_execution;
+          updateNonceProof();
+        }
+      });
+    }
     try {
       if (state.localAvailable) localStorage.removeItem(storage);
     } catch { /* The result is also stored through the regular draft request. */ }
@@ -794,6 +808,8 @@ function updateNonceProof(reported) {
     const key = "d" + number;
     const current = state.draft[key];
     const stored = state.session.data?.[key];
+    const execution = $("assessment-execution-" + number);
+    execution.textContent = "";
     const transfer = nonceTransferKey(number);
     const pending = incomingNonceProofs.get(transfer);
     if (!current.nonce || !current.hash) element.textContent = "넌스와 해시를 입력하면 서버에서 확인합니다.";
@@ -805,6 +821,10 @@ function updateNonceProof(reported) {
       const proof = (reported ?? state.session.proof)?.[number];
       if (proof) progress.push(number);
       element.textContent = proof ? "서버에서 입력과 난이도 조건을 확인했습니다." : "넌스와 해시가 조건에 맞는지 다시 확인하세요.";
+      if (proof && !reported && current.attempts === stored?.attempts) {
+        execution.textContent = state.session.nonce_execution?.[number] ? "이 난이도의 실행 기록도 확인했습니다."
+          : "해시만 확인됐습니다. 실행 기록을 남기려면 실습 탭에서 탐색하고 시도 횟수를 확인하세요.";
+      }
     }
   }
   nonceProgress = progress;
@@ -964,6 +984,7 @@ function renderStage(focusStage = false) {
       }).format(new Date(state.session.submitted_at));
       region.append(paragraph("제출 시각 " + submitted, "assessment-note"));
     }
+    region.append(learningReview(state.session.review, node));
     region.append(node("a", {href:"/", class:"assessment-optional-link"}, "자유 실습 열기 · 선택"));
     setStatus("제출 완료", "saved");
   } else {
@@ -1051,7 +1072,7 @@ function renderJoin() {
     info.textContent = "진행자가 평가를 마감했습니다.";
     return;
   }
-  info.textContent = "별명으로 참여합니다. 작성한 응답과 실습 기록은 진행자가 학습 평가에 사용합니다.";
+  info.textContent = "별명으로 참여합니다. 진행자는 응답과 실습 기록을 학습 평가에 사용합니다. 넌스 찾기는 난이도별 탐색 범위, CPU·GPU 계산 횟수와 실행 시간도 저장합니다.";
   const nickname = node("input", { type: "text", maxlength: "24", required: "", autocomplete: "nickname" });
   const experience = node("select", { required: "" },
     node("option", { value: "" }, "선택하세요"),

@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from postgres_backend import PostgresBackendError
-from storage import RevisionConflict, StorageError, timestamp
+from storage import PracticeCapacityError, RevisionConflict, StorageError, timestamp
 
 
 class BasicStore:
@@ -34,6 +34,13 @@ class BasicStore:
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return raw, hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
+    def count_practices(self):
+        try:
+            with self.backend.transaction() as connection:
+                return connection.execute(f"SELECT count(*) AS total FROM {self._table}").fetchone()["total"]
+        except PostgresBackendError:
+            raise StorageError("저장된 실습 수를 확인하지 못했습니다.") from None
+
     def create(self, practice_id, payload):
         raw, digest = self._encode(payload)
         stamp = timestamp()
@@ -41,7 +48,7 @@ class BasicStore:
             with self.backend.transaction(write=True) as connection:
                 count = connection.execute(f"SELECT count(*) AS total FROM {self._table}").fetchone()["total"]
                 if count >= self.max_practices:
-                    raise StorageError("저장된 기초 실습 수가 한도에 도달했습니다")
+                    raise PracticeCapacityError("저장된 기초 실습 수가 한도에 도달했습니다")
                 connection.execute(
                     f"INSERT INTO {self._table} (id,revision,created_at,saved_at,payload,digest) "
                     "VALUES (%s,0,%s,%s,%s,%s)", (practice_id, stamp, stamp, raw, digest),

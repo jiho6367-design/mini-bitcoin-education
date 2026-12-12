@@ -137,9 +137,23 @@ function questionVersion(row) {
   return Object.hasOwn(questionSets, row.question_version) ? row.question_version : "original";
 }
 
-function addStat(list, label, value) {
+function meter(label, value, max) {
+  const bar = element("meter");
+  bar.setAttribute("aria-label", label);
+  bar.min = 0;
+  bar.max = max;
+  bar.value = value;
+  return bar;
+}
+
+function addStat(list, label, value, bar = null) {
   const item = element("div");
-  item.append(element("dt", label), element("dd", value));
+  const result = element("dd", value);
+  if (bar) {
+    item.classList.add("with-meter");
+    result.prepend(bar);
+  }
+  item.append(element("dt", label), result);
   list.append(item);
 }
 
@@ -150,6 +164,14 @@ function timeFor(row, task) {
 
 function taskStarted(row, task) {
   return !!row.records?.[task]?.outcome || timeFor(row, task) !== null;
+}
+
+function runLabel(row, difficulty, detail = false) {
+  if (!row.nonce_execution) return "기록 수집 전";
+  const run = row.nonce_execution[difficulty];
+  if (!run) return "실행 미확인";
+  if (!detail) return "실행 확인";
+  return `실행 확인 · CPU ${run.cpu}회 · GPU ${run.gpu}회 · 기기 보고 ${run.elapsed_ms}ms`;
 }
 
 function evidenceLabel(row, task) {
@@ -163,11 +185,57 @@ function addScoreStats(block, mode, rows, version) {
   const pairs = rows.map((row) => [scoreFor(row, "pre", mode), scoreFor(row, "post", mode)])
     .filter(([pre, post]) => pre !== null && post !== null);
   const maximum = (mode.max - mode.min) * 2;
-  const group = element("div");
+  const group = element("div", null, "score-group");
   group.dataset.questionVersion = version;
   group.append(element("p", `${label} · 채점된 대응 표본 ${pairs.length}명 · ${maximum}점 만점`, "secondary"));
-  group.append(element("p", `사전 ${average(pairs.map((p) => p[0]))} / 사후 ${average(pairs.map((p) => p[1]))} / 변화 ${average(pairs.map((p) => p[1] - p[0]))}`, "averages"));
+  const pre = average(pairs.map(([before]) => before));
+  const post = average(pairs.map(([, after]) => after));
+  const change = average(pairs.map(([before, after]) => after - before));
+  group.append(element("p", "사전 " + pre + " / 사후 " + post + " / 변화 " + change, "averages"));
+  if (pairs.length) {
+    const chart = element("div", null, "score-bars");
+    chart.append(element("span", "사전"), meter(mode.name + " " + label + " 사전 평균", pre, maximum),
+      element("span", "사후"), meter(mode.name + " " + label + " 사후 평균", post, maximum));
+    group.append(chart);
+  }
   block.append(group);
+}
+
+// A phrase may refer to several stages. Count mentions once per person and
+// stage, and never repeat unredacted comments in aggregate statistics.
+const stageKeywords = {
+  basic: [
+    ["지갑·시작 코인", /지갑|50코인|시작코인|초기지급/],
+    ["송금·서명", /송금|서명|20코인|거래대기|대기열/],
+    ["채굴", /채굴|난이도|작업증명/],
+    ["변조·검증", /변조|위조|검증|연결검사|해시비교/],
+    ["동기화·복구", /동기화|복구|복원|체인교체/],
+  ],
+  nonce: [
+    ["메시지 입력", /메[시세]지|복사|붙여넣|복붙|원문|공백/],
+    ["난이도·시작 넌스", /난이도|시작[넌논]스|시작값/],
+    ["탐색 실행", /탐색|실행|중지|시작버튼|모드|cpu|gpu/i],
+    ["결과·재검증", /해시|검증|결과|시도횟수|자동입력/],
+  ],
+};
+
+function addStageMentions(block, mode, complete) {
+  const comments = complete.map((row) => row.records?.post?.usability?.[mode.key]?.stuck?.replace(/\s+/gu, ""))
+    .filter(Boolean);
+  block.append(element("h3", "막힌 화면에서 언급한 단계"));
+  if (!comments.length) {
+    block.append(element("p", "막힌 화면 응답 없음", "note"));
+    return;
+  }
+  const counts = stageKeywords[mode.key].map(([stage, pattern]) => [stage, comments.filter((text) => pattern.test(text)).length])
+    .filter(([, count]) => count).sort((a, b) => b[1] - a[1]);
+  const unmatched = comments.filter((text) => !stageKeywords[mode.key].some(([, pattern]) => pattern.test(text))).length;
+  const mentions = element("dl", null, "stats stage-mentions");
+  for (const [stage, count] of counts) {
+    addStat(mentions, stage, count + "명", meter(mode.name + " " + stage + " 언급 인원", count, comments.length));
+  }
+  block.append(element("p", "자유 응답 " + comments.length + "명 중 단어로 분류한 인원이에요. 한 사람이 여러 단계에 포함될 수 있어요.", "secondary"), mentions);
+  if (unmatched) block.append(element("p", "관련 단어 없음 · " + unmatched + "명", "secondary"));
 }
 
 function statsFor(mode, complete) {
@@ -194,31 +262,31 @@ function statsFor(mode, complete) {
     addStat(tasks, "경과 중앙값 · " + times.length + "명", times.length ? `${median(times)}초 · 권장 시간 초과 ${over}명` : "미측정");
     if (task === "task2") addStat(tasks, "준비된 체인으로 시작", rows.filter((row) => row.prepared).length + "명");
     if (task === "nonce") addStat(tasks, "난이도 2·3 해시 조건 충족", rows.filter((row) => row.proof?.[2] && row.proof?.[3]).length + "명");
+    if (task === "nonce") addStat(tasks, "난이도 2·3 각각 실행 확인", rows.filter((row) => row.nonce_execution?.[2] && row.nonce_execution?.[3]).length + "명");
   }
   block.append(tasks, element("h3", "사용 편의성"));
   const ratingRows = versionRows.filter(([, rows]) => rows.length);
+  const combined = ratingRows.filter(([version]) => version !== "original");
+  if (combined.length > 1) ratingRows.unshift(["combined", combined.flatMap(([, rows]) => rows)]);
   for (const [version, rows] of ratingRows.length ? ratingRows : [["intro", []]]) {
-    const { label, guideLabel } = questionSets[version];
+    const { label, guideLabel } = version === "combined"
+      ? { label: "입문형·심화형 전체", guideLabel: questionSets.intro.guideLabel } : questionSets[version];
     if (ratingRows.length > 1) block.append(element("p", label, "secondary rating-group"));
     const ratings = element("dl", null, "stats");
     items.forEach((item, i) => {
       const values = rows.map((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[i])
         .filter((rating) => Number.isInteger(rating) && rating >= 1 && rating <= 5);
-      addStat(ratings, i === 1 ? guideLabel : item, `${average(values)} / 5 · ${values.length}명`);
+      const name = i === 1 ? guideLabel : item;
+      const mean = average(values);
+      const chart = values.length && (combined.length < 2 || version === "combined" || version === "original")
+        ? meter(mode.name + " " + label + " " + name + " 평균", mean, 5) : null;
+      addStat(ratings, name, mean + " / 5 · " + values.length + "명", chart);
     });
     const notViewed = rows.filter((row) => row.records?.post?.usability?.[mode.key]?.ratings?.[1] === 0).length;
     addStat(ratings, guideLabel + " 보지 않음", notViewed + "명");
     block.append(ratings);
   }
-  const bottlenecks = new Map();
-  for (const row of complete) {
-    const screen = row.records?.post?.usability?.[mode.key]?.stuck?.trim().replace(/\s+/gu, " ");
-    if (screen) bottlenecks.set(screen, (bottlenecks.get(screen) ?? 0) + 1);
-  }
-  const common = Array.from(bottlenecks).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  block.append(element("p", common.length
-    ? "막힌 화면 · " + common.map(([screen, count]) => `${screen} (${count}명)`).join(" / ")
-    : "막힌 화면 응답 없음", "note"));
+  addStageMentions(block, mode, complete);
   return block;
 }
 
@@ -343,6 +411,7 @@ function detailsForTasks(row, node) {
     if (data.help) fields.push(["도움", data.help]);
     lines.push(element("p", `${label} · 자기보고 ${outcomes[data.outcome]} · ${time ?? "—"}초`, "record"));
     if (key !== "nonce") fields.unshift(["시스템 수행 기록", evidenceLabel(row, key)]);
+    else for (const d of [2, 3]) fields.push(["난이도 " + d + " 실행 기록", runLabel(row, d, true)]);
     for (const [title, value] of fields) {
       if (value) lines.push(element("p", title + " · " + value, "record"));
     }
@@ -557,6 +626,7 @@ function exportCsv(anonymous) {
     if (!anonymous) column.push(label + " 경과(초)");
   }
   column.push("과제 2 준비 체인", "넌스 2 해시 조건", "넌스 3 해시 조건", "송금·채굴 수행 기록", "변조·복구 수행 기록");
+  column.push("넌스 2 실행 기록", "넌스 3 실행 기록");
   for (const mode of modes) for (const item of items) column.push(mode.name + " " + item);
   const commentColumns = [
     ...Object.entries(taskNames).map(([key, label]) => [label + " 받은 도움 또는 막힌 부분", (row) => row.records?.[key]?.help]),
@@ -584,6 +654,7 @@ function exportCsv(anonymous) {
     }
     result.push(row.prepared ? "사용" : "", row.proof?.[2] ? "통과" : "", row.proof?.[3] ? "통과" : "");
     for (const task of ["task1", "task2"]) result.push(evidenceLabel(row, task));
+    result.push(runLabel(row, 2), runLabel(row, 3));
     for (const mode of modes) {
       const values = row.records?.post?.usability?.[mode.key]?.ratings ?? [];
       for (let i = 0; i < items.length; i++) result.push(values[i] === 0 ? "보지 않음" : values[i]);

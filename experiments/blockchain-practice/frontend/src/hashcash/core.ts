@@ -31,11 +31,14 @@ export type HashcashProgress = {
 export type HashcashWorkerRequest = {
   type: "start";
   runId: string;
+  ticket?: string;
   settings: HashcashSettings;
   mode?: HashcashMode;
 };
 
-export type HashcashWorkerResponse = HashcashProgress & { runId: string };
+export type BatchRange = ["cpu" | "gpu", number, number];
+export type Receipt = { ticket: string; ranges: BatchRange[]; seal: string };
+export type HashcashWorkerResponse = HashcashProgress & { runId: string; receipt?: Receipt };
 
 export type HashcashBatch = {
   checked: number;

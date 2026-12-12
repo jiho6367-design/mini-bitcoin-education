@@ -361,6 +361,7 @@ test("an offline miner keeps its block local until other nodes synchronize", asy
 test("browser practices are isolated and reload resumes the saved practice", async ({
   page,
   browser,
+  baseURL,
 }) => {
   await openPractice(page);
   await navigate(page, "wallet");
@@ -371,9 +372,7 @@ test("browser practices are isolated and reload resumes the saved practice", asy
   expect(
     (await wallets(page)).some((w) => w.name === "Saved Alice"),
   ).toBeTruthy();
-  const otherContext = await browser.newContext({
-    baseURL: "http://127.0.0.1:5010",
-  });
+  const otherContext = await browser.newContext({ baseURL });
   try {
     const other = await otherContext.newPage();
     await openPractice(other);

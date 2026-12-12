@@ -12,13 +12,14 @@ from flask import Blueprint, current_app, jsonify, make_response, render_templat
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from assessment_questions import (QUESTION_ADVANCED, QUESTION_COUNT, QUESTION_CURRENT, QUESTION_LEGACY, REASON_INDICES,
-                                  correct_choices, grading_criteria, questions_for)
+                                  correct_choices, grading_criteria, questions_for, review_for)
 from assessment_store import AssessmentStore, AssessmentStoreError
+from assessment_nonce import (NONCE_STUDY_MESSAGE, RunError, execution_summary,
+                              finalize_runs, record_run)
 
 PHASES = ("pre", "task1", "task2", "nonce", "post", "submitted")
 OUTCOMES = ("independent", "assisted", "incomplete")
 EXPERIENCE = ("none", "some")
-NONCE_STUDY_MESSAGE = "mini-bitcoin-nonce-study-01"
 NONCE_MAX = 2 ** 64 - 1
 TEST_PREFIX = "test-"
 TEST_CODE_LENGTH = len(TEST_PREFIX) + 32
@@ -248,11 +249,18 @@ def public_session(session):
         visible["questions"] = questions_for(session_form(session, phase), visible["question_version"])
     if phase == "nonce":
         visible["proof"] = nonce_checks(session["data"])
+        visible["nonce_execution"] = execution_summary(session, session["data"])
     if phase == "task2":
         visible["can_prepare"] = (not session["prepared"]
                                   and session["records"].get("task1", {}).get("outcome") == "incomplete")
     if phase == "submitted":
         visible["submitted_at"] = session["submitted_at"]
+        if visible["question_version"] in (QUESTION_CURRENT, QUESTION_ADVANCED):
+            visible["review"] = {
+                stage: review_for(session_form(session, stage), visible["question_version"],
+                                  session["records"].get(stage, {}).get("choices", []))
+                for stage in ("pre", "post")
+            }
     return visible
 
 
@@ -316,6 +324,8 @@ def assess_change(store, owner, body, *, advance):
                 checks = nonce_checks(values)
                 if not all(checks.values()):
                     raise AssessmentError("INVALID_PROOF", "두 난이도의 넌스와 해시를 다시 확인하거나 미완료를 선택해 주세요.", 422, proof=checks)
+            if phase == "nonce":
+                finalize_runs(session, values)
             if phase in ("task1", "task2") and "assessment_lab_manager" in current_app.extensions:
                 # Keep the participant's own answer and the ledger check distinct.
                 # Snapshot at advance time; a subsequent repair cannot rewrite task 1.
@@ -412,6 +422,8 @@ def admin_response(session):
     version = summary["question_version"] = question_version(session)
     if session["phase"] == "submitted":
         summary["records"] = session["records"]
+        if "nonce_runs" in session:
+            summary["nonce_execution"] = execution_summary(session, session["records"].get("nonce", {}))
         summary["questions"] = {phase: questions_for(session_form(session, phase), version) for phase in ("pre", "post")}
         summary["rubric"] = grading_criteria(version)
         if version != QUESTION_LEGACY:
@@ -474,6 +486,26 @@ def register_assessment(app):
             round_row = active_round(store, connection, request.args.get("code"))
             session = store.session_for_owner(connection, round_row["id"], verified_owner())
         return jsonify(ok=True, round=public_round(round_row), session=public_session(session))
+
+    @routes.post("/api/nonce-runs/start", defaults={"action": "start"})
+    @routes.post("/api/nonce-runs/finish", defaults={"action": "finish"})
+    def nonce_run(action):
+        body = json_body()
+        with store.transaction(write=True) as connection:
+            row = active_round(store, connection, body.get("code"))
+            require_open(row)
+            session = store.session_for_owner(connection, row["id"], verified_owner())
+            if not session or session["id"] != body.get("participant"):
+                raise AssessmentError("PARTICIPANT_REQUIRED", "참여한 평가 탭에서 다시 열어 주세요.", 403)
+            if session["phase"] != "nonce":
+                raise AssessmentError("PHASE_CHANGED", "평가의 넌스 찾기 단계에서만 기록할 수 있습니다.", 409)
+            try:
+                reply = record_run(session, action, body, now_ms())
+            except RunError as error:
+                raise AssessmentError("RUN_INVALID", str(error), 422) from error
+            # The worker tab must never invalidate the survey tab's draft revision.
+            store.save_session(connection, session)
+        return jsonify(ok=True, **reply)
 
     @routes.post("/api/join")
     def join():

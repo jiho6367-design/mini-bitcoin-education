@@ -4,6 +4,7 @@ import { createGpuScanner, type GpuScanner } from "./gpu";
 import { runNativeHashcash } from "./nativeClient";
 
 type Dependencies = {
+  onBatch: (device: "cpu" | "gpu", batch: HashcashBatch) => void;
   createGpu: (settings: HashcashSettings) => Promise<GpuScanner>;
   cpuBatch: typeof scanCpuBatch;
 };
@@ -77,6 +78,7 @@ export async function runHashcash(
     return { start, count };
   };
   const accept = (batch: HashcashBatch, device: "cpu" | "gpu") => {
+    if (batch.checked > 0) dependencies.onBatch?.(device, batch);
     if (device === "cpu") cpuChecked += BigInt(batch.checked);
     else gpuChecked += BigInt(batch.checked);
     if (batch.checked > 0) { lastNonce = batch.lastNonce; lastHash = batch.lastHash; }

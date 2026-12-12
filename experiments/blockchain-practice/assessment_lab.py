@@ -1,15 +1,16 @@
 """Participant-scoped copies of the basic lab for learning evaluation."""
 
 from hashlib import sha256
+import os
 from pathlib import Path
 
 from flask import g, request, send_from_directory, url_for
 
-from assessment import prune_expired_tests, require_assessment_participant
+from assessment import AssessmentError, prune_expired_tests, require_admin, require_assessment_participant
 from blockchain import FAUCET_AMOUNT
 from node import Network
 from operations import OperationError, PracticeManager
-from storage import PracticeStore
+from storage import PracticeCapacityError, PracticeStore
 from transaction import FAUCET, TRANSFER, Transaction
 
 
@@ -181,7 +182,10 @@ def _require_prepared_access(participant):
 
 def _lab_store(app):
     backend = app.extensions.get("postgres_backend")
-    limit = app.config.get("ASSESSMENT_MAX_LABS", 500)
+    limit = app.config.get("ASSESSMENT_MAX_LABS", os.environ.get("ASSESSMENT_MAX_LABS", "500"))
+    if not str(limit).isdecimal() or int(limit) < 1:
+        raise ValueError("ASSESSMENT_MAX_LABS는 양의 정수로 지정하세요.")
+    limit = int(limit)
     if backend is not None:
         from postgres_basic_store import PostgresBasicStore
         return PostgresBasicStore(backend, max_practices=limit, table_name="assessment_practices")
@@ -196,6 +200,15 @@ def _lab_store(app):
 def register_assessment_lab(app):
     manager = PracticeManager(_lab_store(app))
     app.extensions["assessment_lab_manager"] = manager
+
+    @app.get("/assessment/api/admin/lab-capacity")
+    def assessment_lab_capacity():
+        require_admin(app)
+        used = manager.store.count_practices()
+        limit = manager.store.max_practices
+        response = app.json.response(ok=True, used=used, limit=limit, remaining=max(0, limit - used))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     def get_practice(participant, variant="original"):
         return manager.find(_practice_id(participant["id"], variant))
@@ -261,7 +274,14 @@ def register_assessment_lab(app):
         variant = "original"
         if repair or phase == "task1":
             prune_expired_tests(app)
-            manager.create_named(_practice_id(participant["id"], variant), lambda: Network(difficulty=2))
+            try:
+                manager.create_named(_practice_id(participant["id"], variant), lambda: Network(difficulty=2))
+            except PracticeCapacityError:
+                raise AssessmentError(
+                    "ASSESSMENT_LAB_CAPACITY",
+                    "평가용 장부가 가득 찼습니다. 운영자에게 알려 주세요. 용량을 확보한 뒤 이 화면에서 다시 열 수 있습니다.",
+                    503,
+                ) from None
         else:
             variant = "prepared" if kind == "prepare" else ready_variant(participant)
             if variant is None:

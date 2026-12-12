@@ -15,6 +15,10 @@ class RevisionConflict(StorageError):
     pass
 
 
+class PracticeCapacityError(StorageError):
+    pass
+
+
 def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
@@ -66,6 +70,13 @@ class PracticeStore:
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return raw, hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
+    def count_practices(self):
+        try:
+            with self._lock:
+                return self._connect().execute("SELECT COUNT(*) FROM practices").fetchone()[0]
+        except (sqlite3.Error, OSError) as error:
+            raise StorageError("저장된 실습 수를 확인하지 못했습니다.") from error
+
     def create(self, practice_id, payload):
         raw, digest = self._encode(payload)
         now = timestamp()
@@ -74,7 +85,7 @@ class PracticeStore:
                 db = self._connect()
                 with db:
                     if db.execute("SELECT COUNT(*) FROM practices").fetchone()[0] >= self.max_practices:
-                        raise StorageError("저장된 기초 실습 수가 한도에 도달했습니다")
+                        raise PracticeCapacityError("저장된 기초 실습 수가 한도에 도달했습니다")
                     db.execute("INSERT INTO practices (id, revision, created_at, saved_at, payload, digest) VALUES (?, 0, ?, ?, ?, ?)",
                                (practice_id, now, now, raw, digest))
         except (sqlite3.Error, OSError) as error:

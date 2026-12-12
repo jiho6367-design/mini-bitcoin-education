@@ -8,7 +8,7 @@ async function returnFromLab(lab: Page, link: Locator) {
   })]);
 }
 
-test("administrator repeats an isolated run; mobile guide transfers observed basic and nonce results", async ({ page, browser, baseURL }) => {
+test("administrator repeats an isolated run; mobile guide transfers observed basic and nonce results", async ({ page, browser, browserName, baseURL }) => {
   await page.goto("/assessment/admin");
   await page.getByLabel("운영자 비밀번호").fill("assessment-browser-test-only");
   await page.getByRole("button", {name:"로그인", exact:true}).click();
@@ -273,7 +273,10 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const openNonce = page.getByRole("link",{name:"넌스 찾기 열기 (새 탭)"});
   await expect(copyMessage.locator(".manual-action-arrow")).toHaveCount(1);
   await expect(openNonce.locator(".manual-action-arrow")).toHaveCount(0);
-  await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+  // WebKit grants clipboard access through the actual click, not this Chromium permission.
+  if (browserName === "chromium") {
+    await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+  }
   await copyMessage.click();
   await expect(copyMessage.locator(".manual-action-arrow")).toHaveCount(0);
   await expect(openNonce.locator(".manual-action-arrow")).toHaveCount(1);

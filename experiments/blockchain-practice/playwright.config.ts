@@ -13,26 +13,33 @@ const localPython = join(
 const python =
   process.env.FLASK_PYTHON ??
   (existsSync(localPython) ? localPython : "python");
+const port = process.env.BLOCKCHAIN_E2E_PORT || "5010";
+if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+  throw new Error("BLOCKCHAIN_E2E_PORT must be a port from 1 to 65535");
+}
+const baseURL = `http://127.0.0.1:${port}`;
+const runDir = join(repoDir, "work/kakao-overhaul", port === "5010" ? "" : port);
 
 export default defineConfig({
   testDir: "./tests/browser",
+  forbidOnly: !!process.env.CI,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   workers: 1,
   fullyParallel: false,
-  outputDir: join(repoDir, "work/kakao-overhaul/test-results"),
+  outputDir: join(runDir, "test-results"),
   reporter: [
     ["list"],
     [
       "html",
       {
         open: "never",
-        outputFolder: join(repoDir, "work/kakao-overhaul/browser-report"),
+        outputFolder: join(runDir, "browser-report"),
       },
     ],
   ],
   use: {
-    baseURL: "http://127.0.0.1:5010",
+    baseURL,
     viewport: { width: 1440, height: 1000 },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -44,13 +51,17 @@ export default defineConfig({
   webServer: {
     command: `"${python}" -B app.py`,
     cwd: appDir,
+    // The development server logs complete invite and assessment URLs.
+    stderr: process.env.CI ? "ignore" : "pipe",
     env: {
-      PORT: "5010",
-      KAKAO_PRACTICE_DB: join(repoDir, "work/kakao-overhaul/e2e.sqlite3"),
+      PORT: port,
+      TEAM_DATABASE_URL: "",
+      TEAM_EDUCATION_DB: ":memory:",
+      KAKAO_PRACTICE_DB: ":memory:",
       ASSESSMENT_DATABASE: ":memory:",
       ASSESSMENT_ADMIN_SECRET: "assessment-browser-test-only",
     },
-    url: "http://127.0.0.1:5010",
+    url: baseURL,
     reuseExistingServer: false,
     timeout: 30_000,
   },

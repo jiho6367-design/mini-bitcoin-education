@@ -62,11 +62,24 @@ label > input, label > select { display: block; margin-top: .28rem; }
 .metric { padding: .83rem 1rem; background: #fff; border: 1px solid var(--outline); border-radius: .8rem; }
 .metric strong { display: block; font-size: 1.7rem; line-height: 1.35; }
 .metric span, .secondary { color: var(--muted); font-size: .89rem; }
-.averages { margin-block: .65rem .85rem; font-weight: 630; color: var(--brand); }
+.score-group { margin-block: .8rem; padding: .75rem; border-radius: .65rem; background: #f3f8fb; }
+.averages { margin-top: .25rem; font-weight: 680; color: var(--brand); }
+.score-bars { display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .15rem .65rem; margin-top: .35rem; color: var(--muted); font-size: .88rem; }
+.modes meter { display: block; min-width: 0; width: 100%; height: .7rem; appearance: none; background: #dce8ed; border: 0; border-radius: 1rem; --fill: #126c63; }
+.modes meter::-webkit-meter-bar { background: transparent; border: none; border-radius: 1rem; }
+.modes meter::-webkit-meter-optimum-value { background: var(--fill); border-radius: 1rem; }
+.modes meter::-moz-meter-bar { background: var(--fill); border-radius: 1rem; }
+.score-bars meter:first-of-type { --fill: #57738f; }
+.stage-mentions meter { --fill: #985a12; }
 .stats { margin: 0; padding: 0; }
 .stats div { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; border-bottom: 1px solid #e7eef4; padding: .4rem 0; }
 .stats dd { margin: 0; flex-shrink: 0; font-weight: 670; }
 .stats dt { min-width: 0; overflow-wrap: anywhere; }
+.stats .with-meter { align-items: center; }
+.stats .with-meter dt { flex-basis: 8rem; }
+.stats .with-meter dd { flex: 1 0 auto; display: flex; gap: .7rem; align-items: center; }
+.stats .with-meter meter { flex: 1; }
+.modes h3 + .secondary { margin-bottom: .4rem; }
 .people { margin-top: .65rem; display: grid; gap: .35rem; }
 .person { text-align: left; display: flex; justify-content: space-between; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
 .person[aria-pressed="true"] { background: var(--pale); border-color: var(--brand); }
@@ -103,4 +116,16 @@ button.danger:not(:disabled):hover { border-color: #79201d; background: #79201d;
   .stats dd { font-size: .9rem; }
   .buttons { flex-wrap: wrap; }
   .buttons input { flex: 1 1 100%; }
+}
+@media (max-width: 440px) {
+  .metrics { gap: .4rem; }
+  .metric { padding: .65rem .4rem; word-break: keep-all; }
+  .averages { font-size: .91rem; }
+  .stats div { flex-wrap: wrap; gap: .15rem .4rem; }
+  .stats .with-meter { display: grid; grid-template-columns: 1fr auto; }
+  .stats .with-meter dd { display: contents; }
+  .stats .with-meter meter { grid-row: 2; grid-column: 1/-1; height: .5rem; margin-bottom: .25rem; }
+}
+@media (forced-colors: active) {
+  .modes meter { appearance: auto; }
 }

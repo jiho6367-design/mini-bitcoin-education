@@ -30,6 +30,7 @@ test("평가용 넌스 탭을 닫았다 열어도 기록이 이어지고 자유 
     await tab.locator("#nonce-difficulty").fill(String(d));
     await tab.locator("#nonce-run").click();
     await expect(page.locator("#assessment-proof-" + d)).toContainText("서버에서 입력과 난이도 조건을 확인했습니다");
+    await expect(page.locator("#assessment-execution-" + d)).toContainText("실행 기록도 확인했습니다");
   };
   const first = await open();
   await expect(first.locator(".team-navigation a")).toHaveCount(1);
