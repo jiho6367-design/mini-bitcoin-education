@@ -7,7 +7,7 @@
   "app_version": "3.0.0",
   "education_engine_version": "3.2.0",
   "legacy_root_react_version": "1.1.0",
-  "deployed_app_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
+  "deployed_app_commit": "d855381a310cead9d2755c6060d962ec592b1703",
   "public_url": "https://blockchain-practice.onrender.com",
   "hosting": {
     "primary_service": "blockchain-practice",
@@ -44,6 +44,22 @@
     "sha256": "1B8ABAABDC8E76A843909AD0FE86BFEDCC93E753E013606DF8CBBC6B6CE8BDDE"
   },
   "verification": {
+    "source_commit": "d855381a310cead9d2755c6060d962ec592b1703",
+    "live_asset_bytes_matched": [
+      "/static/app.js",
+      "/static/basic-guide.js",
+      "/static/index.html",
+      "/static/assessment.js",
+      "/static/assessment_admin.js",
+      "/static/architecture.html",
+      "/education-assets/assets/index-DgvdMib_.js"
+    ],
+    "live_health_status": 200,
+    "production_restart": "success",
+    "postgres_restart": "success",
+    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48942644926"
+  },
+  "wallet_count_verification": {
     "source_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
     "live_asset_bytes_matched": [
       "/static/app.js",
