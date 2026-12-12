@@ -104,6 +104,15 @@ def create_app(config=None, *, database_path=None):
             raise OperationError("INVALID_JSON", "JSON을 해석할 수 없습니다. 입력 형식과 중첩 깊이를 확인하세요.") from error
         if not isinstance(data, dict):
             raise OperationError("INVALID_JSON", "JSON 객체를 전달하세요.")
+        # Python's decoder recursion threshold depends on the runtime and stack.
+        # Apply the same limit to successfully decoded containers on every host.
+        pending = [(data, 1)]
+        while pending:
+            container, depth = pending.pop()
+            if depth > 64:
+                raise OperationError("INVALID_JSON", "JSON 중첩 깊이는 64단계까지 허용됩니다.")
+            children = container.values() if isinstance(container, dict) else container
+            pending.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
         return data
 
     def node(p, nid):

@@ -341,10 +341,13 @@ class ApiTests(unittest.TestCase):
             r = self.client.post("/api/wallets", data=body, content_type=content_type)
             self.assertEqual(r.status_code, 400)
             self.assertEqual(r.get_json()["code"], "INVALID_JSON")
-        deep = '{"name":' + '[' * 3000 + '"a"' + ']' * 3000 + '}'
-        r = self.client.post("/api/wallets", data=deep, content_type="application/json")
-        self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.get_json()["code"], "INVALID_JSON")
+        for levels, expected_code in ((63, "INVALID_REQUEST"), (64, "INVALID_JSON"), (3000, "INVALID_JSON")):
+            with self.subTest(levels=levels):
+                deep = '{"name":' + '[' * levels + '"a"' + ']' * levels + '}'
+                r = self.client.post("/api/wallets", data=deep, content_type="application/json")
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["code"], expected_code)
+                self.assertEqual(self.state()["revision"], before)
         for path in ("/api/nodes/unknown/chain", "/api/nodes/unknown/mempool", "/api/missing"):
             self.assertEqual(self.client.get(path).status_code, 404)
         self.assertEqual(self.client.get("/api/events?since=NaN").status_code, 400)
