@@ -364,7 +364,8 @@ textarea {
 
 .assessment-results {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* Keep enough space per column for a full digest in three lines. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 12px;
 }
 
@@ -617,10 +618,6 @@ dialog::backdrop {
 
   .assessment-shell {
     margin-top: 15px;
-  }
-
-  .assessment-results {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .assessment-finish button {
