@@ -7,7 +7,7 @@
   "app_version": "3.0.0",
   "education_engine_version": "3.2.0",
   "legacy_root_react_version": "1.1.0",
-  "deployed_app_commit": "c777ceb80b4c4a092bee6066908b8ab1dc52b830",
+  "deployed_app_commit": "3bd1f2ac1fc5373899fbf13478a816aed8b6beb6",
   "public_url": "https://blockchain-practice.onrender.com",
   "hosting": {
     "primary_service": "blockchain-practice",
@@ -44,10 +44,11 @@
     "sha256": "1B8ABAABDC8E76A843909AD0FE86BFEDCC93E753E013606DF8CBBC6B6CE8BDDE"
   },
   "verification": {
-    "source_commit": "c777ceb80b4c4a092bee6066908b8ab1dc52b830",
+    "source_commit": "3bd1f2ac1fc5373899fbf13478a816aed8b6beb6",
     "live_asset_bytes_matched": [
       "/static/app.js",
       "/static/basic-guide.js",
+      "/static/interactive-guide.js",
       "/static/index.html",
       "/static/assessment.js",
       "/static/assessment_admin.js",
@@ -57,39 +58,64 @@
       "/static/assessment_admin.css",
       "/static/architecture.html",
       "/education-assets/assets/hashcash.worker-DgDHRcJ5.js",
-      "/education-assets/assets/index-B9h98aRe.js",
-      "/education-assets/assets/index-BRcaaqeQ.css"
+      "/education-assets/assets/index-CNuHYAiv.css",
+      "/education-assets/assets/index-QnbxvFMf.js"
     ],
     "live_health_status": 200,
     "unauthenticated_capacity_status": 401,
+    "verification_commit": "a104b534777a8fa07a13dd8714c4e27ee2bb70ef",
     "production_restart": "success",
     "postgres_restart": "success",
     "frontend_browser": "success",
-    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48945289148",
+    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48952136654",
     "python_postgres_included": 274,
     "frontend_unit": 147,
     "ui_state": 10,
-    "desktop_practice_assessment": 60,
+    "desktop_practice_assessment": 64,
     "desktop_nonce": 14,
     "desktop_classroom": 10,
-    "iphone_webkit_emulation": 3,
-    "local_gpu_suite": 20,
-    "local_hardware_measurements": 80,
-    "local_synthetic_participants": 30,
-    "local_nonce_receipts_restored": 60,
+    "iphone_webkit_emulation": 6,
+    "physical_iphone": "not_tested",
+    "local_nonce_hash_layout_widths": 31,
     "production_admin_test": {
       "excluded_from_research": true,
-      "transfer_and_tamper_recovery": "passed",
-      "verified_after_reload": [2, 3],
-      "post_submission_review": "passed"
+      "auto_run_commit": "8276711973616d4131d8b373c8cbb82bacb3b106",
+      "verified_after_reload": [
+        2,
+        3
+      ],
+      "resolutions": [
+        "verified",
+        "answer",
+        "invalid"
+      ],
+      "manual_value_restored": true,
+      "final_css_commit": "3bd1f2ac1fc5373899fbf13478a816aed8b6beb6",
+      "manual_answers_without_run": "unverified",
+      "live_hash_layout_widths": [
+        320,
+        390,
+        430,
+        844,
+        1200
+      ],
+      "post_submission_review": "passed",
+      "real_round_counts_unchanged": true
     },
-    "galaxy_public_nonce": "user_confirmed",
-    "physical_iphone": "not_tested",
-    "isolated_postgres_browser_checks": {
-      "both_difficulties_in_both_csv_exports": true,
-      "matched_responses_after_restart": true,
-      "browsers": ["Chrome", "Edge"]
-    }
+    "benchmark": {
+      "messages": 6,
+      "repetitions": 5,
+      "modes": 4,
+      "difficulties": [
+        2,
+        3
+      ],
+      "measurements": 240,
+      "data": "docs/nonce-benchmark.csv",
+      "worker_asset": "hashcash.worker-DgDHRcJ5.js",
+      "source_commit": "88bf4a6a02697204643939ac95ba2ae56cf2bdf7"
+    },
+    "new_learner_survey": false
   },
   "wallet_count_verification": {
     "source_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
@@ -157,7 +183,13 @@
     "classroom_learning_outcomes": "미측정",
     "nonce_evidence": "Separate per-difficulty server receipts matched to nonce, hash and checked count",
     "reviewer_access": "submitted owner only for self-review",
-    "ledger_capacity_default": 500
+    "ledger_capacity_default": 500,
+    "nonce_verdicts": [
+      "실행 기록 확인 완료",
+      "정답 확인 · 실행 기록 미확인",
+      "입력값 불일치"
+    ],
+    "stage_progress": "Reached, current and advanced counts with median elapsed time for completed phases"
   },
   "previous_release_2026_11_20": {
     "verification": {
@@ -180,6 +212,60 @@
       "fps": 30,
       "narration": "ko",
       "sha256": "F9A1960F96FECC87D204A56DE65969195CB679F71176D91D07B2CC1D05B69442"
+    }
+  },
+  "initial_nonce_receipt_verification": {
+    "source_commit": "c777ceb80b4c4a092bee6066908b8ab1dc52b830",
+    "live_asset_bytes_matched": [
+      "/static/app.js",
+      "/static/basic-guide.js",
+      "/static/index.html",
+      "/static/assessment.js",
+      "/static/assessment_admin.js",
+      "/static/assessment-review.js",
+      "/static/assessment-capacity.js",
+      "/static/assessment.css",
+      "/static/assessment_admin.css",
+      "/static/architecture.html",
+      "/education-assets/assets/hashcash.worker-DgDHRcJ5.js",
+      "/education-assets/assets/index-B9h98aRe.js",
+      "/education-assets/assets/index-BRcaaqeQ.css"
+    ],
+    "live_health_status": 200,
+    "unauthenticated_capacity_status": 401,
+    "production_restart": "success",
+    "postgres_restart": "success",
+    "frontend_browser": "success",
+    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48945289148",
+    "python_postgres_included": 274,
+    "frontend_unit": 147,
+    "ui_state": 10,
+    "desktop_practice_assessment": 60,
+    "desktop_nonce": 14,
+    "desktop_classroom": 10,
+    "iphone_webkit_emulation": 3,
+    "local_gpu_suite": 20,
+    "local_hardware_measurements": 80,
+    "local_synthetic_participants": 30,
+    "local_nonce_receipts_restored": 60,
+    "production_admin_test": {
+      "excluded_from_research": true,
+      "transfer_and_tamper_recovery": "passed",
+      "verified_after_reload": [
+        2,
+        3
+      ],
+      "post_submission_review": "passed"
+    },
+    "galaxy_public_nonce": "user_confirmed",
+    "physical_iphone": "not_tested",
+    "isolated_postgres_browser_checks": {
+      "both_difficulties_in_both_csv_exports": true,
+      "matched_responses_after_restart": true,
+      "browsers": [
+        "Chrome",
+        "Edge"
+      ]
     }
   }
 }
