@@ -62,6 +62,20 @@ label > input, label > select { display: block; margin-top: .28rem; }
 .metric { padding: .83rem 1rem; background: #fff; border: 1px solid var(--outline); border-radius: .8rem; }
 .metric strong { display: block; font-size: 1.7rem; line-height: 1.35; }
 .metric span, .secondary { color: var(--muted); font-size: .89rem; }
+.stage-progress { margin-bottom: .8rem; padding-block: .9rem; word-break: keep-all; overflow-wrap: anywhere; }
+.stage-progress summary { cursor: pointer; font-weight: 680; }
+#stage-overview { margin-left: .7rem; font-weight: 500; }
+.stage-controls { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; align-items: end; margin-top: .8rem; }
+#stage-audience { display: block; margin-top: .28rem; }
+#stage-highlight { display: flex; align-items: center; gap: .35rem .6rem; flex-wrap: wrap; color: var(--brand); font-weight: 650; margin-block: .9rem .55rem; }
+#stage-highlight span { background: var(--pale); border-radius: .4rem; padding: .15rem .5rem; }
+.stage-progress table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.stage-progress th, .stage-progress td { padding: .6rem .7rem; text-align: right; border-bottom: 1px solid var(--outline); }
+.stage-progress th:first-child { text-align: left; }
+.stage-progress thead { background: #f3f8fb; color: var(--muted); font-size: .92rem; }
+.stage-progress .in-progress td:nth-child(3) { background: var(--pale); color: var(--brand); font-weight: 700; }
+.stage-progress > .secondary { margin-top: .6rem; }
+.stage-label { display: none; }
 .score-group { margin-block: .8rem; padding: .75rem; border-radius: .65rem; background: #f3f8fb; }
 .averages { margin-top: .25rem; font-weight: 680; color: var(--brand); }
 .score-bars { display: grid; align-items: center; grid-template-columns: auto 1fr; gap: .15rem .65rem; margin-top: .35rem; color: var(--muted); font-size: .88rem; }
@@ -111,6 +125,19 @@ button.danger { border-color: #a22c28; background: #a22c28; }
 button.quiet.danger { color: #a22c28; background: #fff; }
 button.danger:not(:disabled):hover { border-color: #79201d; background: #79201d; color: #fff; }
 @media (max-width: 740px) {
+  #stage-overview { display: block; margin: .15rem 0 0; }
+  .stage-controls { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .stage-progress thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stage-progress table, .stage-progress tbody { display: block; }
+  .stage-progress tbody tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .5rem;
+    border: 1px solid var(--outline); border-radius: .55rem; overflow: hidden;
+  }
+  .stage-progress tbody th, .stage-progress td { border: 0; padding: .35rem .65rem; }
+  .stage-progress tbody th { grid-column: 1/-1; background: #f3f8fb; }
+  .stage-progress td { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
+  .stage-progress td:last-child { grid-column: 1/-1; border-top: 1px solid var(--outline); }
+  .stage-label { display: block; font-size: .89rem; color: var(--muted); }
   .modes, .workarea, .round-controls { grid-template-columns: 1fr; }
   .page-head { align-items: start; flex-direction: column; }
   .stats dd { font-size: .9rem; }

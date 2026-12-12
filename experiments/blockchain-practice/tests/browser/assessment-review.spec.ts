@@ -16,6 +16,9 @@ test("submitted choices, chain example and accessible statistics on wide and nar
       data: { code: round.code, nickname: "복습 참여자", experience: "none" },
     });
     let { session } = await joined.json();
+    const review = await student.newPage();
+    const url = "/assessment/join/" + round.code;
+    const comparison = review.getByRole("region", { name: "실습과 실제 비트코인 비교" });
     for (const data of [
       { choices: ["2", "3", "2", "3", "1", "2"] },
       { outcome: "incomplete" }, { outcome: "incomplete" }, { outcome: "incomplete" },
@@ -26,14 +29,19 @@ test("submitted choices, chain example and accessible statistics on wide and nar
         } },
     ]) {
       expect(session.review).toBeUndefined();
+      if (session.phase === "pre" || session.phase === "post") {
+        await review.goto(url);
+        await expect(review.getByRole("heading", { name: session.phase === "pre" ? "사전 평가" : "사후 평가", level: 1 })).toBeVisible();
+        await expect(comparison).toHaveCount(0);
+        await expect(review.locator(".review-section")).toHaveCount(0);
+      }
       const result = await student.request.post(api + "/advance", {
         data: { code: round.code, revision: session.revision, phase: session.phase, data },
       });
       expect(result.ok()).toBe(true);
       session = (await result.json()).session;
     }
-    const review = await student.newPage();
-    await review.goto("/assessment/join/" + round.code);
+    await review.goto(url);
     await page.reload();
     await expect(basic).toContainText("사전 6.00 / 사후 2.00 / 변화 -4.00");
     const scores = basic.getByRole("meter", { name: "기초 실습 입문형 사후 평균" });
@@ -55,6 +63,26 @@ test("submitted choices, chain example and accessible statistics on wide and nar
       await review.getByRole("button", { name: "변조", exact: true }).click();
       await expect(review.locator(".review-chain")).toContainText("연결 실패");
       await expect(review.locator(".review-chain code")).toHaveText(["00d9…", "00a2…"]);
+      const picker = comparison.getByRole("group", { name: "비교할 주제" });
+      const transfer = picker.getByRole("button", { name: "송금" });
+      const sync = picker.getByRole("button", { name: "동기화" });
+      const nonce = picker.getByRole("button", { name: "넌스 찾기" });
+      await transfer.focus();
+      await transfer.press("Enter");
+      await expect(transfer).toHaveAttribute("aria-pressed", "true");
+      await expect(comparison.getByRole("list", { name: "기초 실습" })).toContainText("50코인에서 30코인");
+      await expect(comparison.getByRole("list", { name: "실제 비트코인" })).toContainText("UTXO");
+      await expect(comparison.getByRole("status")).toContainText("거래 출력을 합해");
+      await sync.click();
+      await expect(transfer).toHaveAttribute("aria-pressed", "false");
+      await expect(comparison).toContainText("한 서버에서");
+      await expect(comparison).toContainText("누적 작업량");
+      await nonce.click();
+      await expect(nonce).toHaveAttribute("aria-pressed", "true");
+      await expect(comparison.getByRole("list", { name: "넌스 찾기 실습" })).toContainText("한 번");
+      await expect(comparison.getByRole("list", { name: "실제 비트코인" })).toContainText("목표값 이하");
+      await expect(comparison.getByRole("status")).toContainText("비트코인이 지급되지 않아요");
+      await expect(review.locator(".review-chain")).toContainText("연결 실패");
       for (const view of [review, page]) {
         expect(await view.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (process.env.REVIEW_SCREENSHOTS) {
@@ -69,6 +97,16 @@ test("submitted choices, chain example and accessible statistics on wide and nar
       await expect(review.locator(".review-summary")).toHaveText("사전 선택형 6문항 중 6문항 정답");
       await expect(review.getByRole("link", { name: /자유 실습 열기/ })).toHaveAttribute("href", "/");
     }
+    const saved = await (await student.request.get(api + "/session?code=" + round.code)).json();
+    expect(saved.session).toEqual(session);
+    // The existing free-response format has no choice answer key or review.
+    await review.route("**/assessment/api/session?*", (route) => route.fulfill({
+      json: { ...saved, session: { ...saved.session, question_version: "original", review: undefined } },
+    }));
+    await review.reload();
+    await expect(comparison).toBeVisible();
+    await expect(review.locator(".review-list")).toHaveCount(0);
+    await expect(comparison.getByRole("button", { name: "송금" })).toBeVisible();
   } finally {
     await student.close();
   }

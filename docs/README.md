@@ -10,6 +10,7 @@
 | 영상에서 넌스 찾기와 공동 실습은 언제 시작하나요? | [4분 6초 시연 구간과 관찰 결과](demo-script.md) |
 | 평가에서는 어떤 실습을 하며 운영자는 어떻게 테스트하나요? | [웹 예비 평가 화면·테스트·채점](assessment.md) |
 | 넌스 계산 횟수가 같은 이유와 실행 기록을 어떻게 검증하나요? | [학습 평가와 성능 실험 포트폴리오](learning-evidence.md) · [실측 80건](nonce-hardware.csv) |
+| 메시지를 바꾸면 CPU와 자동 모드 중 어느 쪽이 더 빠른가요? | [6개 메시지 실험](nonce-benchmark.md) · [실측 240건](nonce-benchmark.csv) |
 | 동시 실습과 재시작, 백업 복원을 어떻게 시험하나요? | [운영 점검 및 재현 방법](operations-drill.md) |
 | 기초·공동 실습의 장부는 어떻게 다르며, 응답은 어디에 저장하나요? | [시스템 설계](architecture.md) · [요구사항](requirements.md) |
 | 이 실습과 실제 비트코인은 어디에서 차이가 나나요? | [장부·작업증명·네트워크 비교](bitcoin-differences.md) |

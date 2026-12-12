@@ -52,7 +52,7 @@ function reached(step) {
 function markReached(step) {
   const key = cueKey(step);
   cueSteps.add(key);
-  try { sessionStorage.setItem(key, "1"); } catch {}
+  try { sessionStorage.setItem(key, "1"); } catch { /* cueSteps keeps the current tab usable. */ }
 }
 
 
@@ -557,9 +557,35 @@ function refreshSurveyCue() {
   }
 }
 
+function taskHelp(phase) {
+  const tips = {
+    task1: [
+      ["50코인만 보여요. 20코인은 어디에 입력하나요?",
+        "50코인은 각 지갑의 시작 금액이에요. ‘채굴’에서 먼저 ‘연속 실행’으로 지급을 확정하세요. 그다음 ‘거래·서명’의 ‘송금액’에 20을 입력하세요."],
+      ["송금이 끝났는지 어떻게 알 수 있나요?",
+        "서명한 거래를 제출하고 한 번 더 채굴하세요. ‘지갑’에서 보낸 쪽이 30코인, 받은 쪽이 70코인이면 송금이 반영됐어요."],
+    ],
+    task2: [
+      ["변조 뒤 빨간 ×가 떴어요. 잘못한 건가요?",
+        "Node B의 송금액을 바꾼 뒤 검사에 빨간 ×가 뜨면 변조를 찾아낸 거예요. ‘실패 이유’를 읽고 ‘다른 노드와 동기화’를 누르세요."],
+      ["복구가 끝났는지 어떻게 확인하나요?",
+        "‘노드·동기화’에서 Node B에 ‘체인 유효’가 표시되고 Node A와 B의 마지막 블록 해시가 같으면 복구된 거예요. 활동 기록 파일(JSON)을 열 필요 없이 ‘설문으로 돌아가기’를 누르세요."],
+    ],
+    nonce: [
+      ["메시지를 복사하지 않고 실습을 열었어요.",
+        "실습 탭은 그대로 두세요. 이 설문 탭의 ‘사용할 메시지’ 아래에서 ‘메시지 복사’를 누르고, 열린 실습 탭의 ‘메시지’ 칸에 그대로 붙여넣으세요."],
+      ["난이도 2와 3의 시도 횟수가 같아도 되나요?",
+        "네. GPU는 여러 넌스를 한꺼번에 계산해요. 같은 묶음에서 답을 찾으면 넌스가 달라도 시도 횟수는 같을 수 있어요. 난이도별로 따로 탐색한 뒤 두 곳 모두 ‘실행 기록 확인 완료’가 뜨는지 보세요."],
+    ],
+  };
+  return (tips[phase] ?? []).map(([question, answer]) =>
+    node("details", { class: "assessment-task-help" }, node("summary", {}, question), paragraph(answer)));
+}
+
 function taskGuide(title, steps) {
   return node("section", { class: "assessment-box" }, node("h2", {}, title),
-    node("ol", {}, ...steps.map((step) => node("li", {}, step))));
+    node("ol", {}, ...steps.map((step) => node("li", {}, step))),
+    ...taskHelp(state.session.phase));
 }
 
 function openPracticeTab() {
@@ -702,6 +728,17 @@ function taskFields(phase) {
 
 function nonceResultFields(difficulty) {
   const key = "d" + difficulty;
+  const restore = action("내 실습 결과 적용", () => {
+    const result = state.session.nonce_results?.[difficulty];
+    if (!result) return;
+    updateDraft((draft) => {
+      draft[key] = nonceResult(result);
+      for (const [name, value] of Object.entries(draft[key])) $(key + "-" + name).value = value;
+    });
+    $("assessment-proof-" + difficulty).focus();
+  });
+  restore.id = "assessment-restore-" + difficulty;
+  restore.hidden = true;
   return node("fieldset", { class: "assessment-box" }, node("legend", {}, "난이도 " + difficulty),
     field("찾은 넌스", state.draft[key].nonce, (draft, value) => { draft[key].nonce = value; },
       { long: false, numeric: true, maxLength: 32, id: key + "-nonce" }),
@@ -709,8 +746,10 @@ function nonceResultFields(difficulty) {
       { long: false, maxLength: 64, id: key + "-hash" }),
     field("시도 횟수", state.draft[key].attempts, (draft, value) => { draft[key].attempts = value; },
       { long: false, numeric: true, maxLength: 32, id: key + "-attempts" }),
-    node("p", { id: "assessment-proof-" + difficulty, class: "assessment-note" }),
-    node("p", { id: "assessment-execution-" + difficulty, class: "assessment-note", "aria-live": "polite" }),
+    node("div", { class: "assessment-verdict", role: "status", "aria-atomic": "true" },
+      node("strong", { id: "assessment-proof-" + difficulty, tabindex: "-1" }),
+      node("span", { id: "assessment-execution-" + difficulty })),
+    restore,
   );
 }
 
@@ -748,17 +787,22 @@ function receiveBasicResults() {
   refreshSurveyCue();
 }
 
-// Bridge the gap between receiving a result and the autosave response. This
-// progress is only a guide. Server checks still decide whether proof is valid.
-const incomingNonceProofs = new Map();
-let nonceProgress = [];
-function receiveNonceResults() {
+let nonceProgress = {};
+let nonceSync = Promise.resolve();
+function receiveNonceResults(refresh = false) {
   if (state.session?.phase !== "nonce" || !canWrite() || state.busy) return;
+  nonceSync = nonceSync.then(() => syncNonceResults(refresh));
+}
+
+async function syncNonceResults(refresh) {
+  if (state.pending) await state.pending;
+  if (state.session?.phase !== "nonce" || !canWrite() || state.busy) return;
+  const transfers = new Map();
   for (const difficulty of [2, 3]) {
     const storage = nonceTransferKey(difficulty);
-    let result;
+    let result, raw;
     try {
-      const raw = localStorage.getItem(storage);
+      raw = localStorage.getItem(storage);
       if (!raw) continue;
       result = JSON.parse(raw);
     } catch {
@@ -767,12 +811,12 @@ function receiveNonceResults() {
     const { nonce, hash, attempts } = nonceResult(result);
     if (!/^(0|[1-9]\d{0,19})$/.test(nonce) || !/^[0-9a-f]{64}$/.test(hash)
         || !hash.startsWith("0".repeat(difficulty)) || !/^[1-9]\d{0,31}$/.test(attempts)) continue;
+    transfers.set(storage, raw);
     const slot = "d" + difficulty;
     const draft = state.draft[slot];
     // A different manual proof must stay together rather than be mixed with this result.
-    if ((draft.nonce && draft.nonce !== nonce) || (draft.hash && draft.hash !== hash)) continue;
-    incomingNonceProofs.set(storage, { nonce, hash });
-    const fields = Object.entries({ nonce, hash, attempts }).filter(([name]) => !draft[name]);
+    const different = (draft.nonce && draft.nonce !== nonce) || (draft.hash && draft.hash !== hash);
+    const fields = different ? [] : Object.entries({ nonce, hash, attempts }).filter(([name]) => !draft[name]);
     if (fields.length) {
       updateDraft((data) => {
         for (const [name, value] of fields) {
@@ -781,27 +825,39 @@ function receiveNonceResults() {
           if (input) input.value = value;
         }
       });
-    } else {
-      updateNonceProof();
-      // Running after a manual entry can add evidence without changing the draft.
-      const before = state.session;
-      void request("/assessment/api/session?code=" + encodeURIComponent(code)).then((reply) => {
-        if (reply.ok && state.session === before && reply.session?.id === before.id &&
-            reply.session.revision === before.revision) {
-          before.nonce_execution = reply.session.nonce_execution;
-          updateNonceProof();
-        }
-      });
     }
-    try {
-      if (state.localAvailable) localStorage.removeItem(storage);
-    } catch { /* The result is also stored through the regular draft request. */ }
   }
+  if (transfers.size && dirty()) {
+    window.clearTimeout(state.saveTimer);
+    if (!await saveDraft()) return;
+  } else if (transfers.size || refresh) {
+    // A repeat run can add evidence without changing any answer or revision.
+    const before = state.session;
+    const reply = await request("/assessment/api/session?code=" + encodeURIComponent(code));
+    const current = reply.session;
+    if (!reply.ok || state.session !== before || state.busy || !canWrite() ||
+        current?.id !== before.id || current.revision < before.revision) return;
+    if (current.revision > before.revision) {
+      if (dirty() || state.pending) return;
+      restoreSession(current);
+    } else {
+      before.nonce_execution = current.nonce_execution;
+      before.nonce_results = current.nonce_results;
+      updateNonceProof();
+      refreshSurveyCue();
+    }
+  }
+  // Leave unacknowledged transfers for the next reconnect or tab activation.
+  try {
+    for (const [key, raw] of transfers) {
+      if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+    }
+  } catch { /* The server retains the answer and the participant's run. */ }
 }
 
 function updateNonceProof(reported) {
   if (state.session?.phase !== "nonce") return;
-  const progress = [];
+  const progress = {};
   for (const number of [2, 3]) {
     const element = $("assessment-proof-" + number);
     if (!element) continue;
@@ -809,32 +865,35 @@ function updateNonceProof(reported) {
     const current = state.draft[key];
     const stored = state.session.data?.[key];
     const execution = $("assessment-execution-" + number);
-    execution.textContent = "";
-    const transfer = nonceTransferKey(number);
-    const pending = incomingNonceProofs.get(transfer);
-    if (!current.nonce || !current.hash) element.textContent = "넌스와 해시를 입력하면 서버에서 확인합니다.";
-    else if (!reported && (current.nonce !== stored?.nonce || current.hash !== stored?.hash)) {
-      element.textContent = "서버 확인 대기";
-      if (pending?.nonce === current.nonce && pending.hash === current.hash) progress.push(number);
-    } else {
-      incomingNonceProofs.delete(transfer);
-      const proof = (reported ?? state.session.proof)?.[number];
-      if (proof) progress.push(number);
-      element.textContent = proof ? "서버에서 입력과 난이도 조건을 확인했습니다." : "넌스와 해시가 조건에 맞는지 다시 확인하세요.";
-      if (proof && !reported && current.attempts === stored?.attempts) {
-        execution.textContent = state.session.nonce_execution?.[number] ? "이 난이도의 실행 기록도 확인했습니다."
-          : "해시만 확인됐습니다. 실행 기록을 남기려면 실습 탭에서 탐색하고 시도 횟수를 확인하세요.";
-      }
-    }
+    const same = (result) => ["nonce", "hash", "attempts"].every(k => current[k] === result?.[k]);
+    const proof = (reported ?? state.session.proof)?.[number];
+    const status = !current.nonce || !current.hash ? "empty"
+      : !same(stored) && !reported ? "pending"
+      : !proof ? "invalid"
+      : same(stored) && state.session.nonce_execution?.[number] ? "verified" : "answer";
+    const recent = state.session.nonce_results?.[number];
+    const recoverable = recent && !same(recent) && !["verified", "pending"].includes(status);
+    const [label, hint] = {
+      empty: ["결과 대기", "실습 탭에서 난이도 " + number + " 탐색을 시작하세요."],
+      pending: ["서버 확인 대기", "저장이 끝나면 판정이 표시됩니다."],
+      invalid: ["입력값 불일치", "넌스와 해시가 맞지 않거나 해시 앞의 0이 부족합니다. 난이도 " + number + " 결과를 확인하세요."],
+      answer: ["정답 확인 · 실행 기록 미확인", "해시는 맞지만 일치하는 실행 기록이 없습니다. 실습 탭에서 난이도 " + number + "를 다시 탐색하세요."],
+      verified: ["실행 기록 확인 완료", "넌스와 해시, 시도 횟수가 내 실습 기록과 일치합니다."],
+    }[status];
+    const detail = recoverable ? "직접 쓴 값은 유지했습니다. 아래 버튼을 누르면 세 칸을 최근 실습 결과로 바꿉니다." : hint;
+    $("assessment-restore-" + number).hidden = !recoverable;
+    element.parentElement.dataset.verdict = progress[number] = status;
+    if (element.textContent !== label) element.textContent = label;
+    if (execution.textContent !== detail) execution.textContent = detail;
   }
   nonceProgress = progress;
   try {
-    if (canWrite()) localStorage.setItem("blockchain-assessment-nonce-progress:" + state.session.id, JSON.stringify(progress));
+    if (canWrite()) localStorage.setItem("blockchain-assessment-nonce-progress-v2:" + state.session.id, JSON.stringify(progress));
   } catch { /* The visible proof labels and server-side validation still work. */ }
 }
 
 function nonceResultsReady() {
-  return nonceProgress.length === 2;
+  return [2, 3].every(d => nonceProgress[d] === "verified");
 }
 
 function nonceFields() {
@@ -865,7 +924,10 @@ function nonceFields() {
     if (!canWrite() || state.busy) return;
     const finished = nonceResultsReady();
     if (reached("nonce-opened") || finished) {
-      const message = finished
+      const waiting = [2, 3].some(d => nonceProgress[d] === "pending");
+      const message = waiting
+        ? "서버가 넌스 결과를 확인하고 있어요. 판정이 표시되기 전에 새 탭으로 다시 여시겠어요?"
+        : finished
         ? "넌스 실습 결과가 이미 있어요. 아래 결과를 확인하고 다음 단계로 갈 수 있습니다. 그래도 넌스 찾기를 다시 여시겠어요?"
         : "넌스 찾기를 이미 열었어요. 열려 있는 실습 탭에서 계속할 수 있습니다. 그래도 새 탭으로 다시 여시겠어요?";
       if (!window.confirm(message)) return;
@@ -1045,6 +1107,19 @@ async function advance() {
   window.clearTimeout(state.saveTimer);
   if (state.pending) await state.pending;
   window.clearTimeout(state.saveTimer);
+  if (canWrite() && state.session.phase === "nonce" && state.draft.outcome !== "incomplete") {
+    // Verify the actual values, including manual edits made just before this click.
+    const saved = await saveDraft();
+    const missing = [2, 3].filter(d => nonceProgress[d] === "answer");
+    if (!saved || !canWrite() || (missing.length &&
+        [2, 3].every(d => ["answer", "verified"].includes(nonceProgress[d])) &&
+        !window.confirm("난이도 " + missing.join(", ") + "의 정답은 맞지만 실행 기록이 확인되지 않았습니다.\n확인을 누르면 실행 미확인으로 남습니다. 실습 결과를 다시 확인하려면 취소하세요."))) {
+      state.busy = false;
+      updateControls();
+      if (saved && missing.length) $("assessment-proof-" + missing[0])?.focus();
+      return;
+    }
+  }
   if (canWrite()) {
     const sending = requestData();
     setStatus("현재 단계 제출 중", "pending");
@@ -1138,17 +1213,18 @@ dialog.addEventListener("close", () => {
 });
 window.addEventListener("online", () => {
   if (canWrite()) void saveDraft();
+  receiveNonceResults(true);
 });
 window.addEventListener("storage", (event) => {
   if (state.session && event.key === basicTransferKey() && event.newValue) receiveBasicResults();
   if (state.session?.phase === "task2" && event.key === firstTaskEvidenceKey() && event.newValue)
     void checkTamperReadiness();
-  if (state.session?.phase === "nonce" && event.newValue
-      && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults();
+  if (state.session?.phase === "nonce"
+      && [2, 3].some((difficulty) => event.key === nonceTransferKey(difficulty))) receiveNonceResults(!event.newValue);
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && canWrite() && !state.busy) void saveDraft();
-  if (document.visibilityState === "visible") { receiveNonceResults(); receiveBasicResults(); void checkTamperReadiness(); }
+  if (document.visibilityState === "visible") { receiveNonceResults(true); receiveBasicResults(); void checkTamperReadiness(); }
 });
 window.addEventListener("focus", () => void checkTamperReadiness());
 void loadAssessment();

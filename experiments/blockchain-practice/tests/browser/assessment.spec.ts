@@ -205,8 +205,7 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
       await expect(proof.getByLabel("찾은 넌스")).toHaveValue(await finder.getByTestId("nonce-value").innerText());
       await expect(proof.getByLabel("SHA-256 해시")).toHaveValue(await finder.getByTestId("nonce-hash").innerText());
       await expect(proof.getByLabel("시도 횟수")).toHaveValue((await finder.getByTestId("nonce-checked").innerText()).replace(/[^0-9]/g, ""));
-      await expect(proof.getByText("서버에서 입력과 난이도 조건을 확인했습니다.")).toBeVisible();
-      await expect(proof.getByText("이 난이도의 실행 기록도 확인했습니다.")).toBeVisible();
+      await expect(proof.getByText("실행 기록 확인 완료", { exact: true })).toBeVisible();
     }
     const manualAttempts = phone.getByRole("group", { name: "난이도 2", exact: true }).getByLabel("시도 횟수");
     await manualAttempts.fill("999");
@@ -214,12 +213,22 @@ test("a mobile participant resumes, completes both labs, and submits once for gr
     await finder.getByRole("button", { name: "탐색 시작" }).click();
     await expect(finder.getByText("난이도 2 결과를 평가 탭으로 보냈습니다.")).toBeVisible();
     await expect(manualAttempts).toHaveValue("999");
+    await expect(phone.locator("#assessment-proof-2")).toHaveText("정답 확인 · 실행 기록 미확인");
+    await expect(finder.locator("#nonce-progress")).toContainText("난이도 2 정답 확인 · 실행 기록 미확인");
     await finder.close();
     await expect(title("넌스 찾기")).toBeVisible();
     await expect(phone.locator("#assessment-stage img")).toHaveCount(0);
     await expect(nonceNotes).toHaveValue("넌스 탭을 열기 전에 적은 메모");
     expect(await phone.evaluate(() => performance.timeOrigin)).toBe(assessmentPageStartedAt);
     await phone.getByRole("radio", { name: "독립 완료" }).check();
+    const warnings: string[] = [];
+    phone.once("dialog", async d => { warnings.push(d.message()); await d.dismiss(); });
+    await next.click();
+    await expect.poll(() => warnings.length).toBe(1);
+    expect(warnings[0]).toContain("난이도 2의 정답은 맞지만");
+    await expect(title("넌스 찾기")).toBeVisible();
+    await expect(manualAttempts).toHaveValue("999");
+    phone.once("dialog", d => d.accept());
     await next.click();
     await expect(title("사후 평가")).toBeVisible();
     for (const [index, value] of ["1", "2", "1", "2", "3", "1"].entries()) {

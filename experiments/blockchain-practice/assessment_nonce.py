@@ -123,6 +123,17 @@ def matching_runs(session, data):
     return matches
 
 
+def latest_results(session):
+    """Only export the three answer fields from the participant's last finished runs."""
+    results = {}
+    for d in ("2", "3"):
+        completed = [r for r in session.get("nonce_runs", {}).get(d, []) if "result" in r]
+        if completed:
+            last = max(reversed(completed), key=lambda r: r["finished"])
+            results[d] = {k: last["result"][k] for k in ("nonce", "hash", "attempts")}
+    return results
+
+
 def finalize_runs(session, data):
     # Drop abandoned starts and superseded trials at the phase boundary.
     runs = matching_runs(session, data)

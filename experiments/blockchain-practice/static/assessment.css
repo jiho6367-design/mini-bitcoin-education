@@ -8,6 +8,22 @@
   display: none !important;
 }
 
+.assessment-verdict {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 12px;
+  border-left: 4px solid currentColor;
+  border-radius: 6px;
+  color: var(--muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.assessment-verdict span { color: var(--text); font-size: 0.95rem; }
+.assessment-verdict[data-verdict="verified"] { color: var(--success); background: var(--success-bg); }
+.assessment-verdict[data-verdict="answer"] { color: var(--pending); background: var(--pending-bg); }
+.assessment-verdict[data-verdict="invalid"] { color: var(--danger); background: var(--danger-bg); }
+
 body {
   margin: 0;
   color: var(--text);
@@ -634,4 +650,81 @@ dialog::backdrop {
     mask: none;
     border: 2px solid Highlight;
   }
+}
+
+.review-comparison h3 { font-size: 1.03rem; }
+.comparison-tracks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.comparison-track {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  --track-ink: var(--accent);
+  --track-bg: var(--selected-bg);
+}
+.comparison-track + .comparison-track {
+  --track-ink: var(--pending-text);
+  --track-bg: var(--pending-bg);
+}
+.comparison-track h4 {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 11px 11px 0 0;
+  color: var(--track-ink);
+  background: var(--track-bg);
+}
+.comparison-track ol {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  list-style-type: decimal;
+  margin: 0;
+  padding: 14px 14px 14px 42px;
+}
+.comparison-track li {
+  position: relative;
+  padding: 0 0 15px 2px;
+}
+.comparison-track li:last-child { padding-bottom: 0; }
+.comparison-track li::marker { font-weight: 750; color: var(--track-ink); }
+.comparison-track li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 1.7em;
+  bottom: 2px;
+  border-left: 2px solid var(--border);
+}
+.comparison-track strong { color: var(--track-ink); }
+.comparison-track span { display: block; }
+@media (max-width: 590px), (min-width: 731px) and (max-width: 880px) {
+  .comparison-tracks { grid-template-columns: minmax(0, 1fr); row-gap: 10px; }
+  .comparison-track, .comparison-track ol { grid-template-rows: auto; grid-row: auto; }
+}
+
+.assessment-task-help {
+  border-top: 1px solid var(--border);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.assessment-task-help summary {
+  padding-block: 10px;
+  min-height: 44px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 650;
+  font-size: .95rem;
+}
+.assessment-task-help summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.assessment-task-help p {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
 }

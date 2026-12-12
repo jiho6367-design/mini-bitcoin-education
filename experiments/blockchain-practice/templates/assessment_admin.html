@@ -32,7 +32,7 @@
             <h1>학습 평가 운영</h1>
             <p>팀원 예비 평가 · 기초 실습과 넌스 찾기</p>
             <p id="assessment-capacity" class="secondary" role="status"></p>
-            <p>최종 제출만 집계합니다. 완료와 도움 여부는 참가자가 직접 답한 내용입니다.</p>
+            <p>점수와 사용 편의성은 최종 제출만 집계합니다. 실습 완료와 도움 여부는 참가자가 직접 답한 내용입니다.</p>
             <p class="secondary">수행 기록 집계에서는 기록이 없는 이전 응답을 제외합니다. 넌스는 해시 조건과 탐색 실행 기록을 구분해 표시합니다.</p>
           </div>
           <div>
@@ -68,6 +68,36 @@
         <p id="status" class="status" role="status"></p>
         <div id="results" hidden>
           <div id="totals" class="metrics"></div>
+          <details id="stage-progress" class="card stage-progress">
+            <summary>단계별 진행 현황 <span id="stage-overview" class="secondary"></span></summary>
+            <div class="stage-controls">
+              <div>
+                <label for="stage-audience">실습 경험</label>
+                <select id="stage-audience">
+                  <option value="all">전체</option>
+                  <option value="none">해 본 적 없음</option>
+                  <option value="some">해 본 적 있음</option>
+                </select>
+              </div>
+              <p class="secondary">실습 경험 선택은 이 표에만 적용됩니다. ‘진행 중’은 해당 단계에서 다음 단계로 넘어가지 않은 인원입니다. 마지막 기록만으로 이탈 여부는 알 수 없습니다.</p>
+            </div>
+            <p id="stage-highlight"></p>
+            <table aria-label="실습 경험별 단계 진행 현황" aria-describedby="stage-count-note stage-time-note">
+              <thead>
+                <tr>
+                  <th scope="col">단계</th>
+                  <th scope="col">도달</th>
+                  <th scope="col">진행 중</th>
+                  <th scope="col">단계 완료</th>
+                  <th scope="col">완료율</th>
+                  <th scope="col">소요 시간 중앙값</th>
+                </tr>
+              </thead>
+              <tbody id="stage-rows"></tbody>
+            </table>
+            <p id="stage-count-note" class="secondary">완료율은 단계에 도달한 사람 중 다음 단계로 이동하거나 최종 제출한 비율입니다. 실습을 ‘미완료’로 보고하고 넘어가도 단계 완료에 포함됩니다.</p>
+            <p id="stage-time-note" class="secondary">시간은 기록이 있는 단계 완료자만 집계합니다. 휴식을 포함한 진입부터 완료까지의 시간을 정렬해 가운데 값(짝수 명이면 가운데 두 값의 평균)을 표시합니다.</p>
+          </details>
           <div id="mode-stats" class="modes"></div>
           <div class="workarea">
             <section class="card" aria-labelledby="people-title">

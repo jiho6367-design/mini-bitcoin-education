@@ -52,22 +52,26 @@ const decimalText = (value: number) => new Intl.NumberFormat("ko-KR", { maximumF
 const assessmentMessage = "mini-bitcoin-nonce-study-01";
 const assessmentTargets = [2, 3];
 
-// The survey consumes transfer keys and publishes its current proof status.
-// A reopened practice tab can also find transfers still waiting for the survey.
-function assessmentProgress(id: string): number[] {
+const verdictLabels = {
+  empty: "대기", sent: "전송 중", pending: "서버 확인 대기",
+  verified: "실행 기록 확인 완료", answer: "정답 확인 · 실행 기록 미확인", invalid: "입력값 불일치",
+};
+type Verdict = keyof typeof verdictLabels;
+type Progress = Partial<Record<number, Verdict>>;
+
+// Pending transfers let the learner move on even when the survey tab is asleep.
+// Only the survey can confirm a match against the saved answer and server run.
+function assessmentProgress(id: string): Progress {
+  const progress: Progress = {};
   try {
-    const saved = JSON.parse(localStorage.getItem("blockchain-assessment-nonce-progress:" + id) ?? "[]");
-    return assessmentTargets.filter(d => {
-      if (Array.isArray(saved) && saved.includes(d)) return true;
+    const saved = JSON.parse(localStorage.getItem("blockchain-assessment-nonce-progress-v2:" + id) ?? "{}");
+    for (const d of assessmentTargets) {
+      if (Object.hasOwn(verdictLabels, saved?.[d])) progress[d] = saved[d];
       const pending = localStorage.getItem(`blockchain-assessment-nonce:${id}:${d}`);
-      if (!pending) return false;
-      try {
-        const result = JSON.parse(pending);
-        return /^(0|[1-9]\d{0,19})$/.test(result.nonce) && /^[0-9a-f]{64}$/.test(result.hash)
-          && result.hash.startsWith("0".repeat(d)) && /^[1-9]\d{0,31}$/.test(result.attempts);
-      } catch { return false; }
-    });
-  } catch { return []; }
+      if (pending) progress[d] = "sent";
+    }
+  } catch { /* Storage may be disabled. Never infer a verified run. */ }
+  return progress;
 }
 
 function readHistory() {
@@ -80,7 +84,7 @@ function readName() {
 }
 
 type GuideStep = {
-  key: string; selector?: string; text: string; intro?: boolean; result?: boolean; returnTo?: string;
+  key: string; selector?: string; title?: string; text: string; intro?: boolean; result?: boolean; returnTo?: string;
 };
 type Walkthrough = {update(step: GuideStep): void; destroy(): void};
 
@@ -108,8 +112,8 @@ export function HashcashApp() {
   const guideButton = useRef<HTMLButtonElement | null>(null);
   const returnHost = useRef<HTMLDivElement | null>(null);
   const [walkthrough, setWalkthrough] = useState<Walkthrough | null>(null);
-  const [completedTargets, setCompletedTargets] = useState<number[]>(() =>
-    linkedAssessment ? assessmentProgress(assessmentId) : []);
+  const [progress, setProgress] = useState<Progress>(() =>
+    linkedAssessment ? assessmentProgress(assessmentId) : {});
   const worker = useRef<Worker | null>(null);
   const currentRun = useRef("");
   const historyRef = useRef(history);
@@ -122,9 +126,9 @@ export function HashcashApp() {
 
   useEffect(() => {
     if (!linkedAssessment) return;
-    const sync = () => setCompletedTargets(assessmentProgress(assessmentId));
+    const sync = () => setProgress(assessmentProgress(assessmentId));
     const update = (event: StorageEvent) => {
-      if (event.key === null || event.key === "blockchain-assessment-nonce-progress:" + assessmentId ||
+      if (event.key === null || event.key === "blockchain-assessment-nonce-progress-v2:" + assessmentId ||
           event.key.startsWith(`blockchain-assessment-nonce:${assessmentId}:`)) sync();
     };
     window.addEventListener("storage", update);
@@ -157,13 +161,20 @@ export function HashcashApp() {
 
   useEffect(() => {
     if (!walkthrough) return;
-    const remaining = assessmentTargets.filter(d => !completedTargets.includes(d));
+    const remaining = assessmentTargets.filter(d => !["verified", "sent", "pending"].includes(progress[d] ?? ""));
     const set = (step: GuideStep) => walkthrough.update(step);
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
-    if (linkedAssessment && remaining.length === 0)
+    if (linkedAssessment && assessmentTargets.every(d => progress[d] === "verified"))
       return set({key:"done", selector:search?.status === "found" ? ".nonce-proof" : "#nonce-progress", result:true,returnTo,
-        text:"두 난이도의 결과를 기록했어요. 설문으로 돌아가 반영됐는지 확인하세요."});
+        text:"두 난이도의 실행 기록을 확인했어요. 설문으로 돌아가 실습 결과를 선택하세요."});
+    if (linkedAssessment && !remaining.length)
+      return set({key:"pending", title:"서버 확인 대기", selector:"#nonce-progress", result:true,returnTo,
+        text:"두 결과를 확인 중이에요. 설문으로 돌아가 난이도별 판정을 확인하세요."});
+    if (linkedAssessment && search?.status === "found" && search.settings.difficulty === difficulty &&
+        ["answer", "invalid"].includes(progress[difficulty] ?? "") && !recording)
+      return set({key:"review-" + difficulty, title:"설문 입력 확인 필요", selector:"#nonce-progress", result:true,returnTo,
+        text:`난이도 ${difficulty}의 설문 입력값을 확인하세요. 직접 쓴 값을 바꾸려면 설문에서 ‘내 실습 결과 적용’을 누르세요.`});
     if (linkedAssessment && message !== assessmentMessage)
       return set({key:"message", selector:"#nonce-message", intro:true, text:"설문에 표시된 메시지를 복사해 여기에 붙여넣으세요."});
     if (!message && !linkedAssessment)
@@ -171,17 +182,17 @@ export function HashcashApp() {
     if (linkedAssessment && startNonce !== "0")
       return set({key:"start-value", selector:optionsOpen ? "#nonce-start" : ".nonce-options summary",
         text:optionsOpen ? "시작 넌스를 0으로 바꾸세요." : "‘추가 설정’을 직접 펼치세요."});
-    if (linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty)
+    if (linkedAssessment && search?.status === "found" && !remaining.includes(search.settings.difficulty)
         && search.settings.difficulty === difficulty && remaining.length === 1)
       return set({key:"proof-" + search.id, selector:"#nonce-difficulty", result:true,
-        text:`‘설문에 기록’ 표시에서 찾은 넌스와 해시를 확인한 뒤, 목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`});
+        text:`찾은 넌스와 해시를 확인한 뒤, 목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`});
     if (linkedAssessment && !remaining.includes(difficulty)) {
       const text = remaining.length === 2 ? "목표 난이도 2나 3 중 하나를 고르세요. 어느 쪽부터 해도 됩니다."
         : `목표 난이도에 아직 하지 않은 값(${remaining[0]})을 입력하세요.`;
-      return set({key:"target-" + remaining.join("-"), selector:"#nonce-difficulty", result:completedTargets.length > 0, text});
+      return set({key:"target-" + remaining.join("-"), selector:"#nonce-difficulty", result:remaining.length === 1, text});
     }
     if (linkedAssessment && search?.status === "found" &&
-        !completedTargets.includes(search.settings.difficulty) && !assessmentStatus && search.settings.difficulty === difficulty &&
+        remaining.includes(search.settings.difficulty) && !assessmentStatus && search.settings.difficulty === difficulty &&
         search.settings.message === assessmentMessage && search.settings.startNonce === "0" &&
         (difficulty === 2 || difficulty === 3))
       return set({key:"checking-" + search.id, selector:".nonce-proof", result:true, text:"찾은 넌스와 해시를 확인하고 있어요."});
@@ -193,7 +204,7 @@ export function HashcashApp() {
         : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
         : linkedAssessment ? `선택한 난이도: ${difficulty}. ‘탐색 시작’을 누르세요.`
           : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
-  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, completedTargets, assessmentStatus, error, optionsOpen]);
+  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, progress, recording, assessmentStatus, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
@@ -311,7 +322,7 @@ export function HashcashApp() {
       localStorage.setItem(`blockchain-assessment-nonce:${assessmentId}:${difficulty}`, JSON.stringify({
         nonce: result.nonce, hash, attempts: result.checked,
       }));
-      setCompletedTargets(prev => prev.includes(difficulty) ? prev : [...prev,difficulty]);
+      setProgress(assessmentProgress(assessmentId));
       setAssessmentStatus(`난이도 ${difficulty} 결과를 평가 탭으로 보냈습니다.`);
     } catch {
       if (currentRun.current === result.id) {
@@ -486,7 +497,9 @@ export function HashcashApp() {
           <p>메시지 뒤에 붙일 숫자, 넌스(Nonce)를 찾습니다 해시가 정한 개수의 0으로 시작하면 성공입니다</p>
           {linkedAssessment && <p>평가 화면에서 연 실습입니다. 지정한 조건에서 찾은 결과를 평가 탭으로 보냅니다.</p>}
           {linkedAssessment && <p id="nonce-progress" role="status">
-            {assessmentTargets.map(d => `난이도 ${d} ${completedTargets.includes(d) ? "기록 완료" : "대기"}`).join(" · ")}
+            {assessmentTargets.map(d => <span key={d} data-verdict={progress[d] ?? "empty"}>
+              난이도 {d} {verdictLabels[progress[d] ?? "empty"]}
+            </span>)}
           </p>}
           <div className="nonce-formula"><span>메시지 + 넌스</span><span aria-hidden="true">→</span><strong>SHA-256</strong><span aria-hidden="true">→</span><code>000…</code></div>
         </section>
@@ -545,7 +558,7 @@ export function HashcashApp() {
               <div><dt>경과 시간</dt><dd>{decimalText((search?.elapsedMs ?? 0) / 1000)}<small>초</small></dd></div>
               <div><dt>평균 속도</dt><dd>{search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
             </dl>
-            {linkedAssessment && search?.status === "found" && completedTargets.includes(search.settings.difficulty) && (
+            {linkedAssessment && search?.status === "found" && progress[search.settings.difficulty] === "verified" && (
               <p className="survey-evidence-callout"><strong>설문에 기록</strong>아래 넌스와 SHA-256 해시, 위쪽의 계산한 횟수를 확인하세요.</p>
             )}
             <div className={`nonce-proof ${search?.status === "found" ? "nonce-proof-found" : ""}`}>

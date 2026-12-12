@@ -29,8 +29,7 @@ test("평가용 넌스 탭을 닫았다 열어도 기록이 이어지고 자유 
   const run = async (tab: Page, d: number) => {
     await tab.locator("#nonce-difficulty").fill(String(d));
     await tab.locator("#nonce-run").click();
-    await expect(page.locator("#assessment-proof-" + d)).toContainText("서버에서 입력과 난이도 조건을 확인했습니다");
-    await expect(page.locator("#assessment-execution-" + d)).toContainText("실행 기록도 확인했습니다");
+    await expect(page.locator("#assessment-proof-" + d)).toHaveText("실행 기록 확인 완료");
   };
   const first = await open();
   await expect(first.locator(".team-navigation a")).toHaveCount(1);
@@ -47,10 +46,61 @@ test("평가용 넌스 탭을 닫았다 열어도 기록이 이어지고 자유 
   await run(first, 2);
   await first.close();
   const second = await open();
-  await expect(second.locator("#nonce-progress")).toContainText("난이도 2 기록 완료 · 난이도 3 대기");
+  const progress = second.locator("#nonce-progress span");
+  await expect(progress).toHaveText(["난이도 2 실행 기록 확인 완료", "난이도 3 대기"]);
   await run(second, 3);
-  await expect(second.locator("#nonce-progress")).toContainText("난이도 2 기록 완료 · 난이도 3 기록 완료");
+  await expect(progress).toHaveText(["난이도 2 실행 기록 확인 완료", "난이도 3 실행 기록 확인 완료"]);
   await expect(second.getByRole("complementary", { name: "실습 가이드" })).toContainText("설문으로 돌아가");
+  const hash = page.locator("#d2-hash");
+  const original = await hash.inputValue();
+  await page.setViewportSize({width: 320, height: 720});
+  await hash.fill("0".repeat(64));
+  await expect(page.locator("#assessment-proof-2")).toHaveText("입력값 불일치");
+  await expect(progress.first()).toHaveText("난이도 2 입력값 불일치");
+  await page.getByRole("radio", {name:"독립 완료", exact:true}).check();
+  await button("다음 단계").click();
+  await expect(page.getByText(/두 난이도의 넌스와 해시를 다시 확인/)).toBeVisible();
+  await page.reload();
+  await expect(hash).toHaveValue("0".repeat(64));
+  const restore = page.locator("#assessment-restore-2");
+  await expect(restore).toBeVisible();
+  await restore.click();
+  await expect(hash).toHaveValue(original);
+  await expect(progress.first()).toHaveText("난이도 2 실행 기록 확인 완료");
+  await page.locator("#d2-attempts").fill("999");
+  await expect(page.locator("#assessment-proof-2")).toHaveText("정답 확인 · 실행 기록 미확인");
+  await expect(progress.first()).toHaveText("난이도 2 정답 확인 · 실행 기록 미확인");
+  await expect(progress.last()).toHaveText("난이도 3 실행 기록 확인 완료");
+  // A failed receipt refresh must not discard the transfer or overwrite a manual answer.
+  let interrupted = false;
+  await page.route("**/assessment/api/session?*", route => {
+    interrupted = true;
+    return route.abort();
+  });
+  await second.locator("#nonce-difficulty").fill("2");
+  await second.locator("#nonce-run").click();
+  await expect.poll(() => interrupted).toBe(true);
+  await expect(progress.first()).toHaveText("난이도 2 전송 중");
+  const guide = second.getByRole("complementary", { name: "실습 가이드" });
+  await expect(guide).toContainText("서버 확인 대기");
+  await expect(guide).not.toContainText("이 단계 실습 완료");
+  await page.unroute("**/assessment/api/session?*");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(progress.first()).toHaveText("난이도 2 정답 확인 · 실행 기록 미확인");
+  await expect(guide).toContainText("설문 입력 확인 필요");
+  await expect(page.locator("#d2-attempts")).toHaveValue("999");
+  const mirror = await page.context().newPage();
+  await mirror.goto(page.url());
+  await expect(mirror.locator("#d2-attempts")).toHaveValue("999");
+  for (const tab of [page, second]) {
+    await expect.poll(() => tab.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await restore.click();
+  await expect(progress.first()).toHaveText("난이도 2 실행 기록 확인 완료");
+  await expect(restore).toBeHidden();
+  await mirror.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(mirror.locator("#assessment-proof-2")).toHaveText("실행 기록 확인 완료");
+  await mirror.close();
   await second.goto("/hashcash");
   await expect(second.locator(".team-navigation a")).toHaveCount(3);
   await expect(second.locator("#nonce-progress")).toHaveCount(0);

@@ -1,6 +1,11 @@
 .nonce-shell .classroom-header p { margin: 4px 0 0; color: var(--muted); }
 .nonce-shell .nonce-intro h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 36px); }
 .nonce-shell .nonce-intro p { margin: 0; max-width: 760px; color: var(--muted); }
+#nonce-progress { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#nonce-progress span { padding: 6px 10px; border: 1px solid currentColor; border-radius: 8px; font-weight: 650; font-size: 15px; word-break: keep-all; }
+#nonce-progress [data-verdict="verified"] { color: var(--success); background: var(--success-bg); }
+#nonce-progress [data-verdict="answer"] { color: var(--pending); background: var(--pending-bg); }
+#nonce-progress [data-verdict="invalid"] { color: var(--danger); background: var(--danger-bg); }
 .nonce-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; padding: 16px 20px; border: 1px solid var(--success-border); border-radius: 12px; background: var(--selected-bg); color: var(--accent); }
 .nonce-formula code { font-size: 18px; letter-spacing: 2px; }
 .nonce-workspace { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 20px; }

@@ -16,6 +16,16 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    files: ["experiments/blockchain-practice/scripts/{benchmark_nonce,verify_nonce_hardware}.mjs"],
+    languageOptions: {
+      // These two Node scripts also execute callbacks inside the Playwright page.
+      globals: {
+        process: "readonly", console: "readonly", URL: "readonly", URLSearchParams: "readonly",
+        window: "readonly", document: "readonly", navigator: "readonly", Worker: "readonly",
+      },
+    },
+  },
+  {
     files: ["experiments/blockchain-practice/static/**/*.js"],
     languageOptions: {
       globals: {
@@ -26,6 +36,11 @@ export default tseslint.config(
         history: "readonly",
         structuredClone: "readonly",
         localStorage: "readonly",
+        sessionStorage: "readonly",
+        CSS: "readonly",
+        IntersectionObserver: "readonly",
+        innerWidth: "readonly",
+        innerHeight: "readonly",
         fetch: "readonly",
         console: "readonly",
         performance: "readonly",

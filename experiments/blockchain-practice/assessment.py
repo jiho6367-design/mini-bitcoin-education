@@ -15,7 +15,7 @@ from assessment_questions import (QUESTION_ADVANCED, QUESTION_COUNT, QUESTION_CU
                                   correct_choices, grading_criteria, questions_for, review_for)
 from assessment_store import AssessmentStore, AssessmentStoreError
 from assessment_nonce import (NONCE_STUDY_MESSAGE, RunError, execution_summary,
-                              finalize_runs, record_run)
+                              finalize_runs, latest_results, record_run)
 
 PHASES = ("pre", "task1", "task2", "nonce", "post", "submitted")
 OUTCOMES = ("independent", "assisted", "incomplete")
@@ -250,6 +250,7 @@ def public_session(session):
     if phase == "nonce":
         visible["proof"] = nonce_checks(session["data"])
         visible["nonce_execution"] = execution_summary(session, session["data"])
+        visible["nonce_results"] = latest_results(session)
     if phase == "task2":
         visible["can_prepare"] = (not session["prepared"]
                                   and session["records"].get("task1", {}).get("outcome") == "incomplete")

@@ -315,6 +315,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await expect(nonceGuide).toContainText("설문으로 돌아가");
   await returnFromLab(nonce, nonceGuide.getByRole("link",{name:"설문으로 돌아가기"}));
   await expect(page.getByRole("heading",{name:"넌스 찾기",exact:true})).toBeVisible();
+  await expect(page.getByText("실행 기록 확인 완료", {exact:true})).toHaveCount(2);
   const reopenNonce = page.getByRole("link",{name:"넌스 찾기 다시 열기 (새 탭)",exact:true});
   const [nonceWarning] = await Promise.all([
     new Promise<string>(resolve => page.once("dialog", async dialog => {

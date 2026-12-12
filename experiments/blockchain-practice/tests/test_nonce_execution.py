@@ -71,8 +71,12 @@ class ExecutionTests(unittest.TestCase):
         task = {"outcome": "assisted", "d2": base.proof(3), "d3": base.proof(3)}
         draft = self.request(self.learner, "PUT", "/api/draft", self.payload(self.session, task))["session"]
         self.assertEqual(set(draft["nonce_execution"]), {"3"})
+        self.assertEqual(draft["nonce_results"], {"3": {k: run[k] for k in ("nonce", "hash", "attempts")}})
+        self.assertNotIn(run["ticket"], str(draft))
         task["d3"]["attempts"] = "999"
-        self.advance(self.advance(draft, task), {})
+        post = self.advance(draft, task)
+        self.assertNotIn("nonce_results", post)
+        self.advance(post, {})
         row = self.admin_responses()["responses"][0]
         self.assertTrue(all(row["proof"].values()))
         self.assertEqual(row["nonce_execution"], {})

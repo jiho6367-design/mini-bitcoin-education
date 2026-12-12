@@ -55,14 +55,14 @@ export function mountBasicGuide({ model, params }) {
         evidence = saved;
         transferId = evidence.transferId;
       }
-    } catch {}
+    } catch { /* Continue with the current evidence if the cache is unavailable. */ }
   }
   function record(values) {
     const next = {...evidence, ...values, practice};
     if (JSON.stringify(evidence) === JSON.stringify(next)) return;
     evidence = next;
     if (key) {
-      try { localStorage.setItem(key, JSON.stringify(evidence)); } catch {}
+      try { localStorage.setItem(key, JSON.stringify(evidence)); } catch { /* Evidence remains available on this page. */ }
     }
   }
   const nav = p => '#primary-nav [data-page="' + p + '"]';

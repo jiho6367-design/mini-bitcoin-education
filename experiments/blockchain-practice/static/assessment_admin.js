@@ -55,7 +55,10 @@ function showLogin() {
   get("login").hidden = false;
   get("dashboard").hidden = true;
   get("signout").hidden = true;
-  for (const id of ["people", "details", "mode-stats", "totals", "deleted-people"]) get(id).replaceChildren();
+  for (const id of ["people", "details", "mode-stats", "totals", "deleted-people", "stage-rows",
+    "stage-overview", "stage-highlight"]) get(id).replaceChildren();
+  get("stage-progress").open = false;
+  get("stage-audience").value = "all";
   if (get("delete-dialog").open) get("delete-dialog").close();
   state.responses = [];
   state.deleted = [];
@@ -310,6 +313,56 @@ function renderDeleted() {
   }));
 }
 
+// Phases advance in order. A saved phase says nothing about current activity
+// or success in the lab. No answers or participant identifiers enter this view.
+function renderStageProgress() {
+  const filter = get("stage-audience");
+  const order = Object.keys(phases);
+  const rows = state.responses.filter(row => filter.value === "all" || row.experience === filter.value)
+    .map(row => ({position: order.indexOf(row.phase), durations: row.durations}));
+  const stages = order.slice(0, -1).map((key, index) => {
+    const active = rows.filter(row => row.position === index).length;
+    const past = rows.filter(row => row.position > index);
+    const times = past.map(row => timeFor(row, key)).filter(time => time !== null);
+    return {key, active, complete: past.length, reached: active + past.length, times};
+  });
+  const current = stages.reduce((sum, stage) => sum + stage.active, 0);
+  const registered = rows.filter(row => row.position >= 0).length;
+  const audience = filter.selectedOptions[0].textContent;
+  get("stage-overview").textContent = `${audience} · 등록 ${registered}명 중 ${current}명 진행 중`;
+  const peak = Math.max(...stages.map(stage => stage.active));
+  const highlight = get("stage-highlight");
+  if (current) {
+    highlight.textContent = "진행 중 인원이 가장 많은 단계";
+    for (const stage of stages.filter(stage => stage.active === peak)) {
+      highlight.append(element("span", `${phases[stage.key]} ${peak}명`));
+    }
+  } else {
+    highlight.textContent = registered ? "선택한 참여자가 모두 제출했습니다." : "선택한 조건에 해당하는 참여자가 없습니다.";
+  }
+  const headers = get("stage-progress").querySelectorAll("thead th");
+  get("stage-rows").replaceChildren(...stages.map(({key, active, complete, reached, times}) => {
+    const tr = element("tr");
+    const title = element("th", phases[key]);
+    title.scope = "row";
+    tr.append(title);
+    const percent = reached ? (complete / reached * 100).toFixed(1) + "%" : "—";
+    const duration = times.length ? `${median(times)}초 · ${times.length}명` : "미측정";
+    const values = [reached + "명", active + "명", complete + "명", percent, duration];
+    values.forEach((text, index) => {
+      const cell = element("td");
+      const label = element("span", headers[index + 1].textContent, "stage-label");
+      label.setAttribute("aria-hidden", "true");
+      cell.append(label, element("span", text));
+      tr.append(cell);
+    });
+    if (active && active === peak) tr.classList.add("in-progress");
+    return tr;
+  }));
+}
+
+get("stage-audience").addEventListener("change", renderStageProgress);
+
 function renderStats() {
   const complete = submitted();
   const graded = complete.filter((row) => modes.every((mode) => scoreFor(row, "pre", mode) !== null && scoreFor(row, "post", mode) !== null));
@@ -320,6 +373,7 @@ function renderStats() {
     node.append(element("strong", String(count)), element("span", name));
     return node;
   }));
+  renderStageProgress();
   get("mode-stats").replaceChildren(...modes.map((mode) => statsFor(mode, complete)));
   get("export").disabled = !complete.length;
   get("export-operator").disabled = !complete.length;

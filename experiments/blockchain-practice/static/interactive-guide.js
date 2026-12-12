@@ -2,7 +2,7 @@
 export function makeGuide(id, toggle, incompleteReturn, { controls, manual = false } = {}) {
   let open = !manual, active = null, highlighted = null, first = true, spotlightTarget = null;
   if (!manual) {
-    try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch {}
+    try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch { /* Keep the default. */ }
   }
   const card = document.createElement("aside");
   card.className = "guide-card";
@@ -135,7 +135,7 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
   function show(value, moveFocus = true) {
     open = value;
     if (!manual) {
-      try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch {}
+      try { sessionStorage.setItem("interactive-guide:" + id, value ? "show" : "hide"); } catch { /* Keep the in-memory choice. */ }
     }
     update(active);
     if (moveFocus) (value ? close : manual ? toggle : reopen).focus({preventScroll:true});
