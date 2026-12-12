@@ -1,10 +1,26 @@
 # 블록체인 실습실 검증 기록
 
+## 2026-12-12 난이도별 실행 기록 및 복습 화면 배포
+
+[앱 커밋 `c777ceb`](https://github.com/jiho6367-design/mini-bitcoin-education/commit/c777ceb80b4c4a092bee6066908b8ab1dc52b830)이 [GitHub Actions 세 작업](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48945289148)을 통과했다. Render에서 같은 커밋의 Live 상태를 확인했다. 이후 문서 커밋은 운영 코드와 구분한다.
+
+| 검증 범위 | 결과 |
+| --- | --- |
+| 운영 서버 | 두 상태 API가 HTTP 200을 반환했고 [정적 파일과 빌드 결과 13개](release-status.json)가 저장소 및 로컬 빌드와 바이트 단위로 일치했다. 비로그인 상태에서 장부 잔여량 조회는 HTTP 401로 거절됐다. |
+| 공개 넌스 실습 | 운영 사이트에서 자동 모드로 난이도 2와 3을 따로 실행했다. Intel WebGPU로 각각 5,096번 계산해 넌스 1,073과 4,066을 얻었다. 두 결과 모두 ‘해시 다시 검증’에서 일치했다. |
+| 서버와 저장 | PostgreSQL을 포함한 Python 검사 274건이 통과했다. 운영용 컨테이너와 PostgreSQL 재시작 검사가 통과했다. 깊은 JSON 입력의 오류 코드가 Windows와 Linux에서 달랐던 문제를 수정하고 경계값을 다시 검사했다. |
+| 화면과 평가 | GitHub에서 화면 상태 10건, Vitest 147건, Chrome·Edge의 기초 실습·평가 60건, 넌스 14건, 공동 실습 10건이 통과했다. 운영자 채점, CSV 두 종류, 실행 기록 유무, 기존 답안 호환, 제출 후 해설을 격리 환경에서 확인했다. |
+| 모바일 흐름 | WebKit iPhone 13 에뮬레이션 3건이 통과했다. 실습 탭 전환과 결과 전달, 오프라인 제출·응답 유실 후 재시도, 복습·통계 화면을 다뤘다. 실물 iPhone에서는 측정하지 않았다. |
+| 실제 GPU | 로컬 Chrome·Edge의 GPU 관련 검사 20건이 통과했다. CPU·자동·GPU·동시 모드에서 수집한 [80회 측정값과 재현 방법](learning-evidence.md)을 별도로 기록했다. |
+| 동시 실습과 복구 | [격리한 PostgreSQL 시험](operations-drill.md)에서 30명의 최종 제출, 장부와 넌스 실행 60건을 앱 재시작과 별도 데이터베이스 복원 뒤에 대조했다. 31번째 참여자도 용량을 조정하자 기존 초안으로 재개했다. |
+
+운영 평가 회차의 실제 응답을 시험 자료로 쓰지 않았다. 모의 참가자의 성능 시험, 실제 기기 측정과 학습자의 점수·편의성 응답은 서로 구분한다. 공동 실습 학습 효과는 미측정이다.
+
 ## 2026-12-12 평가·공동 실습 수정 후 검증
 
 | 범위 | 확인한 결과 |
 | --- | --- |
-| 운영 서비스 | [최종 앱 커밋 `d855381`](https://github.com/jiho6367-design/mini-bitcoin-education/commit/d855381a310cead9d2755c6060d962ec592b1703)이 기존 Render 서비스에서 Live로 전환됐다. 두 상태 확인 API가 HTTP 200을 반환했다. [운영 파일 7개](release-status.json)의 내용이 저장소 또는 빌드 결과와 일치했다. |
+| 운영 서비스 | [이전 앱 커밋 `d855381`](https://github.com/jiho6367-design/mini-bitcoin-education/commit/d855381a310cead9d2755c6060d962ec592b1703)이 기존 Render 서비스에서 Live로 전환됐다. 두 상태 확인 API가 HTTP 200을 반환했다. [당시 운영 파일 7개](https://github.com/jiho6367-design/mini-bitcoin-education/blob/dad247174af31bb4209095ff610acea0bc733049/docs/release-status.json)의 내용이 저장소 또는 빌드 결과와 일치했다. |
 | 운영 화면 | 구성도에서 평가 실습 복귀 링크를 확인했다. 실제 응답과 연결하지 않은 넌스 화면에서 메시지 불일치, 난이도 1, 시작 넌스 1을 각각 차단했다. 올바른 값을 입력한 뒤 메뉴를 다시 눌러도 평가 화면이 유지됐다. |
 | 격리된 브라우저 검사 | Chrome·Edge 56건을 통과했다. 자기 송금 차단, 채굴 일시정지 복구, 올바른 변조 대상, 넌스 찾기 탭 재진입, 채점 충돌, 마감 상태 갱신, CSV 두 종류를 확인했다. 첫 방문 복귀 경로 변경 후 두 브라우저에서 구성도와 평가 흐름 4건을 다시 확인했다. |
 | 저장 및 복원 | 로컬 PostgreSQL 18과 SQLite를 포함한 Python 검사 266건을 통과했다. 테스트 회차가 만료되면 연결된 테스트 장부의 자리를 재사용하고 일반 회차의 장부와 응답은 유지했다. [GitHub Actions](https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48942644926)의 운영 컨테이너·PostgreSQL 재시작 검사도 모두 통과했다. |

@@ -7,7 +7,7 @@
   "app_version": "3.0.0",
   "education_engine_version": "3.2.0",
   "legacy_root_react_version": "1.1.0",
-  "deployed_app_commit": "d855381a310cead9d2755c6060d962ec592b1703",
+  "deployed_app_commit": "c777ceb80b4c4a092bee6066908b8ab1dc52b830",
   "public_url": "https://blockchain-practice.onrender.com",
   "hosting": {
     "primary_service": "blockchain-practice",
@@ -44,20 +44,39 @@
     "sha256": "1B8ABAABDC8E76A843909AD0FE86BFEDCC93E753E013606DF8CBBC6B6CE8BDDE"
   },
   "verification": {
-    "source_commit": "d855381a310cead9d2755c6060d962ec592b1703",
+    "source_commit": "c777ceb80b4c4a092bee6066908b8ab1dc52b830",
     "live_asset_bytes_matched": [
       "/static/app.js",
       "/static/basic-guide.js",
       "/static/index.html",
       "/static/assessment.js",
       "/static/assessment_admin.js",
+      "/static/assessment-review.js",
+      "/static/assessment-capacity.js",
+      "/static/assessment.css",
+      "/static/assessment_admin.css",
       "/static/architecture.html",
-      "/education-assets/assets/index-DgvdMib_.js"
+      "/education-assets/assets/hashcash.worker-DgDHRcJ5.js",
+      "/education-assets/assets/index-B9h98aRe.js",
+      "/education-assets/assets/index-BRcaaqeQ.css"
     ],
     "live_health_status": 200,
+    "unauthenticated_capacity_status": 401,
     "production_restart": "success",
     "postgres_restart": "success",
-    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48942644926"
+    "frontend_browser": "success",
+    "ci_url": "https://github.com/jiho6367-design/mini-bitcoin-education/actions/runs/48945289148",
+    "python_postgres_included": 274,
+    "frontend_unit": 147,
+    "ui_state": 10,
+    "desktop_practice_assessment": 60,
+    "desktop_nonce": 14,
+    "desktop_classroom": 10,
+    "iphone_webkit_emulation": 3,
+    "local_gpu_suite": 20,
+    "local_hardware_measurements": 80,
+    "local_synthetic_participants": 30,
+    "local_nonce_receipts_restored": 60
   },
   "wallet_count_verification": {
     "source_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
@@ -122,7 +141,10 @@
       "disconnect_allowed": false,
       "reconnect_existing_offline_node": true
     },
-    "classroom_learning_outcomes": "미측정"
+    "classroom_learning_outcomes": "미측정",
+    "nonce_evidence": "Separate per-difficulty server receipts matched to nonce, hash and checked count",
+    "reviewer_access": "submitted owner only for self-review",
+    "ledger_capacity_default": 500
   },
   "previous_release_2026_11_20": {
     "verification": {

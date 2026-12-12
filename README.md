@@ -16,6 +16,8 @@
 
 기초·공동 장부는 서버에 저장되며 넌스 탐색 기록은 해당 브라우저에 최근 50개까지 남습니다. 예비 평가에 참여할 때는 운영자가 공유한 회차별 초대 링크에서 시작합니다. 평가용 기초 실습은 참가자별 장부에서 학습용 지갑 두 개를 만들고, 연결된 상태에서 한 번에 한 노드만 채굴합니다. 지갑 목록에서 학습용 지갑 수와 기본 노드 지갑 수를 따로 확인할 수 있습니다. [실습 사용 안내](docs/user-guide.md) · [예비 평가 화면과 채점](docs/assessment.md)
 
+[학습 평가와 성능 실험 포트폴리오](docs/learning-evidence.md)에서 난이도 2·3을 각각 실행해도 GPU 계산 횟수가 같아지는 이유, 제출 후 복습 화면과 [동시 접속·데이터 복원 시험](docs/operations-drill.md)을 볼 수 있습니다.
+
 ## 강지호의 개인 수행 내역
 
 | 담당 영역 | 수행 내용 |
@@ -42,6 +44,6 @@ cd experiments/blockchain-practice
 | --- | --- |
 | 기초 실습 화면과 API | [static](experiments/blockchain-practice/static/) · [app.py](experiments/blockchain-practice/app.py) |
 | 공동 실습·넌스 찾기 | [frontend](experiments/blockchain-practice/frontend/) · [education_engine](experiments/blockchain-practice/education_engine/) |
-| 웹 예비 평가 | [assessment.py](experiments/blockchain-practice/assessment.py) · [assessment_lab.py](experiments/blockchain-practice/assessment_lab.py) |
+| 웹 예비 평가 | [설문과 채점](experiments/blockchain-practice/assessment.py) · [참가자별 실습](experiments/blockchain-practice/assessment_lab.py) · [넌스 실행 기록 검증](experiments/blockchain-practice/assessment_nonce.py) |
 | 보고서·시연·검증 | [문서 목차](docs/README.md) · [시연 구간과 실습 조건](docs/demo-script.md) · [배포·운영](experiments/blockchain-practice/DEPLOYMENT.md) |
 | 초기 개인 React 프로젝트 | [당시 문서와 화면](docs/archive/personal-react/README.md) |
