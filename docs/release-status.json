@@ -76,7 +76,20 @@
     "local_gpu_suite": 20,
     "local_hardware_measurements": 80,
     "local_synthetic_participants": 30,
-    "local_nonce_receipts_restored": 60
+    "local_nonce_receipts_restored": 60,
+    "production_admin_test": {
+      "excluded_from_research": true,
+      "transfer_and_tamper_recovery": "passed",
+      "verified_after_reload": [2, 3],
+      "post_submission_review": "passed"
+    },
+    "galaxy_public_nonce": "user_confirmed",
+    "physical_iphone": "not_tested",
+    "isolated_postgres_browser_checks": {
+      "both_difficulties_in_both_csv_exports": true,
+      "matched_responses_after_restart": true,
+      "browsers": ["Chrome", "Edge"]
+    }
   },
   "wallet_count_verification": {
     "source_commit": "48fde923292c680070f36150c8b062fcbd8bec11",
