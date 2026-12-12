@@ -151,12 +151,20 @@ test("혼자 다음 행동을 눌러 송금과 실제 단일 노드 채굴을 �
   await expect(page.getByTestId("wallet-reserved-A")).toHaveText("100");
   await expect(easy(page)).toContainText(/대기 거래|채굴/);
   await expect.poll(async () => Object.values((await state(page, code)).lab.nodes).every((node) => node.mempool.length === 1)).toBe(true);
-  // A reserved balance after reload must lead to the existing transaction's
-  // mining action, rather than demanding another unaffordable transfer.
+  const queued = (room: RoomState) => Object.values(room.lab.nodes).map(node => node.mempool);
+  const beforeReload = queued(await state(page, code));
+  // A solo reload can leave an empty room for a tick, pausing automatic delivery.
   await page.reload();
   await expect(page.getByText("연결됨", { exact: true })).toBeVisible();
   await expect(page.getByTestId("wallet-spendable-A")).toHaveText("0");
   await expect(easy(page).getByRole("button", { name: "송금 내용 확인", exact: true })).toHaveCount(0);
+  const restored = await state(page, code);
+  expect(queued(restored)).toEqual(beforeReload);
+  if (!restored.automatic) {
+    await easy(page).getByRole("button", { name: "자동 전달 켜기", exact: true }).click();
+    await expect.poll(async () => (await state(page, code)).automatic).toBe(true);
+    expect(queued(await state(page, code))).toEqual(beforeReload);
+  }
   await expect(easy(page).getByRole("button", { name: "채굴 준비", exact: true })).toBeEnabled();
   await easy(page).screenshot({ path: testInfo.outputPath("mobile-reserved-continue-mining.png") });
   // Root's direct next action will prepare/start the real single-node job.
