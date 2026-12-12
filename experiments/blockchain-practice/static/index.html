@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>블록체인 실습실</title>
+    <title>블록체인 실습실 · 개인판</title>
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
     <link rel="stylesheet" href="/static/interactive-guide.css" />
@@ -17,7 +17,7 @@
       <aside class="sidebar">
         <a href="#home" class="brand" data-page="home"
           ><span class="brand-mark" aria-hidden="true">₿</span
-          ><span>블록체인 실습실</span></a
+          ><span>블록체인 실습실<small class="edition-label">개인판</small></span></a
         >
         <p class="nav-caption">실습</p>
         <nav id="primary-nav" aria-label="실습 화면">
@@ -56,6 +56,7 @@
           <a href="/" aria-current="page">기초 실습</a>
           <a href="/?classroom=join">공동 실습</a>
           <a href="/hashcash">넌스 찾기</a>
+          <a href="/advanced" aria-label="통합 실습 베타" class="mode-beta-link" hidden>통합 실습 <span class="mode-beta">베타</span></a>
         </nav>
         <header class="topbar">
           <div class="breadcrumb">
@@ -185,6 +186,10 @@
               </ol>
               <p class="overview-help">점선 밑줄 용어는 마우스를 올리거나 터치하면 뜻을 볼 수 있습니다<br />오른쪽 위 <b>용어 사전</b>에서 용어를 검색하고 <b>구성도 ↗</b>에서 시스템 구조를 확인하세요</p>
             </article>
+            <p class="advanced-intro" hidden>
+              <span>아직 쓰지 않은 거래 출력(UTXO)으로 송금하고 세 채굴자의 경쟁을 살펴보세요.</span>
+              <a href="/advanced">개인 심화판 열기 →</a>
+            </p>
             <section
               class="learning-guide"
               id="learning-guide"
@@ -230,13 +235,13 @@
             <details class="panel model-note">
               <summary>실습 모델의 범위</summary>
               <p>
-                계정 잔액·거래 순번을 사용하는 교육용 모델<br />
+                기초 실습은 계정 잔액·거래 순번을 사용하는 교육용 모델<br />
                 SHA-256·secp256k1 서명·Merkle Root·채굴 보상 구현<br />
                 UTXO·Script·수수료·자동 난이도 조정·실제 P2P 제외<br />
                 세 노드는 한 서버 안의 독립된 장부
               </p>
               <p>
-                이 브라우저의 실습 공간에 자동 저장<br />
+                이 브라우저의 실습을 서버에 자동 저장합니다. 개인판에서는 서버 재시작이나 재배포로 기록이 사라질 수 있습니다.<br />
                 학습용 키를 실제 자산에 사용하지 마세요
               </p>
             </details>

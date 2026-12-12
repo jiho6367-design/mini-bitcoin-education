@@ -1,0 +1,24 @@
+# Personal sandbox. The team deployment uses its own branch and configuration.
+services:
+  - type: web
+    name: jiho-bitcoin-lab
+    runtime: docker
+    branch: personal-integrated-beta
+    region: singapore
+    plan: free
+    dockerfilePath: ./experiments/blockchain-practice/Dockerfile
+    dockerContext: ./experiments/blockchain-practice
+    numInstances: 1
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/education/health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: TEAM_TEACHER_SECRET
+        generateValue: true
+      - key: TEAM_TRUST_PROXY
+        value: "1"
+      - key: PERSONAL_BETA
+        value: "1"

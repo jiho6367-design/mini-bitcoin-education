@@ -45,7 +45,7 @@ async function mine(page: Page) {
   ).toBeVisible();
 }
 
-test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 흐름", async ({
+test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 흐름", { tag: "@personal-beta" }, async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -56,6 +56,21 @@ test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 
   await expect(page.getByTestId("balance-0")).toHaveText("100코인");
   await send(page);
   await expect(page.getByTestId("balance-0")).toHaveText("100코인");
+  await expect(page.getByTestId("journey-allocation")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ has: page.getByTestId("presence-A") })).toHaveAttribute("data-state", "pending");
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width <= 390) {
+    await page.setViewportSize({ width: 320, height: viewport.height });
+    const journey = page.getByRole("region", { name: "거래 여정" });
+    await expect(journey).toBeVisible();
+    await expect(page.getByTestId("journey-allocation")).toBeVisible();
+    await expect.poll(() => journey.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth + 1 && element.scrollWidth <= element.clientWidth + 1;
+    })).toBe(true);
+    await journey.screenshot({ path: testInfo.outputPath("journey-320.png") });
+    await page.setViewportSize(viewport);
+  }
   await navigate(page, "노드·블록체인");
   await page.getByRole("button", { name: "잘못된 PoW 블록 수신 실험" }).click();
   await expect(page.getByText("POW", { exact: true })).toBeVisible();
@@ -67,6 +82,7 @@ test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 
   ).toBeVisible();
   await mine(page);
   for (const id of ["A", "B", "C"]) {
+    await expect(page.getByRole("listitem").filter({ has: page.getByTestId(`presence-${id}`) })).toHaveAttribute("data-state", "included");
     await page.getByLabel("관찰 노드", { exact: true }).selectOption(id);
     await navigate(page, "지갑·거래");
     await expect(page.getByTestId("balance-0")).toHaveText("69코인");

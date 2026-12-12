@@ -1,0 +1,156 @@
+.journey.personal-journey {
+  --journey-navy: #365778;
+  container: personal-journey / inline-size;
+  margin: 14px 0;
+  padding: 14px 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+[data-theme="dark"] .journey.personal-journey { --journey-navy: #a3c5e6; }
+.personal-journey .journey-heading {
+  gap: .4rem 1rem;
+  font-size: 1.07rem;
+  line-height: 1.45;
+}
+.personal-journey label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem .7rem;
+  margin: 0;
+  min-width: 0;
+  font-size: .94rem;
+  color: var(--muted);
+}
+.personal-journey select {
+  margin: 0;
+  max-width: 100%;
+  width: auto;
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 5px 9px;
+  text-overflow: ellipsis;
+}
+.journey-flow { margin-top: .7rem; }
+.journey-amounts {
+  display: flex;
+  align-items: center;
+  gap: .2rem clamp(.5rem, 1.5cqi, 1.25rem);
+  line-height: 1.5;
+  flex-wrap: wrap;
+}
+.journey-amounts > span { min-width: 0; }
+.journey-amounts b { font-size: 1.16rem; margin-inline-start: .2rem; }
+.journey-source { color: var(--text); font-weight: 650; }
+.journey-arrow, .journey-add { color: var(--muted); }
+.journey-output::before {
+  content: "";
+  display: inline-block;
+  width: .66rem;
+  height: .66rem;
+  background: var(--segment);
+  margin-right: .38rem;
+  border-radius: 2px;
+}
+.journey-sent { --segment: var(--accent); }
+.journey-change { --segment: var(--journey-navy); }
+.journey-fee { --segment: var(--pending); }
+.journey-scale {
+  display: flex;
+  gap: .9rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: .92rem;
+  margin-top: 4px;
+}
+.journey-scale svg {
+  display: block;
+  height: .75rem;
+  min-width: 0;
+  flex: 1;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.journey-scale rect { fill: var(--segment); }
+.personal-journey .journey-alert {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-inline-start: 3px solid var(--danger);
+  border-radius: 4px;
+  margin: 8px 0;
+  padding: .5rem .75rem;
+}
+.personal-journey .journey-nodes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .6rem;
+  margin: .7rem 0 .5rem;
+}
+.personal-journey .journey-nodes > div {
+  --status: var(--muted);
+  --surface-state: var(--surface-subtle);
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .12rem .65rem;
+  border-inline-start: 3px solid var(--status);
+  background: var(--surface-state);
+  padding: .55rem .75rem;
+  line-height: 1.5;
+}
+.personal-journey .journey-nodes [data-state="included"] {
+  --status: var(--success);
+  --surface-state: var(--success-bg);
+}
+.personal-journey .journey-nodes [data-state="pending"] {
+  --status: var(--pending);
+  --surface-state: var(--pending-bg);
+}
+.personal-journey .journey-nodes [data-state="rejected"] {
+  --status: var(--danger);
+  --surface-state: var(--danger-bg);
+}
+.personal-journey .journey-nodes span {
+  font-size: .94rem;
+  color: var(--status);
+  word-break: keep-all;
+}
+.journey-count {
+  color: var(--accent);
+  font-size: .94rem;
+  font-weight: 700;
+  margin-inline-end: .85rem;
+}
+.personal-journey > small {
+  color: var(--muted);
+  font-size: .91rem;
+  word-break: keep-all;
+}
+@container personal-journey (max-width: 530px) {
+  .personal-journey .journey-nodes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .personal-journey .journey-nodes > div { padding: 5px 8px; }
+  .personal-journey .journey-heading label { width: 100%; }
+  .personal-journey select { min-height: 44px; }
+  .journey-amounts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .2rem .3rem;
+    font-size: .93rem;
+  }
+  .journey-source { grid-column: 1/-1; }
+  .journey-amounts .journey-arrow, .journey-amounts .journey-add {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .journey-output b { display: block; margin: 0; }
+  .journey-scale { flex-direction: column-reverse; align-items: start; gap: .2rem; }
+  .journey-scale svg { flex: none; width: 100%; }
+  .personal-journey > small { display: block; }
+}

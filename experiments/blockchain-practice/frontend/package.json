@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:personal": "npm run build && playwright test --config playwright.personal.config.ts",
     "test:e2e:single": "npm run build && playwright test --config playwright.single.config.ts",
     "test:e2e:team": "npm run build && playwright test --config playwright.team.config.ts",
     "test:e2e:guide": "npm run build && playwright test --config playwright.guide.config.ts",

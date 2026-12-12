@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { App } from "./App";
 import { ClassroomApp } from "./ClassroomApp";
 import { serverConnection } from "../api/serverConnection";
@@ -19,9 +19,7 @@ function EducationRoot() {
     serverConnection.getSnapshot,
   );
   const config = connection.config;
-  const [mode, setMode] = useState(
-    new URLSearchParams(location.search).get("classroom") || "",
-  );
+  const mode = new URLSearchParams(location.search).get("classroom");
   return (
     <>
       <ServerConnection connection={connection} initial={!config} />
@@ -39,14 +37,7 @@ function EducationRoot() {
               defaultTeamCode={config.defaultTeamCode || undefined}
             />
           ) : (
-            <App
-              entry={
-                <div className="classroom-entry" aria-label="실습 선택">
-                  <strong>실습 모드</strong>
-                  <button onClick={() => setMode("join")}>공동 실습 열기</button>
-                </div>
-              }
-            />
+            <App />
           )}
         </fieldset>
       )}

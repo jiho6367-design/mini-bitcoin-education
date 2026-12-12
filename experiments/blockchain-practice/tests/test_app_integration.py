@@ -35,12 +35,16 @@ class AppIntegrationTests(unittest.TestCase):
             self.assertNotIn(b"/education-assets/", main.data)
             self.assertIn('href="/" aria-current="page">기초 실습'.encode(), main.data)
             self.assertIn('href="/?classroom=join">공동 실습'.encode(), main.data)
-            self.assertNotIn('>통합 실습</a>'.encode(), main.data)
+            nav = main.get_data(as_text=True).split('aria-label="실습 모드"', 1)[1].split('</nav>', 1)[0]
+            self.assertEqual(nav.count('<a '), 4)
+            self.assertIn('href="/advanced"', nav)
+            self.assertIn('aria-label="통합 실습 베타"', nav)
+            self.assertLess(nav.index('href="/hashcash"'), nav.index('href="/advanced"'))
             self.assertEqual(main.headers["Cache-Control"], "no-store")
         self.assertEqual(self.client.get("/api/education/health").json["version"], "3.0.0")
         self.assertFalse((self.root / "basic.sqlite3").exists())
 
-    def test_hidden_advanced_and_existing_classroom_queries_keep_the_built_ui(self):
+    def test_integrated_beta_and_existing_classroom_queries_keep_the_built_ui(self):
         owner = None
         for path in ("/advanced", "/?classroom=join&room=V5JHT522",
                      "/?classroom=teacher", "/?classroom=team"):

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./team-test";
+import { expectPracticeModes } from "./practice-modes";
 import type { RoomState } from "../src/ui/useClassroom";
 
 async function enter(page: Page, name: string, code?: string) {
@@ -77,12 +78,12 @@ test("다른 팀이 준비한 후보를 쉬운 실습에서 교체하지 않는�
   }
 });
 
-test("입장은 한 가지 기본 행동으로 안내하고 중복 통합 실습 버튼을 없앤다", async ({ page }, testInfo) => {
+test("공동 실습 입장과 통합 실습 베타 메뉴를 구분한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?classroom=join");
   await expect(page.getByRole("heading", { name: "공동 실습", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "통합 실습", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "실습 모드", exact: true }).getByRole("link", { name: "통합 실습", exact: true })).toHaveCount(0);
+  await expectPracticeModes(page, "공동 실습");
   await expect(page.getByRole("button", { name: "팀 실습 시작", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "공동 실습 참여", exact: true })).toHaveCount(0);
   await expect(page.locator("form").getByRole("button", { name: /^(기존 실습에 입장|실습 시작)$/ })).toBeVisible();

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { version } from "../../package.json";
 import { type ThemePreference } from "../theme";
 import { useTheme } from "./useTheme";
@@ -16,6 +16,7 @@ import { short } from "./shared";
 import { LearningGuide, LessonRecap } from "./LearningGuide";
 import { PracticeArchive } from "./PracticeArchive";
 import { useInteraction } from "./useInteraction";
+import { IntegratedStart } from "./IntegratedStart";
 import { TeamNavigation } from "./TeamNavigation";
 import { useConnectionMessage } from "./ServerConnection";
 
@@ -37,7 +38,7 @@ const flows = [
   "Blockchain",
 ];
 
-export function App({ entry }: { entry?: ReactNode } = {}) {
+export function App() {
   const { preference, selectTheme } = useTheme();
   const controller = useLab();
   const connectionError = useConnectionMessage(controller.error);
@@ -72,6 +73,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [page]);
+  const entering = !lab && page === 0;
   const activeMining =
     mining.status === "running" ||
     mining.status === "paused" ||
@@ -107,7 +109,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
     setResetPrompt(false);
   }
   return (
-    <div className={`app-shell ${page === 4 ? "network-page" : ""}`}>
+    <div className={`app-shell integrated-app ${entering ? "integrated-entry" : ""} ${page === 4 ? "network-page" : ""}`}>
       <a className="skip-link" href="#main">
         본문으로 바로가기
       </a>
@@ -122,7 +124,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
         >
           <span className="brand-mark">₿</span>
           <span>
-            블록체인 실습실<small>통합 실습실</small>
+            블록체인 실습실<small>통합 실습 · 베타</small>
           </span>
         </a>
         <div className="sidebar-label">실습 워크스페이스</div>
@@ -158,10 +160,12 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <div className="breadcrumb">
-            실습실 <span>/</span> <strong>{pages[page].title}</strong>
-          </div>
-          <TeamNavigation />
+          {entering ? (
+            <a className="entry-brand" href="/">
+              <span className="brand-mark" aria-hidden="true">₿</span>블록체인 실습실
+            </a>
+          ) : <div className="breadcrumb">실습실 <span>/</span> <strong>{pages[page].title}</strong></div>}
+          <TeamNavigation integrated />
           <div className="topbar-actions">
             <label className="theme-select">
               화면 테마
@@ -177,7 +181,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
                 <option value="dark">다크</option>
               </select>
             </label>
-            <span className="local-status">
+            <span className="local-status" hidden={entering}>
               <i /> {lab ? "실습 진행 중" : "실습 준비"}
             </span>
             {lab && (
@@ -217,6 +221,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
               }
             }}
           />
+          {!entering && <>
           <div className="page-heading">
             <div>
               <h1 tabIndex={-1}>{pages[page].title}</h1>
@@ -276,20 +281,6 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
               </small>
             )}
           </div>
-          {page === 0 && (
-            <Panel title="시연 영상" className="team-demo">
-              <video controls playsInline preload="none" data-testid="team-demo-video"
-                aria-label="블록체인 실습실 시연 영상"
-                poster="/static/media/blockchain-practice-demo-20261117-poster.jpg">
-                <source src="/static/media/blockchain-practice-demo-narrated.mp4" type="video/mp4" />
-                <a href="/static/media/blockchain-practice-demo-narrated.mp4" download>영상 다운로드</a>
-              </video>
-              <div className="team-demo-caption">
-                <span>기초 실습·세 노드 채굴 비교·공동 실습·넌스 찾기 · 4분 33초 · 한국어 설명 음성·자막</span>
-                <a href="/basic">기초 실습 열기</a>
-              </div>
-            </Panel>
-          )}
           <LearningGuide
             page={page}
             lab={lab}
@@ -298,6 +289,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
             nodeId={nodeId}
             navigate={navigate}
           />
+          </>}
           {lab && (
             <>
               <div className="lesson-mode">
@@ -368,83 +360,15 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
           )}
           {page === 0 && (
             <>
-              {!lab && entry}
               {!lab ? (
-                <Panel
-                  title="실습 시작"
-
-                  className="start-panel"
-                >
-                  <div className="start-grid">
-                    <div>
-                      <p>
-                        Alice 100코인 · Bob 0코인으로 시작
-                      </p>
-                      <div className="actions">
-                        <button
-                          data-action="start"
-                          disabled={interaction.busy}
-                          onClick={() =>
-                            interaction.run("실습 시작", () => startLab(true))
-                          }
-                        >
-                          예제 실습 시작 <span>→</span>
-                        </button>
-                        <button
-                          className="secondary"
-                          disabled={interaction.busy || wallets.length >= 2}
-                          onClick={() =>
-                            interaction.run("지갑 생성", addWallet)
-                          }
-                        >
-                          {wallets.length === 0
-                            ? "직접 시작: Alice 지갑 생성"
-                            : wallets.length === 1
-                              ? "Bob 지갑 생성"
-                              : "지갑 준비 완료"}
-                        </button>
-                        {wallets.length >= 2 && (
-                          <button
-                            className="secondary"
-                            disabled={interaction.busy}
-                            onClick={() =>
-                              interaction.run("실습 시작", () =>
-                                startLab(false),
-                              )
-                            }
-                          >
-                            생성한 지갑으로 시작
-                          </button>
-                        )}
-                      </div>
-                      {wallets.length > 0 && (
-                        <p className="good-text" role="status">
-                          ✓ {wallets.map((w) => w.name).join(", ")} 지갑 생성
-                          완료
-                        </p>
-                      )}
-                    </div>
-                    <label className="difficulty-select">
-                      실습 난이도
-                      <select
-                        aria-label="실습 난이도"
-                        value={difficulty}
-                        onChange={(e) => setDifficulty(Number(e.target.value))}
-                      >
-                        {[1, 2, 3, 4].map((d) => (
-                          <option key={d} value={d}>
-                            {d} · 선행 0 {d}개{d === 2 ? " (기본)" : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <small>
-                        난이도는 실습 중 고정됩니다
-                        <br />
-                        다른 난이도는 새 실습에서 비교하세요
-                      </small>
-                    </label>
-                  </div>
-                </Panel>
+                <IntegratedStart
+                  difficulty={difficulty}
+                  changeDifficulty={setDifficulty}
+                  walletNames={wallets.map(wallet => wallet.name)}
+                  busy={interaction.busy}
+                  addWallet={() => interaction.run("지갑 생성", addWallet)}
+                  start={(example) => interaction.run("실습 시작", () => startLab(example))}
+                />
               ) : (
                 <Panel title="진행 중인 실습" eyebrow="YOUR WORKSPACE">
                   <div className="metrics mini">
@@ -476,7 +400,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
                 </Panel>
               )}
               <Notice>
-                교육용 모의 환경 · 서버에 자동 저장 · 저장 기록에서 결과 확인·이어 하기
+                이 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다. 중요한 결과는 보관함에서 HTML 파일로 내려받으세요.
               </Notice>
             </>
           )}
@@ -546,7 +470,7 @@ export function App({ entry }: { entry?: ReactNode } = {}) {
           )}
           <Differences />
           <footer className="page-footer">
-            <span>블록체인 실습실</span>
+            <span>강지호 · 개인 프로젝트</span>
             <span>교육용 모의 환경</span>
           </footer>
         </main>

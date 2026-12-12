@@ -23,6 +23,18 @@ class DeploymentEntrypointTests(unittest.TestCase):
     def tearDown(self):
         self.folder.cleanup()
 
+    def test_personal_beta_rejects_cross_site_settings_before_any_io(self):
+        for key in ("TEAM_DATABASE_URL", "TEAM_SITE_MODE", "TEAM_SITE_TRANSFER_KEY",
+                    "TEAM_SITE_PREVIOUS_ORIGIN", "TEAM_SITE_CANONICAL_ORIGIN",
+                    "TEAM_PUBLIC_URL", "TEAM_SHARED_ROOM_CODE"):
+            with self.subTest(key=key), patch.object(os, "geteuid", create=True, return_value=0), \
+                    patch.object(entrypoint, "prepare_storage") as prepare, \
+                    patch.object(os, "execvpe") as execute:
+                with self.assertRaisesRegex(ValueError, "Personal beta"):
+                    entrypoint.main(["gunicorn"], {**self.environment, "PERSONAL_BETA": "1", key: "unexpected"})
+                prepare.assert_not_called()
+                execute.assert_not_called()
+
     def test_both_databases_and_backups_stay_inside_the_explicit_data_directory(self):
         root, databases, backups = entrypoint.storage_paths(self.environment)
         self.assertEqual(root, self.root)

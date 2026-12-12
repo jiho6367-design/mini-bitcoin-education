@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "./team-test";
+import { expectPracticeModes } from "./practice-modes";
 
 const defaultMessage = "You are the best of best!!!!";
 const defaultProof = "0002a0cc7ab05331087b7525cea18a492af097a20f4c350f5b83bd7ce05f8010";
@@ -154,7 +155,7 @@ test("다른 탭으로 이동하고 브라우저 뒤로 돌아와도 떠난 탐�
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`${theme} 휴대폰에서 세 탭의 색상·선택 상태를 유지하며 이동한다`, async ({ page }, info) => {
+  test(`${theme} 휴대폰에서 네 탭의 색상·선택 상태를 유지하며 이동한다`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByTestId("node-select")).toBeEnabled();
@@ -165,10 +166,9 @@ for (const theme of ["light", "dark"] as const) {
         style.getPropertyValue(key).trim().replace(/^#([\da-f])([\da-f])([\da-f])$/i, "#$1$1$2$2$3$3"));
     });
     const nav = page.getByRole("navigation", { name: "실습 모드", exact: true });
-    for (const tab of ["넌스 찾기", "공동 실습", "넌스 찾기", "기초 실습"]) {
+    for (const tab of ["넌스 찾기", "통합 실습 베타", "공동 실습", "넌스 찾기", "기초 실습"]) {
       await nav.getByRole("link", { name: tab, exact: true }).click();
-      await expect(nav.getByRole("link")).toHaveText(["기초 실습", "공동 실습", "넌스 찾기"]);
-      await expect(nav.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
+      await expectPracticeModes(page, tab);
       await expect(page.getByLabel("화면 테마", { exact: true })).toHaveValue(theme);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const result = await page.evaluate(() => {

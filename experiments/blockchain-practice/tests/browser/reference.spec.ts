@@ -48,7 +48,8 @@ test("the architecture page describes current behavior and inherits the chosen t
     "실습실의 네 계층",
   );
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByText("운영 PostgreSQL · 로컬 SQLite")).toBeVisible();
+  await expect(page.getByText("SQLite 또는 PostgreSQL")).toBeVisible();
+  await expect(page.getByRole("link", { name: "통합 실습 베타", exact: true })).toHaveAttribute("href", "/advanced");
   await expect(
     page.getByRole("heading", {
       name: "저장과 재시작",

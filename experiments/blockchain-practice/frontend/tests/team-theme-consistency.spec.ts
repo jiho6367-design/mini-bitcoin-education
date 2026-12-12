@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./team-test";
+import { expectPracticeModes } from "./practice-modes";
 
 type Mode = "basic" | "classroom";
 type Theme = "light" | "dark";
@@ -9,8 +10,7 @@ async function ready(page: Page, mode: Mode) {
   } else {
     await expect(page.getByRole("heading", { name: "공동 실습", exact: true })).toBeVisible();
   }
-  const modes = page.getByRole("navigation", { name: "실습 모드", exact: true });
-  await expect(modes.getByRole("link")).toHaveText(["기초 실습", "공동 실습", "넌스 찾기"]);
+  await expectPracticeModes(page, mode === "basic" ? "기초 실습" : "공동 실습");
   await expect(page.getByLabel("화면 테마", { exact: true })).toBeEnabled();
 }
 
@@ -51,7 +51,9 @@ async function appearance(page: Page, mode: Mode) {
       const a = luminance(foreground), b = luminance(behind);
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     };
-    const surface = find(currentMode === "basic" ? "#page-home .panel" : "#classroom-main .panel");
+    // The basic overview is intentionally tinted (--soft). Compare ordinary panels in both modes.
+    const surface = find(currentMode === "basic"
+      ? "#page-home .panel:not(.soft-panel)" : "#classroom-main .panel:not(.soft-panel)");
     const title = find(currentMode === "basic" ? "#page-title" : "#classroom-main .panel h2");
     const muted = find(currentMode === "basic" ? "#page-description" : ".team-entry-footnote");
     const selected = find(currentMode === "basic"

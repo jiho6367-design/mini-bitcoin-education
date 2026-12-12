@@ -517,7 +517,7 @@ function setPage(page, updateHash = true) {
   $("#breadcrumb").textContent = title;
   $("#page-title").textContent = heading;
   $("#page-description").textContent = description;
-  document.title = `${title} · 블록체인 실습실`;
+  document.title = `${title} · 블록체인 실습실 · 개인판`;
   const guide = $("#learning-guide");
   const container = $(`#page-${page}`);
   container.prepend(guide);
@@ -1997,6 +1997,7 @@ if (assessmentLab) {
   const modeLabel = document.createElement("span");
   modeLabel.textContent = assessmentLab.get("variant") === "prepared" ? "과제 2 · 준비된 체인" : "평가용 기초 실습";
   $(".mode-switch").replaceChildren(modeLabel);
+  $(".advanced-intro").remove();
   // The first-visit site transfer preserves query parameters across its form POST.
   Object.assign($('a[href="/architecture"]'), {href:"/architecture?assessment=1", target:"_blank", rel:"noopener noreferrer"});
   $("#tx-tamper").closest("article").hidden = true;
@@ -2012,6 +2013,9 @@ if (assessmentLab) {
     $("#tamper-value").value = "";
     $("#tamper-value").addEventListener("input", renderControls);
   }
+} else {
+  $(".mode-beta-link").hidden = false;
+  $(".advanced-intro").hidden = false;
 }
 interactiveGuide = assessmentLab ? mountBasicGuide({model, params:assessmentLab}) : mountGeneralGuide(model);
 for (const id of ["wallet-name","tamper-value","difficulty"])

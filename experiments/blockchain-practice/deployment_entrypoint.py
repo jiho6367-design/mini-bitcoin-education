@@ -80,6 +80,13 @@ def main(argv=None, environ=None):
     secret = environ.get("TEAM_TEACHER_SECRET", "")
     if not 32 <= len(secret) <= 100:
         raise ValueError("Set TEAM_TEACHER_SECRET to a persistent random value of 32–100 characters")
+    if environ.get("PERSONAL_BETA") == "1":
+        # This standalone service must never adopt team data or account handoffs.
+        if any(environ.get(key) for key in (
+                "TEAM_DATABASE_URL", "TEAM_SITE_MODE", "TEAM_SITE_TRANSFER_KEY",
+                "TEAM_SITE_PREVIOUS_ORIGIN", "TEAM_SITE_CANONICAL_ORIGIN",
+                "TEAM_PUBLIC_URL", "TEAM_SHARED_ROOM_CODE")):
+            raise ValueError("Personal beta requires isolated local storage and its own Render origin")
     postgres = bool(environ.get("TEAM_DATABASE_URL"))
     if postgres:
         parsed = urlsplit(environ["TEAM_DATABASE_URL"])

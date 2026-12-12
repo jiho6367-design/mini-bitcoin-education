@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>시스템 구성도 · 블록체인 실습실</title>
+    <title>시스템 구성도 · 블록체인 실습실 개인판</title>
     <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
     <script src="/static/glossary.js" defer></script>
@@ -83,7 +83,25 @@
       .architecture .page {
         margin-bottom: 20px;
       }
+      .architecture .modes-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .modes-grid .module { min-width: 0; }
+      .architecture .module, .architecture .storage-notice { word-break: keep-all; }
+      .modes-grid a { color: var(--accent); text-underline-offset: 4px; font-weight: 700; }
+      .architecture .mode-flow { color: var(--accent); font-weight: 650; }
+      .architecture .storage-notice {
+        margin: 0 0 16px;
+        padding: 12px 16px;
+        background: var(--accent-soft);
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+      }
       @media (max-width: 700px) {
+        .architecture .modes-grid { grid-template-columns: minmax(0, 1fr); }
         .architecture dl {
           grid-template-columns: 1fr;
           gap: 5px;
@@ -118,7 +136,7 @@
     <header class="topbar">
       <a class="brand" href="/basic#home"
         ><span class="brand-mark" aria-hidden="true">₿</span
-        ><span>블록체인 실습실<small>시스템 구성</small></span></a
+        ><span>블록체인 실습실<small class="edition-label">개인판 · 시스템 구성</small></span></a
       >
       <div class="topbar-tools">
         <button class="quiet" onclick="openDict()">용어 사전</button
@@ -131,9 +149,40 @@
           <h1>실습실의 네 계층</h1>
           <p>화면 → 요청 처리 → 저장·노드 → 블록체인 규칙</p>
         </div>
-        <span class="pill">블록체인 실습실 · v3.0.0</span>
+        <span class="pill">개인판 · v3.0.0</span>
       </div>
       <div class="page">
+        <section class="panel">
+          <h2>실습별 장부와 평가 기록</h2>
+          <p class="storage-notice">개인판은 팀 사이트와 서버가 달라 지갑·장부·설문 응답을 공유하지 않아요. 서버 저장은 일시적일 수 있으니 필요한 결과는 따로 보관하세요.</p>
+          <div class="modes-grid">
+            <div class="module">
+              <strong>기초 실습</strong>
+              <small class="mode-flow">잔액·거래 순번 → 브라우저별 기초 장부</small>
+              <small>지갑에서 서명한 송금을 세 모의 노드가 어떻게 검증하는지 비교해요.</small>
+            </div>
+            <div class="module">
+              <strong>공동 실습</strong>
+              <small class="mode-flow">참여 링크 → 방별 공유 장부</small>
+              <small>같은 방의 참가자가 아직 쓰지 않은 거래 출력(UTXO)을 사용하고 각 노드의 거래 수신과 블록 전파를 함께 확인해요.</small>
+            </div>
+            <div class="module">
+              <strong>넌스 찾기</strong>
+              <small class="mode-flow">메시지와 넌스 → 브라우저의 탐색 기록</small>
+              <small>조건에 맞는 해시를 찾고 시도 횟수를 비교해요. 일반 탐색은 실습 장부에 거래나 블록을 추가하지 않아요.</small>
+            </div>
+            <div class="module" id="integrated-mode" hidden>
+              <a href="/advanced" aria-label="통합 실습 베타">통합 실습 <span class="mode-beta">베타</span></a>
+              <small class="mode-flow">UTXO 선택·서명 → 개인 장부와 보관함</small>
+              <small>송금액과 거스름돈을 확인하고 세 채굴자의 경쟁, 블록 전파와 체인 선택을 관찰해요. 공동 실습과 같은 UTXO 규칙을 쓰지만 방의 장부와 따로 저장해요.</small>
+            </div>
+          </div>
+          <div class="module">
+            <strong>웹 평가</strong>
+            <small class="mode-flow">평가 참여 → 참가자별 평가 장부 → 회차별 응답과 채점 결과</small>
+            <small>평가용 기초 장부는 자유 실습과 분리해요. 서버는 송금·채굴과 변조·복구 기록을 확인하고 넌스의 해시 조건과 탐색 실행 기록을 구분해 보여 줘요.</small>
+          </div>
+        </section>
         <section class="panel">
           <div class="panel-heading">
             <div>
@@ -182,7 +231,7 @@
               <h3>03 · 저장소와 모의 노드</h3>
               <div class="module-row">
                 <div class="module">
-                  실습 기록 저장<small>운영 PostgreSQL · 로컬 SQLite</small>
+                  실습 기록 저장<small>SQLite 또는 PostgreSQL</small>
                 </div>
                 <div class="module">
                   노드 A / B / C<small
@@ -218,7 +267,7 @@
           </div>
         </section>
         <section class="panel">
-          <h2>거래 한 건이 기록되는 순서</h2>
+          <h2>기초 실습에서 거래 한 건이 기록되는 순서</h2>
           <ol class="readable-list">
             <li>
               <b>지갑:</b> 주소를 만들고 학습용 지급 거래를 대기열에 등록해요
@@ -246,13 +295,11 @@
           <dl>
             <dt>브라우저별 실습</dt>
             <dd>
-              쿠키로 실습을 구분하고 새로고침·서버 재시작 뒤에도 불러와요 로그인
-              계정과는 달라요
+              쿠키로 내 실습을 구분해요. 같은 브라우저에서 쿠키를 지우면 이전 개인 장부와 보관함에 접근하지 못할 수 있어요.
             </dd>
             <dt>지갑·장부</dt>
             <dd>
-              운영에서는 PostgreSQL, 로컬에서는 SQLite에 저장해요 초기화는 현재
-              실습에만 적용해요 개인키는 서버가 보관하고 키 보기를 눌러야 표시해요
+              서버의 저장 설정에 따라 SQLite 파일이나 PostgreSQL에 저장해요. 임시 파일을 사용하는 서버에서는 재시작이나 재배포로 기록이 사라질 수 있어요. 기초 실습 초기화는 현재 실습에만 적용해요.
             </dd>
             <dt>진행 중 계산</dt>
             <dd>
@@ -269,19 +316,6 @@
               작성·서명 결과와 선택한 표본은 화면에만 남아요 입력이나 관찰
               노드를 바꾸면 거래를 다시 작성해야 해요
             </dd>
-          </dl>
-        </section>
-        <section class="panel">
-          <h2>실습별 장부와 평가 기록</h2>
-          <dl>
-            <dt>기초 실습</dt>
-            <dd>지갑별 잔액을 확인하고 세 모의 노드에서 같은 거래가 어떻게 검증되는지 비교해요.</dd>
-            <dt>공동 실습</dt>
-            <dd>같은 방에 들어온 참가자들이 아직 쓰지 않은 거래 출력(UTXO)을 사용하는 장부를 공유해요.</dd>
-            <dt>넌스 찾기</dt>
-            <dd>기본 모드는 브라우저에서 메시지와 넌스의 해시를 계산해요. 최근 탐색 기록은 이 브라우저에 남아요.</dd>
-            <dt>웹 평가</dt>
-            <dd>평가용 기초 장부는 참가자별로 분리해요. 서버는 송금·변조·복구 기록과 넌스의 해시 조건을 확인하고, 응답과 채점 결과를 회차별로 저장해요.</dd>
           </dl>
         </section>
         <section class="panel">
@@ -321,7 +355,9 @@
       </footer>
     </main>
     <script>
+      const integratedMode = document.getElementById("integrated-mode");
       if (new URLSearchParams(location.search).get("assessment") === "1" || location.hash === "#assessment") {
+        integratedMode.remove();
         for (const link of document.querySelectorAll('a[href="/basic#home"]')) {
           link.href = "#assessment";
           if (!link.classList.contains("brand")) link.textContent = "탭 닫고 평가 실습으로 돌아가기";
@@ -331,6 +367,8 @@
             link.textContent = "이 탭을 닫고 원래 평가 실습 탭으로 돌아가세요.";
           });
         }
+      } else {
+        integratedMode.hidden = false;
       }
     </script>
   </body>

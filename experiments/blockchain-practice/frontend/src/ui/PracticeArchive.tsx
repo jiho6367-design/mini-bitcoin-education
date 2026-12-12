@@ -183,6 +183,9 @@ export function PracticeArchive({
         >
           저장된 {classroom ? "수업" : "실습"}
         </button>
+        {!classroom && !storage && (
+          <span className="storage-note">서버가 쉬거나 다시 시작되면 저장 기록이 사라질 수 있습니다.</span>
+        )}
         {storage && (
           <button
             className="secondary"

@@ -43,6 +43,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await lab.setViewportSize({width:390,height:844});
   const guide=lab.getByRole("complementary",{name:"실습 가이드"});
   await expect(guide).toContainText("첫 지갑의 이름을 입력하세요");
+  await expect(lab.locator('a[href="/advanced"]:visible')).toHaveCount(0);
   await expect(lab.locator("#wallet-name")).toHaveClass(/guide-anchor/);
   await expect(guide.getByRole("button")).toHaveCount(1); // Only the close control.
   const basicReturn = guide.getByRole("link",{name:"설문으로 돌아가기",exact:true});
@@ -68,6 +69,8 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   const [diagram] = await Promise.all([lab.context().waitForEvent("page"),
     lab.getByRole("link", {name:/구성도/}).click()]);
   await expect(diagram).toHaveURL(/architecture\?assessment=1$/);
+  await expect(diagram.getByRole("link",{name:/평가 실습으로 돌아가기/}).first()).toBeVisible();
+  await expect(diagram.locator('a[href="/advanced"]:visible')).toHaveCount(0);
   await returnFromLab(diagram, diagram.getByRole("link",{name:/평가 실습으로 돌아가기/}).first());
   await expect(lab.locator("#wallet-count")).toContainText("학습용 지갑 2개");
   await nav("transaction");
@@ -182,6 +185,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
   await tamper.locator("#primary-nav [data-page=network]").click();
   const rejoin = tamper.locator('[data-online="B"]');
   await expect(rejoin).toHaveText("온라인으로");
+  await expect(tamper.locator('a[href="/advanced"]:visible')).toHaveCount(0);
   await expect(rejoin).toHaveClass(/guide-anchor/);
   await expect(tamper.getByRole("complementary", {name:"실습 가이드"})).toContainText("Node B가 오프라인");
   await tamper.unroute(assessmentState);
@@ -285,6 +289,7 @@ test("administrator repeats an isolated run; mobile guide transfers observed bas
     page.getByRole("link",{name:"넌스 찾기 열기 (새 탭)"}).click()]);
   const nonceGuide=nonce.getByRole("complementary",{name:"실습 가이드"});
   await expect(nonceGuide).toContainText("메시지를 복사");
+  await expect(nonce.locator('a[href="/advanced"]:visible')).toHaveCount(0);
   await expect(nonce.locator("#nonce-message")).toHaveValue("");
   await expect(nonceGuide.getByRole("link",{name:"설문으로 돌아가기",exact:true})).toBeHidden();
   await nonce.locator("#nonce-message").fill("mini-bitcoin-nonce-study-01");
