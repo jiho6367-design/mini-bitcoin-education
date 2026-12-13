@@ -12,6 +12,70 @@ async function fit(page: Page) {
 }
 
 test.describe("개인 넌스 연구실 @personal-beta", () => {
+  test("일반 넌스 가이드는 조건과 결과를 가리지 않고 연산 방식과 시작값 변경을 구분한다", async ({ page }, info) => {
+    await page.setViewportSize({ width: 1536, height: 930 });
+    await page.goto("/hashcash");
+    const guide = page.locator("#interactive-guide-card");
+    const status = page.getByTestId("nonce-status");
+    const work = page.locator("#root");
+    const run = page.locator("#nonce-run");
+    const unobscured = async (width: number) => {
+      await expect(guide).toBeVisible();
+      await expect(guide.locator(".basic-guide-label")).toHaveText("실습 가이드");
+      await expect(work).toHaveClass(/with-basic-guide/);
+      await expect.poll(() => page.evaluate(side => {
+        const root = document.querySelector<HTMLElement>("#root")!;
+        const book = root.getBoundingClientRect();
+        const coach = document.querySelector("#interactive-guide-card")!.getBoundingClientRect();
+        const clear = side ? book.right <= coach.left + 1 : book.bottom <= coach.top + 1;
+        return clear && root.clientWidth >= root.scrollWidth - 1 && coach.top >= 0 &&
+          coach.right <= innerWidth + 1 && coach.bottom <= innerHeight + 1;
+      }, width >= 1320)).toBe(true);
+    };
+    await unobscured(1536);
+    await page.locator("#nonce-message").fill("You are the best of best!!!!");
+    await page.locator("#nonce-mode").selectOption("cpu");
+    await page.locator("#nonce-difficulty").fill("9");
+    await run.click();
+    await expect(guide).toContainText("넌스 탐색 중");
+    await unobscured(1536);
+    await page.getByRole("button", { name: "중지", exact: true }).click();
+    await page.locator("#nonce-difficulty").fill("3");
+    await run.click();
+    await expect(status).toHaveAttribute("data-phase", "found");
+    await expect(guide).toContainText("해시 다시 검증");
+    for (const [width, height] of [[1536, 930], [960, 690], [844, 390], [1320, 768]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator(".nonce-proof").evaluate(el => el.scrollIntoView({ block: "center" }));
+      await unobscured(width);
+      await expect(page.getByTestId("nonce-hash")).toBeInViewport({ ratio: 0.96 });
+      await expect(page.locator(".guide-pointer")).toBeHidden();
+      await page.screenshot({path: info.outputPath("proof-guide-" + width + ".png"), scale: "css"});
+    }
+    await guide.getByRole("button", { name: "닫기" }).click();
+    await expect(work).not.toHaveClass(/with-basic-guide/);
+    await page.getByRole("button", { name: "실습 가이드 다시 열기" }).click();
+    await unobscured(1320);
+    await page.getByRole("button", { name: "해시 다시 검증", exact: true }).click();
+    await expect(guide).toContainText("기본 실습 완료");
+    await expect(page.getByRole("link", {name:"연산 방식 비교하기"})).toHaveAttribute("href","/hashcash?view=research");
+    await page.locator("#nonce-mode").selectOption("gpu");
+    await expect(status).toHaveAttribute("data-phase", "previous");
+    await expect(guide).toContainText("조건 변경");
+    await expect(page.getByRole("link", {name:"연산 방식 비교하기"})).toHaveCount(0);
+    await page.locator("#nonce-mode").selectOption("cpu");
+    await expect(status).toHaveAttribute("data-phase", "found");
+    await page.locator(".nonce-options summary").click();
+    await page.locator("#nonce-start").fill("2");
+    await expect(status).toHaveAttribute("data-phase", "previous");
+    await expect(run).toHaveClass(/guide-anchor/);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(work).not.toHaveClass(/with-basic-guide/);
+    await expect(guide).toBeInViewport();
+    await expect(page.getByTestId("nonce-history-record")).toHaveCount(1);
+    await fit(page);
+  });
+
   test("공개한 난이도 10 넌스와 바로 다음 값을 한 번씩 검산하며 측정을 시작하지 않는다", async ({ page }, info) => {
     const workers: string[] = [];
     page.on("worker", worker => workers.push(worker.url()));
@@ -94,6 +158,7 @@ test.describe("개인 넌스 연구실 @personal-beta", () => {
 
   test("설문 식별자가 있으면 연구실 쿼리보다 평가 경로를 우선한다", async ({ page }) => {
     await page.goto("/hashcash?view=research&assessment=" + "a".repeat(32) + "&assessmentRound=local_test");
+    await expect(page.locator("#root")).not.toHaveClass(/with-basic-guide/);
     await expect(page.getByRole("link", { name: "성능 연구실" })).toHaveCount(0);
     await expect(page.locator("#nonce-progress")).toBeVisible();
     await expect(page.locator("#nonce-message")).toHaveValue("");

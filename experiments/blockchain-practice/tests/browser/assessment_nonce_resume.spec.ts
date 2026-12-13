@@ -116,7 +116,10 @@ test("평가용 넌스 탭을 닫았다 열어도 기록이 이어지고 자유 
   await expect(mirror.locator("#assessment-proof-2")).toHaveText("실행 기록 확인 완료");
   await mirror.close();
   await second.goto("/hashcash");
-  await expect(second.locator(".team-navigation a")).toHaveCount(3);
+  const practiceModes = second.getByRole("navigation", {name: "실습 모드"});
+  await expect(practiceModes.getByRole("link")).toHaveCount(4);
+  await expect(practiceModes.getByRole("link", {name: "통합 실습 베타"})).toHaveAttribute("href", "/advanced");
+  await expect(practiceModes.locator('a[aria-current="page"]')).toHaveAttribute("href", "/hashcash");
   await expect(second.locator("#nonce-progress")).toHaveCount(0);
   await second.locator("#nonce-message").fill("자유 실습");
   await second.locator("#nonce-difficulty").fill("1");

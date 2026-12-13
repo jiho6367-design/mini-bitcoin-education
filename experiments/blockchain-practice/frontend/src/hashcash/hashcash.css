@@ -82,6 +82,18 @@
 .nonce-shell .nonce-proof > code { font-size: 16px; line-height: 1.7; }
 .nonce-shell .nonce-proof > strong { line-height: 1.3; }
 .nonce-shell .skip-link:not(:focus) { clip-path: inset(50%); }
+/* Use the shared guide's separate desktop rail or split-screen bottom row.
+   Only the independent practice supplies a workspace to the guide. */
+#root.with-basic-guide:has(.nonce-shell) {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  scroll-padding-block: 24px;
+}
+#root.with-basic-guide:has(.nonce-shell) ~ .guide-result-ring:not([hidden]) + .guide-pointer {
+  display: none;
+}
 .nonce-shell summary { font-size: 15px; line-height: 1.7; }
 .nonce-shell .team-navigation a { font-size: 14px; }
 .nonce-shell .nonce-intro p { max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; }

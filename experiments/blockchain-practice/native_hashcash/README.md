@@ -2,6 +2,8 @@
 
 개인판의 [넌스 연구](../../../docs/personal-nonce-research.md)는 이 엔진을 별도 로컬 서버에서만 실행합니다. WebGPU와 CUDA에서 UTF-8 메시지 최대 43바이트와 부호 없는 64비트 정수 넌스를 사용합니다. 메시지와 10진수 넌스를 합한 길이가 56~63바이트이면 두 번째 압축 블록에 길이 정보를 넣습니다. 실행 과정에서 확인한 첫 정답과 이미 시작한 작업의 종료 시점을 구분합니다.
 
+2026년 12월 14일 개인판 검사는 별도의 Python 3.13 환경에서 RTX 5070 Laptop GPU로 수행했습니다. Python·C와 CUDA를 병행한 난이도 7~9의 비교 및 C와 CUDA를 이용한 난이도 10 추가 실행을 [원자료](../../../docs/personal-nonce/runs.jsonl)에 남겼습니다. 공개 서버의 PC 엔진은 꺼져 있습니다.
+
 팀 브랜치 `blockchain-practice`의 `experiments/blockchain-practice/native_hashcash`에 있는 선택형 PC 연산 모듈입니다 `codex/hashcash-only`의 `c7f5aa72075310479eb954b4224a03cd0c0fa76a`에서 가져왔으며 원본 독립 서버나 서버 측 기록 저장기는 포함하지 않습니다 원래 SHA-256·uint64 규칙을 유지하는 Python CPU 탐색기, CuPy CUDA 엔진, 구간이 겹치지 않는 동시 계산, C 스케줄러와 C/header 소스 4개를 사용합니다
 
 ## 웹 모드와 PC 모드

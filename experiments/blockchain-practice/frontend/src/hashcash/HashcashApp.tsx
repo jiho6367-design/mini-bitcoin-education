@@ -104,7 +104,7 @@ export function HashcashApp() {
   const [participantName, setParticipantName] = useState(readName);
   const [search, setSearch] = useState<Search | null>(null);
   const [error, setError] = useState("");
-  const [verification, setVerification] = useState("");
+  const [verification, setVerification] = useState<{ ok: boolean; text: string } | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>(readHistory);
   const [storageMessage, setStorageMessage] = useState("");
@@ -128,6 +128,10 @@ export function HashcashApp() {
   const searchRef = useRef(search);
   const active = search?.status === "running";
   const settling = general && active && search?.proofVerified === true;
+  const previousResult = general && search?.status === "found" && (
+    search.settings.message !== message || search.settings.difficulty !== difficulty
+    || search.settings.startNonce !== startNonce || search.requestedMode !== mode
+  );
   const needsAssessmentMessage = linkedAssessment && message !== assessmentMessage;
   const wrongAssessmentMessage = needsAssessmentMessage && Boolean(message);
   const invalidTarget = linkedAssessment && !assessmentTargets.includes(difficulty);
@@ -161,20 +165,21 @@ export function HashcashApp() {
     void import(/* @vite-ignore */ modulePath).then(({makeGuide}) => {
       if (!disposed && guideButton.current) {
         instance = makeGuide("nonce:" + (linkedAssessment ? assessmentId : "general"), guideButton.current,
-          returnTo ? {url:returnTo,host:returnHost.current} : undefined);
+          returnTo ? {url:returnTo,host:returnHost.current} : undefined,
+          general ? { workspace: document.getElementById("root") } : undefined);
         setWalkthrough(instance ?? null);
       }
     }).catch(() => { if (!disposed && guideButton.current) guideButton.current.hidden = true; });
     return () => { disposed = true; instance?.destroy(); stylesheet.remove(); };
-  }, [assessmentId, linkedAssessment, returnTo]);
+  }, [assessmentId, general, linkedAssessment, returnTo]);
 
   useEffect(() => {
     if (!walkthrough) return;
     const remaining = assessmentTargets.filter(d => !["verified", "sent", "pending"].includes(progress[d] ?? ""));
     const set = (step: GuideStep) => walkthrough.update(step);
-    if (settling) return set({key:"settling", selector:".nonce-proof", result:true,
+    if (settling) return set({key:"settling", selector:".nonce-proof", result:true, title:"정답 발견 · 집계 중",
       text:"정답을 찾았어요. 이미 시작한 계산까지 합치면 최종 횟수가 나옵니다."});
-    if (active) return set({key:"running", selector:".nonce-metrics", result:true,
+    if (active) return set({key:"running", selector:".nonce-metrics", result:true, title:general ? "넌스 탐색 중" : undefined,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
     if (linkedAssessment && assessmentTargets.every(d => progress[d] === "verified"))
       return set({key:"done", selector:search?.status === "found" ? ".nonce-proof" : "#nonce-progress", result:true,returnTo,
@@ -207,15 +212,24 @@ export function HashcashApp() {
         search.settings.message === assessmentMessage && search.settings.startNonce === "0" &&
         (difficulty === 2 || difficulty === 3))
       return set({key:"checking-" + search.id, selector:".nonce-proof", result:true, text:"찾은 넌스와 해시를 확인하고 있어요."});
-    if (search?.status === "found" && !linkedAssessment && search.settings.message === message && search.settings.difficulty === difficulty)
+    if (previousResult && !error)
+      return set({key:"changed", selector:"#nonce-run", title:"조건 변경",
+        text:"아래 기록은 이전 조건에서 찾은 답입니다. ‘탐색 시작’을 눌러 새 결과를 비교하세요."});
+    if (general && search?.status === "found" && verification && !error)
+      return set({key:"verified-" + search.id + verification.ok, selector:".nonce-verified", result:true,
+        title:verification.ok ? "기본 실습 완료" : "검증 결과 확인",
+        text:verification.ok ? "같은 입력에서 같은 해시를 확인했어요. 난이도를 바꿔 다시 찾거나 ‘연산 방식 비교하기’로 이어 가세요."
+          : verification.text});
+    if (search?.status === "found" && !linkedAssessment && search.settings.message === message && search.settings.difficulty === difficulty && !error)
       return set({key:"found-" + search.id, selector:".nonce-proof", result:true,
-        text:"발견한 넌스와 해시를 보세요. 해시 맨 앞의 0 개수가 목표를 만족한 결과예요."});
+        title:general ? "정답 확인" : undefined,
+        text:"해시 앞의 0 개수를 확인해 보세요. ‘해시 다시 검증’을 누르면 같은 답을 한 번만 계산해 확인할 수 있어요."});
     set({key:search?.status === "stopped" || error ? "retry" : "run", selector:"#nonce-run", intro:!search,
       text:error ? "화면의 오류 안내를 확인한 뒤 다시 탐색하세요."
         : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
         : linkedAssessment ? `선택한 난이도: ${difficulty}. ‘탐색 시작’을 누르세요.`
           : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
-  }, [walkthrough, linkedAssessment, returnTo, active, settling, search, message, startNonce, difficulty, progress, recording, assessmentStatus, error, optionsOpen]);
+  }, [walkthrough, general, linkedAssessment, returnTo, active, settling, previousResult, verification, search, message, startNonce, difficulty, progress, recording, assessmentStatus, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
@@ -377,7 +391,7 @@ export function HashcashApp() {
     setSearch(initial);
     setStartNonce(settings.startNonce);
     setError("");
-    setVerification("");
+    setVerification(null);
     setVerifying(false);
     setStorageMessage("");
     setAssessmentStatus("");
@@ -460,15 +474,16 @@ export function HashcashApp() {
     if (!search?.nonce || !search.hash || search.status !== "found") return;
     const snapshot = search;
     setVerifying(true);
-    setVerification("");
+    setVerification(null);
     try {
       const hash = await proofHash(snapshot.settings.message, snapshot.nonce!);
       if (currentRun.current !== snapshot.id) return;
-      setVerification(hash === snapshot.hash && hash.startsWith("0".repeat(snapshot.settings.difficulty))
-        ? "SHA-256을 다시 계산해 확인했습니다 해시와 목표 조건이 일치합니다"
-        : "다시 계산한 해시가 일치하지 않습니다 조건을 확인해 다시 탐색해 주세요");
+      const ok = hash === snapshot.hash && hash.startsWith("0".repeat(snapshot.settings.difficulty));
+      setVerification({ ok, text: ok ? "SHA-256을 다시 계산했습니다. 해시와 목표 조건이 일치합니다."
+        : "다시 계산한 해시가 일치하지 않습니다. 조건을 확인해 다시 탐색해 주세요." });
     } catch {
-      if (currentRun.current === snapshot.id) setVerification("이 브라우저에서 SHA-256을 다시 계산하지 못했습니다");
+      if (currentRun.current === snapshot.id)
+        setVerification({ok: false, text: "이 브라우저에서 SHA-256을 다시 계산하지 못했습니다."});
     } finally {
       if (currentRun.current === snapshot.id) setVerifying(false);
     }
@@ -566,9 +581,10 @@ export function HashcashApp() {
           </section>
           <section className="panel nonce-observation" aria-labelledby="nonce-observation-title">
             <h2 id="nonce-observation-title">2 결과 확인</h2>
-            <p className={`nonce-status ${search?.status === "found" || settling ? "nonce-success" : ""}`}
-              data-phase={settling ? "settling" : search?.status ?? "idle"} role="status" data-testid="nonce-status">
-              {settling ? "정답 발견 · 계산 횟수 집계 중" : search ? search.initializing && active ? "연산 장치 확인 중" : statuses[search.status] : "입력 후 시작하세요"}
+            <p className={`nonce-status ${(search?.status === "found" && !previousResult) || settling ? "nonce-success" : ""}`}
+              data-phase={previousResult ? "previous" : settling ? "settling" : search?.status ?? "idle"} role="status" data-testid="nonce-status">
+              {previousResult ? "이전 조건의 결과입니다. 변경한 조건으로 다시 탐색하세요."
+                : settling ? "정답 발견 · 계산 횟수 집계 중" : search ? search.initializing && active ? "연산 장치 확인 중" : statuses[search.status] : "입력 후 시작하세요"}
             </p>
             <div className="nonce-engine" aria-label="실제 연산 장치">
               <div className="nonce-engine-heading"><strong data-testid="nonce-backend">{search?.backend ? backendLabels[search.backend] : active ? "연산 장치 확인 중" : "시작하면 연산 장치를 표시합니다"}</strong>{search?.deviceLabel && <span data-testid="nonce-device">{search.deviceLabel}</span>}</div>
@@ -601,8 +617,13 @@ export function HashcashApp() {
                 search.nonce, search.checked, search.cpuChecked, search.gpuChecked, !!search.nativeJobId)}</p>}
               {search.winnerBackend && <p>{backendLabels[search.winnerBackend]}에서 유효한 넌스를 발견했습니다</p>}
               <p className="nonce-input-proof">계산한 입력 <code>{JSON.stringify(search.settings.message)} + "{search.nonce}"</code></p>
-              <button className="secondary" onClick={() => void verify()} disabled={verifying}>{verifying ? "다시 계산 중" : "해시 다시 검증"}</button>
-              {verification && <p role="status" data-testid="nonce-verification">{verification}</p>}
+              <button className="secondary" onClick={() => void verify()} disabled={verifying}>
+                {verifying ? "다시 계산 중" : previousResult ? "이전 결과 다시 검증" : "해시 다시 검증"}</button>
+              {verification && <div className="nonce-verified">
+                <p role="status" data-testid="nonce-verification">{previousResult && "이전 결과 · "}{verification.text}</p>
+                {general && verification.ok && !previousResult &&
+                  <a href="/hashcash?view=research">연산 방식 비교하기</a>}
+              </div>}
             </div>}
             {storageMessage && <p role="status" className="nonce-storage-message">{storageMessage}</p>}
             {assessmentStatus && <p role="status" className="nonce-storage-message">{assessmentStatus}</p>}
