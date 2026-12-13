@@ -2,7 +2,44 @@
 
 [실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced) · [직접 확인할 동작](personal-beta-checklist.md) · [예제와 사용법](../README.md) · [저장과 복구](personal-storage-recovery.md)
 
-2026년 12월 14일 한국 시간에 개인 브랜치의 로컬 빌드로 검사했다. 아래 수치는 브라우저와 서버 소프트웨어의 동작을 확인한 기록이다. 학습자 응답이나 설문 결과는 포함하지 않는다.
+2026년 12월 14일 한국 시간 기준으로 개인판에 새 모의 장부를 만들어 검사했다. 학습자 응답이나 설문 결과는 포함하지 않는다.
+
+## 개인 공개판 확인
+
+Render에서 [개인판 배포 커밋 0590ce3](https://github.com/jiho6367-design/mini-bitcoin-education/commit/0590ce36e8a4da6ece5004e0d8ca1c15d87787b4)을 확인했다. 배포 후 새 브라우저 환경에서 아래 검사를 실행했다. 모바일 화면은 Playwright로 모의했다.
+
+| 공개판에서 확인한 동작 | 결과 |
+| --- | --- |
+| [통합 실습](https://jiho-bitcoin-lab.onrender.com/advanced) | Chrome 4건, 모바일 WebKit 3건 통과. 예제·직접 시작, 송금에서 변조와 복습까지의 흐름, 회전과 큰 글자, HTML 열람, 파일 복원과 화면 이동을 나누어 검사했다. |
+| [기초 실습](https://jiho-bitcoin-lab.onrender.com/)과 [구성도](https://jiho-bitcoin-lab.onrender.com/architecture) | Chrome 3건, 모바일 WebKit 1건 통과. 전체·분할 화면의 채굴 안내, 세 노드 비교와 테마 유지를 확인했다. 320px 구성도에서 GitHub 링크의 목적지를 확인하고 ‘통합 실습 열기’로 이동했다. |
+| 배포 파일 | 준비 상태, 실습 파일 기능, 여섯 진입 화면, 두 아이콘 주소를 확인했다. Vite의 JS·CSS 파일 7개가 모두 로컬 빌드와 바이트 단위로 일치했다. |
+
+### 재배포 전 파일로 이어 하기
+
+Chrome에서 [이전 버전 93a9a48](https://github.com/jiho6367-design/mini-bitcoin-education/commit/93a9a487c422df2a3ca89981172759fe477f6907)을 열어 100코인 중 32코인을 보내고 65코인을 돌려받는 거래를 만들었다. 수수료는 3코인으로 설정했다. 출발 노드만 거래를 받은 시점에 `.btclab`을 내려받았다.
+
+재배포 후 다른 쿠키를 쓰는 320px WebKit에서 [보관함](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1)이 비어 있는 것을 확인하고, 이 파일로 새 사본을 만들었다. 사본의 **기록 ID는 원본과 달랐고 거래 ID는 일치했다**. 송금액과 거스름돈, 거래 수신 1/3, 블록 포함 0/3이 유지됐다. 곧바로 보관함을 다시 열어도 페이지 오류가 없었다. 같은 발급 키로 파일에서 복원한 사례다. 서버 임시 기록의 보존은 보장하지 않는다.
+
+<details>
+<summary>배포 직후의 PC·모바일 화면 보기</summary>
+
+**PC 통합 실습**에서 30코인을 999코인으로 바꾼 사본의 검사 결과와 오른쪽의 다음 실습 안내를 함께 볼 수 있다.
+
+![변조 실험에서 실패한 검사, 복습 버튼과 다음 송금 안내](screenshots/personal-live-tamper-pc.png)
+
+**960px 분할 화면**에서 기초 실습 가이드는 아래에 놓이고 채굴 계산과 조작 버튼이 보인다. 검사에서는 첫 계산이 끝나기 직전의 배치를 확인하려고 계산 요청을 잠시 보류했다.
+
+![채굴 계산 중 하단 안내와 조작 영역](screenshots/personal-live-basic-split.png)
+
+| 320px 구성도 | 320px 변조 결과 | 320px 파일 복원 |
+| --- | --- | --- |
+| ![기초와 통합 장부의 차이와 이동 버튼](screenshots/personal-live-architecture.png) | ![실패 이유와 이어서 할 두 가지 실습](screenshots/personal-live-tamper-mobile.png) | ![같은 버전에서 파일로 만든 사본과 이어 하기 버튼](screenshots/personal-live-restored.png) |
+
+파일 복원 화면은 같은 버전에서 별도로 실행한 브라우저 간 복사 검사에서 캡처했다.
+
+</details>
+
+## 로컬 검사
 
 | 실행한 검사 | 결과 |
 | --- | --- |

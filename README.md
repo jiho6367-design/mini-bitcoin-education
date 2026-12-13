@@ -1,6 +1,6 @@
 # 강지호의 블록체인 실습실
 
-**[통합 실습 시작하기](https://jiho-bitcoin-lab.onrender.com/advanced)** · [저장된 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [3분 따라 하기](docs/personal-mobile-preview.md) · [실험과 검증 결과](docs/personal-verification.md)
+**[통합 실습 시작하기](https://jiho-bitcoin-lab.onrender.com/advanced)** · [저장된 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [3분 따라 하기](docs/personal-mobile-preview.md) · [배포 화면과 검증 결과](docs/personal-verification.md#개인-공개판-확인)
 
 세 노드가 모두 송금을 받았는데도 받는 사람의 잔액이 그대로인 이유는 무엇일까요? 송금 한 건을 직접 작성하고 서명한 뒤, 거래가 대기열에서 블록으로 옮겨 가는 순간을 관찰하세요. 마지막에는 블록의 복사본에서 금액을 바꿔 보고, 해시를 다시 계산해도 어떤 검사가 실패하는지 확인할 수 있습니다.
 
