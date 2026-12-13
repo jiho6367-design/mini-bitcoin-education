@@ -97,6 +97,10 @@ def render(item):
             + "</li>"
         )
     mode = "공동 수업" if item["mode"] == "classroom" else "개인 실습"
+    notice = ("서버 없이 열어보는 실습 결과입니다. 이어 하기는 앱의 저장된 실습에서 가능합니다."
+              if item["mode"] == "classroom" else
+              "인터넷 없이 결과를 확인할 수 있는 열람 전용 HTML입니다. 이 파일로 실습을 복원할 수 없습니다. "
+              "서버에 기록이 남아 있으면 같은 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다.")
     body = (
         detail(
             "초기 배정·실습 설정",
@@ -124,7 +128,7 @@ table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;
  border-bottom:1px solid #8886;padding:8px}}time{{font-size:.85em}}li{{margin-bottom:12px}}
 </style></head><body><h1>{esc(item["title"])}</h1>
 <p>{mode} · 저장 시각 {esc(item["updated"])}</p>
-<p>서버 없이 열어보는 실습 결과입니다. 이어 하기는 앱의 저장된 실습에서 가능합니다.</p>
+<p>{notice}</p>
 <p>실제 자산이 아닌 교육용 기록입니다. 보조금 50과 일반 거래 수수료는 구분하며,
  채굴 보상은 코인베이스 출력이 100블록 성숙한 뒤 사용할 수 있습니다.</p>
 {body}<section><h2>활동 기록</h2><ol>{"".join(events)}</ol></section></body></html>"""

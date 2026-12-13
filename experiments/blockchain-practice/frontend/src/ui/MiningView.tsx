@@ -91,7 +91,7 @@ export function MiningView({
           )}
           <div className="actions">
             <button
-              data-action="mine"
+              data-action="single-mine"
               disabled={
                 interaction.busy ||
                 mining.status === "running" ||
@@ -141,6 +141,7 @@ export function MiningView({
                 </button>
                 <button
                   className="secondary"
+                  data-action="stop"
                   disabled={interaction.pending.includes("채굴 중지")}
                   onClick={() =>
                     interaction.run("채굴 중지", () => command("stop"))

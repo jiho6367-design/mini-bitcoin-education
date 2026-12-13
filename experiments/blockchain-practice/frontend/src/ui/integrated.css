@@ -263,3 +263,10 @@
   .integrated-app .sidebar .brand { margin-bottom: 24px; }
   .integrated-app .sidebar-note { display: none; }
 }
+
+.integrated-app .wallet-grid:focus { outline: none; }
+@media (max-width: 680px) {
+  .integrated-app .action-hint { word-break: keep-all; overflow-wrap: anywhere; }
+  .integrated-app button[data-action] { min-height: 44px; }
+  .integrated-app button[data-action="review"] { margin-top: 10px; word-break: keep-all; text-wrap: balance; }
+}

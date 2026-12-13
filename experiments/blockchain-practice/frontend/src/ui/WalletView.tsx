@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LabSnapshot, NodeId } from "../api/types";
 import type { TransactionLesson } from "./learning";
 import { useInteraction } from "./useInteraction";
@@ -6,6 +6,10 @@ import { TransactionTrace } from "./TransactionTrace";
 import { Code, Notice, Panel, Validation } from "./shared";
 import { errorMessage, type LabActions } from "./useLab";
 import { useConnectionMessage } from "./ServerConnection";
+
+function compactWallet() {
+  return window.matchMedia("(max-width: 680px), (pointer: coarse) and (max-height: 540px)").matches;
+}
 
 function PrivateKey({
   address,
@@ -47,6 +51,8 @@ export function WalletView({
   composer,
   setComposer,
   goMempool,
+  reportInputs,
+  reportFailure,
 }: {
   lab: LabSnapshot;
   nodeId: NodeId;
@@ -62,6 +68,8 @@ export function WalletView({
     fee: string;
   }) => void;
   goMempool: () => void;
+  reportInputs: (value?: string[]) => void;
+  reportFailure: (message: string) => void;
 }) {
   const { amount, fee } = composer;
   const [manualInputs, setManualInputs] = useState(false);
@@ -75,8 +83,29 @@ export function WalletView({
   const signed = lesson?.signed;
   const [error, setError] = useState("");
   const connectionError = useConnectionMessage(error);
+  useLayoutEffect(() => {
+    reportInputs(manualInputs ? selected : undefined);
+    return () => reportInputs(undefined);
+  }, [manualInputs, selected, reportInputs]);
+  useLayoutEffect(() => {
+    reportFailure(connectionError);
+    return () => reportFailure("");
+  }, [connectionError, reportFailure]);
   // 작성 조건을 바꾸면 값이 달라져, 그 전에 보낸 요청의 늦은 응답을 버릴 수 있다
   const generation = useRef(0);
+  const pendingStep = useRef<"sign" | "submit" | "review" | null>(null);
+  useLayoutEffect(() => {
+    if (interaction.busy || !pendingStep.current) return;
+    const action = pendingStep.current;
+    pendingStep.current = null;
+    // The transaction summary is inserted above the form after signing.
+    // Keep the next control visible without jumping on unrelated server updates.
+    if (!compactWallet()) return;
+    const target = document.querySelector<HTMLButtonElement>(`#main [data-action="${action}"]`);
+    if (!target || target.disabled) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [interaction.busy, lesson]);
   useEffect(
     () => () => {
       generation.current++;
@@ -89,6 +118,7 @@ export function WalletView({
     (node.mempool.some((tx) => tx.id === signed.id) ||
       node.chain.some((b) => b.transactions.some((tx) => tx.id === signed.id)));
   function clear() {
+    pendingStep.current = null;
     generation.current++;
     setLesson(null);
     setError("");
@@ -105,6 +135,7 @@ export function WalletView({
         manualInputs ? selected : undefined,
       );
       if (!result || token !== generation.current) return;
+      pendingStep.current = "sign";
       setLesson({
         origin: nodeId,
         phase: "draft",
@@ -124,6 +155,7 @@ export function WalletView({
     try {
       const result = await actions.sign(lesson.draft);
       if (!result || token !== generation.current) return;
+      pendingStep.current = "submit";
       setLesson({
         ...lesson,
         phase: "signed",
@@ -148,6 +180,7 @@ export function WalletView({
         ? forged
         : await actions.submit(nodeId, signed);
       if (!result || token !== generation.current) return;
+      if (!badSignature && result.validation.valid) pendingStep.current = "review";
       setLesson({
         ...lesson,
         origin: nodeId,
@@ -203,6 +236,7 @@ export function WalletView({
         <button
           className="secondary"
           disabled={interaction.busy}
+          data-action="add-wallet"
           onClick={() => interaction.run("지갑 추가", addWallet)}
         >
           ＋ 지갑 추가
@@ -214,7 +248,7 @@ export function WalletView({
       >
         {showMiners ? "채굴자 보상 지갑 접기" : "채굴자 보상 지갑 펼치기"}
       </button>
-      <div className="wallet-grid">
+      <div className="wallet-grid" data-action="balances" tabIndex={-1}>
         {wallets
           .filter((_, index) => index < lab.wallets.length || showMiners)
           .map((wallet, index) => (
@@ -270,7 +304,7 @@ export function WalletView({
           <div className="form-grid">
             <label>
               보내는 지갑
-              <select
+              <select data-action="sender"
                 value={sender}
                 onChange={(e) => {
                   setComposer({ ...composer, sender: e.target.value });
@@ -287,7 +321,7 @@ export function WalletView({
             </label>
             <label>
               받는 지갑
-              <select
+              <select data-action="receiver"
                 value={receiver}
                 onChange={(e) => {
                   setComposer({
@@ -309,8 +343,10 @@ export function WalletView({
             송금액
             <input
               type="number"
+              inputMode="numeric"
               min="1"
               step="1"
+              data-action="amount"
               value={amount}
               onChange={(e) => {
                 setComposer({ ...composer, amount: e.target.value });
@@ -324,8 +360,10 @@ export function WalletView({
             <input
               aria-label="수수료"
               type="number"
+              inputMode="numeric"
               min="0"
               step="1"
+              data-action="fee"
               value={fee}
               onChange={(e) => {
                 setComposer({ ...composer, fee: e.target.value });
@@ -337,6 +375,7 @@ export function WalletView({
             <label>
               <input
                 type="checkbox"
+                data-action={manualInputs && available.length ? undefined : "inputs"}
                 checked={manualInputs}
                 onChange={(e) => {
                   setManualInputs(e.target.checked);
@@ -350,11 +389,12 @@ export function WalletView({
               UTXO는 아직 쓰지 않은 출력입니다 TXID와 출력 번호로 식별하며,
               금액과 소유 조건은 별도 정보입니다
             </p>
-            {available.map(([key, u]) => (
+            {available.map(([key, u], i) => (
               <label className="utxo-choice" key={key}>
                 {manualInputs && (
                   <input
                     type="checkbox"
+                    data-action={i === Math.max(0, available.findIndex(([id]) => !selected.includes(id))) ? "inputs" : undefined}
                     checked={selected.includes(key)}
                     onChange={(e) => {
                       setSelected(
@@ -390,6 +430,7 @@ export function WalletView({
           </div>
           <div className="actions">
             <button
+              className={draft ? "secondary" : undefined}
               data-action="draft"
               disabled={interaction.busy}
               onClick={() => interaction.run("거래 작성", create)}
@@ -397,7 +438,7 @@ export function WalletView({
               1. 거래 작성
             </button>
             <button
-              className="secondary"
+              className={draft && !signed ? undefined : "secondary"}
               data-action="sign"
               disabled={interaction.busy || !draft || !!signed}
               onClick={() => interaction.run("전자서명", sign)}
@@ -405,7 +446,7 @@ export function WalletView({
               2. 전자서명
             </button>
             <button
-              className="secondary"
+              className={signed && !submitted ? undefined : "secondary"}
               data-action="submit"
               disabled={interaction.busy || !signed || submitted}
               onClick={() => interaction.run("검증·전파", () => submit())}
@@ -419,18 +460,18 @@ export function WalletView({
               : !signed
                 ? "전자서명을 마치면 검증·전파할 수 있습니다"
                 : submitted
-                  ? "이 거래는 이미 제출됐습니다 새 금액으로 거래를 다시 작성할 수 있습니다"
+                  ? "이 거래는 이미 제출했습니다. 같은 거래를 다시 서명할 필요가 없습니다."
                   : "서명한 거래를 제출하면 노드가 검증합니다"}
           </p>
           {error && (
-            <div role="alert" className="result bad">
+            <div role="alert" className="result bad" data-action="wallet-error" tabIndex={-1}>
               {connectionError}
             </div>
           )}
           {submitted && lesson?.validation?.valid && (
             <div role="status" className="result good">
-              ✓ 거래가 승인되었습니다 Mempool 화면에서 확인한 뒤 채굴하세요
-              <button className="secondary" onClick={goMempool}>
+              ✓ 거래가 승인되었습니다. 노드별 대기 상태와 블록 포함 여부를 확인하세요.
+              <button data-action="review" onClick={goMempool}>
                 검증 결과 확인 · Mempool로 이동
               </button>
             </div>
@@ -521,7 +562,9 @@ export function WalletView({
               ? `Node ${lesson.origin}`
               : "아직 제출하지 않음"}
           </p>
-          <Validation value={lesson?.validation ?? null} />
+          <div data-action="validation" tabIndex={-1}>
+            <Validation value={lesson?.validation ?? null} />
+          </div>
         </Panel>
       </div>
       <Panel title="실패도 직접 확인해 보세요" className="experiment-strip">

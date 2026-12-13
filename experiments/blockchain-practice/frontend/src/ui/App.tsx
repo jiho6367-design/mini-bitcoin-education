@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { version } from "../../package.json";
 import { type ThemePreference } from "../theme";
 import { useTheme } from "./useTheme";
@@ -11,9 +11,11 @@ import { RaceView } from "./RaceView";
 import { Journey } from "./Journey";
 import { MiningView } from "./MiningView";
 import { TamperView } from "./TamperView";
-import { learningFlow } from "./learning";
+import { learningFlow, lessonId } from "./learning";
 import { short } from "./shared";
-import { LearningGuide, LessonRecap } from "./LearningGuide";
+import { LessonRecap } from "./LearningGuide";
+import { PracticeCoach } from "./PracticeCoach";
+import { practiceStep } from "./practiceStep";
 import { PracticeArchive } from "./PracticeArchive";
 import { useInteraction } from "./useInteraction";
 import { IntegratedStart } from "./IntegratedStart";
@@ -38,7 +40,7 @@ const flows = [
   "Blockchain",
 ];
 
-export function App() {
+export function App({ connected = true }: { connected?: boolean }) {
   const { preference, selectTheme } = useTheme();
   const controller = useLab();
   const connectionError = useConnectionMessage(controller.error);
@@ -70,9 +72,39 @@ export function App() {
   const [nodeId, setNodeId] = useState<NodeId>("A");
   const [difficulty, setDifficulty] = useState(2);
   const [resetPrompt, setResetPrompt] = useState(false);
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [page]);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [manualInputs, setManualInputs] = useState<string[]>();
+  const [walletFailure, setWalletFailure] = useState("");
+  const [tamperMessage, setTamperMessage] = useState("");
+  const [invalidTamper, setInvalidTamper] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const guideAvailable = connected && !resetPrompt && !archiveOpen;
+  const nextTarget = useRef<string | undefined>(undefined);
+  function showTarget(action: string) {
+    const target = document.querySelector<HTMLElement>(
+      `.integrated-app [data-action="${action}"]`,
+    );
+    if (!target) return;
+    const details = target.closest("details");
+    if (details && !details.open) details.open = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({
+      block: ["chains", "balances", "mempool"].includes(action) ? "start" : "center",
+      behavior: "instant",
+    });
+  }
+  useLayoutEffect(() => {
+    const target = nextTarget.current;
+    nextTarget.current = undefined;
+    if (target) showTarget(target);
+    else {
+      document.querySelector(".integrated-app")?.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [page, lab?.labId]);
+  useLayoutEffect(() => {
+    if (resetPrompt) document.querySelector(".reset-banner")?.scrollIntoView({ block: "center" });
+  }, [resetPrompt]);
   const entering = !lab && page === 0;
   const activeMining =
     mining.status === "running" ||
@@ -80,16 +112,25 @@ export function App() {
     lab?.race?.status === "running";
   const height = lab ? lab.nodes[nodeId].chain.length - 1 : 0;
   const flow = learningFlow(lab, lesson, mining);
+  const next = practiceStep({
+    page, lab, lesson, mining, nodeId, guided, automatic, composer,
+    walletCount: wallets.length, manualInputs, tamperResult: !!tamperMessage,
+  });
+  const step = page === 1 && walletFailure
+    ? { page, kind: "result" as const, target: "wallet-error", title: "거래 조건 확인", text: walletFailure }
+    : page === 5 && invalidTamper
+      ? { page, kind: "action" as const, target: "tamper-amount", title: "변경 금액 확인하기",
+          text: "기존 금액과 다른 양의 정수를 입력하세요. 금액이 달라져야 복사본과 원본을 비교할 수 있습니다." }
+      : page === 5 && tamperMessage ? { ...next, text: tamperMessage } : next;
   function navigate(targetPage: number, action?: string) {
+    if (targetPage === page) {
+      // Some links also reset the composer. Wait for its next render.
+      if (action) requestAnimationFrame(() => showTarget(action));
+      return;
+    }
+    nextTarget.current = action;
     if (targetPage === 2) observeMempool();
     else setPage(targetPage);
-    requestAnimationFrame(() => {
-      const target = document.querySelector<HTMLElement>(
-        action ? `[data-action="${action}"]` : "#main h1",
-      );
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: "center", behavior: "instant" });
-    });
   }
   function observeMempool() {
     if (lesson?.validation?.valid) setLesson({ ...lesson, phase: "mempool" });
@@ -188,7 +229,7 @@ export function App() {
               <>
                 <label className="node-select">
                   관찰 노드
-                  <select
+                  <select data-action="node"
                     aria-label="관찰 노드"
                     value={nodeId}
                     disabled={activeMining}
@@ -214,6 +255,7 @@ export function App() {
         <main id="main" className={page === 3 ? "race-page" : undefined}>
           <PracticeArchive
             storage={controller.storage}
+            onOpenChange={setArchiveOpen}
             onResume={(result) => {
               if ("lab" in result) {
                 controller.resumePractice(result.lab);
@@ -281,14 +323,6 @@ export function App() {
               </small>
             )}
           </div>
-          <LearningGuide
-            page={page}
-            lab={lab}
-            lesson={lesson}
-            mining={mining}
-            nodeId={nodeId}
-            navigate={navigate}
-          />
           </>}
           {lab && (
             <>
@@ -313,7 +347,7 @@ export function App() {
                 </label>
                 <p>지갑은 서명 · 노드는 검증과 전달 · 채굴자는 후보 계산</p>
               </div>
-              <Journey lab={lab} history={history} current={lesson} onSelect={controller.selectLesson} />
+              <Journey automatic={automatic} lab={lab} history={history} current={lesson} onSelect={controller.selectLesson} />
             </>
           )}
           {lab && lesson && page === 1 && (
@@ -324,7 +358,7 @@ export function App() {
                 setLesson(null);
                 navigate(1, "draft");
               }}
-              tamper={() => navigate(5)}
+              tamper={guideOpen ? undefined : () => navigate(5)}
             />
           )}
           {interaction.busy && (
@@ -335,8 +369,8 @@ export function App() {
               <div>
                 <strong>현재 실습에서 나갈까요?</strong>
                 <p>
-                  지갑·체인·대기 거래는 저장된 실습에서 다시 열 수 있습니다 새
-                  실습에서 난이도를 선택할 수 있습니다
+                  서버에 기록이 남아 있으면 같은 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다.
+                  중요한 결과는 나가기 전에 HTML로 저장하세요.
                 </p>
               </div>
               <button className="danger" onClick={doReset}>
@@ -400,7 +434,7 @@ export function App() {
                 </Panel>
               )}
               <Notice>
-                이 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다. 중요한 결과는 보관함에서 HTML 파일로 내려받으세요.
+                서버에 남아 있는 기록은 이 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다. HTML은 결과 열람용입니다.
               </Notice>
             </>
           )}
@@ -416,10 +450,12 @@ export function App() {
               composer={composer}
               setComposer={setComposer}
               goMempool={observeMempool}
+              reportInputs={setManualInputs}
+              reportFailure={setWalletFailure}
             />
           )}
           {lab && page === 2 && (
-            <MempoolView lab={lab} goMining={() => setPage(3)} />
+            <MempoolView lab={lab} />
           )}
           {lab && page === 3 && (
             <>
@@ -456,12 +492,15 @@ export function App() {
               actions={actions}
               reportError={reportError}
             />
-            {lesson && <LessonRecap lab={lab} lesson={lesson} newTransaction={() => { setLesson(null); navigate(1, "draft"); }} tamper={() => navigate(5)} />}
+            {lesson && <LessonRecap lab={lab} lesson={lesson} newTransaction={() => { setLesson(null); navigate(1, "draft"); }} tamper={guideOpen ? undefined : () => navigate(5)} />}
             </>
           )}
           {lab && page === 5 && (
             <TamperView
-              key={`${lab.sessionId}-${nodeId}`}
+              selectedTransaction={lesson ? lessonId(lesson) : ""}
+              onResult={setTamperMessage}
+              onInvalidAmount={setInvalidTamper}
+              key={`${lab.sessionId}-${nodeId}-${controller.observationVersion}`}
               lab={lab}
               nodeId={nodeId}
               actions={actions}
@@ -475,6 +514,12 @@ export function App() {
           </footer>
         </main>
       </div>
+      {guideAvailable && (
+        <PracticeCoach
+          key={`${lab?.sessionId}-${nodeId}-${controller.observationVersion}-${manualInputs?.join(",")}`}
+          page={page} step={step} open={guideOpen}
+          setOpen={setGuideOpen} onGo={() => navigate(step.page, step.target)} />
+      )}
     </div>
   );
 }

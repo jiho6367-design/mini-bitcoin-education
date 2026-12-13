@@ -63,6 +63,7 @@ export function RaceView({
           </label>
           <button
             data-action="mine"
+            className={race && race.status !== "stopped" ? "secondary" : undefined}
             disabled={interaction.busy || active || (guided && !ready && !race)}
             onClick={() => {
               setForkLesson(false);
@@ -76,6 +77,7 @@ export function RaceView({
             <>
               <button
                 disabled={interaction.busy}
+                data-action="race-start"
                 onClick={() => run({ action: active ? "pause" : "resume" })}
               >
                 {active ? "경쟁 일시정지" : "경쟁 시작 / 계속"}
@@ -90,6 +92,7 @@ export function RaceView({
               <button
                 className="secondary"
                 disabled={interaction.busy}
+                data-action="race-stop"
                 onClick={() => run({ action: "stop" })}
               >
                 경쟁 중지
@@ -99,19 +102,11 @@ export function RaceView({
         </div>
         <p className="muted" role="status">
           {race ? `현재 계산 속도: ${race.mode === "fast" ? "빠르게" : "천천히"}. ` : ""}
-          속도 선택은 다음 ‘세 후보 준비’에 적용됩니다 현재 후보와 시도 횟수는 유지합니다
-          {race && mode !== race.mode && " 새로 준비하기 전까지는 현재 속도로 계속합니다"}
+          속도 선택은 다음 ‘세 후보 준비’에 적용됩니다. 현재 후보와 시도 횟수는 유지합니다.
+          {race && mode !== race.mode && " 새로 준비하기 전까지는 현재 속도로 계속합니다."}
         </p>
-        {guided && !ready && !race && (
-          <p>
-            첫 실습에서는 거래를 세 노드의 멤풀에 전달한 뒤 시작하세요.{" "}
-            <button className="text-button" onClick={goNetwork}>
-              전파 화면으로
-            </button>
-          </p>
-        )}
         <p role="status">
-          {uiText(race?.message ?? "세 후보를 준비하세요")}
+          {uiText(race?.message ?? "")}
         </p>
         {race?.guided && (
           <p className="muted">
@@ -127,7 +122,7 @@ export function RaceView({
           </p>
         )}
       </Panel>
-      <div className="race-grid">
+      <div className="race-grid" data-action="race-status" tabIndex={-1}>
         {NODE_IDS.map((n) => {
           const job = race?.jobs[n];
           const node = lab.nodes[n];
@@ -210,6 +205,7 @@ export function RaceView({
                   <button
                     className="secondary"
                     disabled={interaction.busy || !!race?.advance}
+                    data-action={`miner-${n}`}
                     onClick={() => run({ action: "toggle", nodeId: n })}
                   >
                     {race?.enabled[n] ? `채굴자 ${n} 멈춤` : `채굴자 ${n} 참여`}

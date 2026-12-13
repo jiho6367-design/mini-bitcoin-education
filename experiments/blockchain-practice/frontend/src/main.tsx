@@ -4,6 +4,7 @@ import { Root } from "./ui/Root";
 import { initializeTheme } from "./theme";
 import "./style.css";
 import "./ui/integrated.css";
+import "./ui/practiceCoach.css";
 
 initializeTheme();
 

@@ -37,7 +37,7 @@ function EducationRoot() {
               defaultTeamCode={config.defaultTeamCode || undefined}
             />
           ) : (
-            <App />
+            <App connected={connection.phase === "ready"} />
           )}
         </fieldset>
       )}

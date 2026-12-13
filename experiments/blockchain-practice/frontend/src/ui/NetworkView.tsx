@@ -174,10 +174,8 @@ export function NetworkDiagram({
 }
 export function MempoolView({
   lab,
-  goMining,
 }: {
   lab: LabSnapshot;
-  goMining: () => void;
 }) {
   return (
     <>
@@ -185,7 +183,7 @@ export function MempoolView({
         Mempool은 노드마다 다릅니다 전달되기 전에는 A에만 거래가 있을 수
         있습니다 Mempool 등록은 블록 확정이 아닙니다
       </Notice>
-      <div className="three-col">
+      <div className="three-col" data-action="mempool" tabIndex={-1}>
         {NODE_IDS.map((id) => (
           <Panel key={id} title={`Node ${id}`} eyebrow="LOCAL MEMPOOL">
             <div className="big-number">
@@ -219,7 +217,7 @@ export function MempoolView({
         <Panel title="가장 최근 검증">
           <Validation value={lab.lastValidation} />
         </Panel>
-        <Panel title="다음은 작업증명입니다" eyebrow="NEXT STEP">
+        <Panel title="다음 단계" eyebrow="NEXT STEP">
           <p>
             채굴 노드가 대기 거래로 후보 블록을 구성하고, 난이도 조건을 만족하는
             Nonce를 찾습니다
@@ -228,7 +226,6 @@ export function MempoolView({
             채굴자가 만든 블록도 다른 노드가 다시 검증합니다 채굴 성공만으로
             모든 노드에 기록되지는 않습니다
           </p>
-          <button onClick={goMining}>Mining으로 이동 →</button>
           <NetworkDiagram lab={lab} />
         </Panel>
       </div>
@@ -267,6 +264,7 @@ export function NetworkView({
           <label className="toggle">
             <input
               type="checkbox"
+              data-action="automatic"
               checked={automatic}
               onChange={(e) => setAutomatic(e.target.checked)}
             />{" "}
@@ -357,7 +355,7 @@ export function NetworkView({
           )}
         </Panel>
       </div>
-      <div className="three-col">
+      <div className="three-col" data-action="chains" tabIndex={-1}>
         {NODE_IDS.map((id) => (
           <Panel
             key={id}

@@ -104,10 +104,10 @@ export function IntegratedStart({ difficulty, changeDifficulty, walletNames, bus
         <p className="difficulty-note">해시 앞에 0이 {difficulty}개 이상 필요합니다. 난이도는 시작 후 고정됩니다.</p>
         <div className="integrated-launch">
           {!count && <button type="button" data-action="start" disabled={busy} onClick={()=>start(true)}>
-            예제 실습 시작 <span aria-hidden="true">→</span>
+            예제 실습 시작
           </button>}
           {count < 2 ?
-            <button type="button" className={count ? "" : "secondary"} disabled={busy} onClick={addWallet}>
+            <button type="button" data-action="add-wallet" className={count ? "" : "secondary"} disabled={busy} onClick={addWallet}>
               {count ? "Bob 지갑 생성" : "직접 시작: Alice 지갑 생성"}
             </button>
             : <button type="button" data-action="start" disabled={busy} onClick={()=>start(false)}>생성한 지갑으로 시작</button>}

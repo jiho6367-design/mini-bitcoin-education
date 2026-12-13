@@ -9,6 +9,12 @@ import { Panel } from "./shared";
 import { archiveSearchParams, type ArchiveFilters } from "./archiveSearch";
 import { uiText } from "../copy";
 
+const missingPractice = "현재 실습을 불러올 수 없습니다. ‘저장된 실습’을 다시 열어 기록이 있으면 ‘이어 하기’를 선택하세요. 서버의 임시 기록이 사라졌거나 브라우저 쿠키가 바뀌면 이전 실습이 보이지 않을 수 있습니다.";
+
+function practiceNotFound(error: unknown) {
+  return error instanceof ApiError && error.status === 404 && error.code === "PRACTICE_NOT_FOUND";
+}
+
 export interface StorageStatus {
   id: string;
   savedAt: string | null;
@@ -80,15 +86,19 @@ export function PracticeArchive({
   name = "교사",
   storage,
   onResume,
+  onOpenChange,
 }: {
   classroom?: boolean;
   token?: string;
   name?: string;
   storage?: StorageStatus;
   onResume: (value: { lab: AnySnapshot } | Credential) => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const base = classroom ? "/api/education/classroom/practices" : "/api/education/practices";
   const [items, setItems] = useState<Practice[] | null>(null);
+  const open = items !== null;
+  useEffect(() => { onOpenChange?.(open); }, [onOpenChange, open]);
   const [query, setQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
   const [applied, setApplied] = useState<ArchiveFilters>({ q: "", date: "" });
@@ -98,6 +108,8 @@ export function PracticeArchive({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<StorageStatus | undefined>(storage);
+  // /status may describe an older checkpoint even after /save loses its live session.
+  const [interruptedSave, setInterruptedSave] = useState("");
   useEffect(() => {
     if (!storage?.id) return;
     let active = true;
@@ -113,8 +125,12 @@ export function PracticeArchive({
           token,
         );
         if (active) setStatus(next);
-      } catch {
-        /* main API displays connection errors; never claim a newer save */
+      } catch (e) {
+        // A fresh server may have no record of the currently open personal lab.
+        // A temporary network error alone is not evidence that the record is gone.
+        if (active && !classroom && practiceNotFound(e)) {
+          setStatus({ id: storage!.id, savedAt: null, error: missingPractice });
+        }
       } finally {
         updating = false;
       }
@@ -125,21 +141,28 @@ export function PracticeArchive({
       active = false;
       clearInterval(timer);
     };
-  }, [storage?.id, base, token]);
-  const current = status?.id === storage?.id ? status : storage;
+  }, [storage?.id, base, token, classroom]);
+  const current = storage && interruptedSave === storage.id
+    ? { id: storage.id, savedAt: null, error: missingPractice }
+    : status?.id === storage?.id ? status : storage;
   const [view, setView] = useState("");
   const [editing, setEditing] = useState("");
   const [title, setTitle] = useState("");
   const [deleting, setDeleting] = useState("");
   const connectionError = useConnectionMessage(error || current?.error || "");
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, savingId?: string) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "저장소 연결 실패");
+      if (!classroom && practiceNotFound(e)) {
+        if (savingId) setInterruptedSave(savingId);
+        else setError(missingPractice);
+      } else {
+        setError(e instanceof Error ? e.message : "저장소 연결 실패");
+      }
     } finally {
       setBusy(false);
     }
@@ -169,7 +192,9 @@ export function PracticeArchive({
       <div className="button-row">
         {storage && (
           <span role="status">
-            {current?.error
+            {current?.error === missingPractice
+              ? "저장 기록 확인 필요"
+              : current?.error
               ? "⚠ 저장되지 않음 · 실행 일시정지"
               : current?.savedAt
                 ? `✓ 저장됨 · ${date(current!.savedAt!)}`
@@ -184,7 +209,7 @@ export function PracticeArchive({
           저장된 {classroom ? "수업" : "실습"}
         </button>
         {!classroom && !storage && (
-          <span className="storage-note">서버가 쉬거나 다시 시작되면 저장 기록이 사라질 수 있습니다.</span>
+          <span className="storage-note">개인판에서는 서버의 임시 기록이 사라질 수 있습니다. 중요한 결과는 HTML로 저장하세요.</span>
         )}
         {storage && (
           <button
@@ -198,12 +223,13 @@ export function PracticeArchive({
                   {},
                   token,
                 );
+                setInterruptedSave("");
                 setStatus({
                   id: storage.id,
                   savedAt: result.savedAt,
                   error: "",
                 });
-              })
+              }, storage.id)
             }
           >
             지금 저장
@@ -215,10 +241,11 @@ export function PracticeArchive({
       )}
       {items && (
         <Panel title={classroom ? "저장된 수업" : "저장된 실습"}>
-          <p>
-            실습 기록은 서버에 자동 저장됩니다 이어 하기는 멈춘 상태로 열립니다
-            HTML은 결과 확인용 파일입니다
-          </p>
+          {classroom ? (
+            <p>실습 기록은 서버에 자동 저장됩니다 이어 하기는 멈춘 상태로 열립니다 HTML은 결과 확인용 파일입니다</p>
+          ) : (
+            <p>같은 브라우저에서 서버에 남아 있는 기록을 선택해 이어갈 수 있습니다. HTML은 인터넷 없이 볼 수 있는 열람 전용 파일입니다. 이 파일로 실습을 복원할 수 없습니다.</p>
+          )}
           <button
             className="text-button"
             onClick={() => {
@@ -238,9 +265,11 @@ export function PracticeArchive({
             <button disabled={busy}>검색</button>
           </form>
           <p className="muted">저장 날짜는 아래 시각과 같은 이 브라우저의 현지 날짜를 기준으로 합니다</p>
-          <p role="status">검색 결과 {total}개 · {offset + (items.length ? 1 : 0)}–{offset + items.length}번째</p>
+          <p role="status">검색 결과 {total}개{(classroom || items.length > 0) && ` · ${offset + (items.length ? 1 : 0)}–${offset + items.length}번째`}</p>
           {!items.length && (
-            <p>{applied.q.trim() || applied.date ? "검색한 이름이나 날짜에 맞는 기록이 없습니다" : "아직 저장된 기록이 없습니다 새 실습을 시작해 보세요"}</p>
+            <p>{applied.q.trim() || applied.date ? "검색한 이름이나 날짜에 맞는 기록이 없습니다"
+              : classroom ? "아직 저장된 기록이 없습니다 새 실습을 시작해 보세요"
+              : "이 브라우저에서 열 수 있는 기록이 없습니다. 이전 기록이 보이지 않으면 실습했던 브라우저와 주소가 맞는지 확인하세요. 쿠키가 바뀌었거나 서버 재시작·재배포로 임시 기록이 사라졌을 수 있습니다. 내려받은 HTML이 있다면 파일을 열어 결과를 확인하세요."}</p>
           )}
           <div className="archive-pagination">
             <button disabled={busy || offset === 0} onClick={() => void run(() => refresh(Math.max(0, offset - pageSize)))}>이전 기록</button>
@@ -276,6 +305,10 @@ export function PracticeArchive({
                       const result = await archiveRequest<
                         { lab: AnySnapshot } | Credential
                       >(`${base}/${item.id}/resume`, "POST", { name }, token);
+                      if (!classroom && "lab" in result) {
+                        setInterruptedSave("");
+                        setStatus(result.lab.storage);
+                      }
                       onResume(result);
                       setItems(null);
                       setView("");

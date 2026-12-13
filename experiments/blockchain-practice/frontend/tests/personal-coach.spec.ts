@@ -1,0 +1,242 @@
+import type { Locator } from "@playwright/test";
+import { expect, test } from "./team-test";
+
+// A locator click can scroll past an obstruction. Inspect the pointer's actual
+// destination first, then use viewport coordinates for both mouse and touch.
+async function center(control: Locator) {
+  return control.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const x = Math.round(rect.left + rect.width / 2);
+    const y = Math.round(rect.top + rect.height / 2);
+    const hit = document.elementFromPoint(x, y);
+    return { x, y, clear: !!hit && element.contains(hit),
+      blocker: hit && !element.contains(hit) ? hit.tagName + "." + hit.className : "" };
+  });
+}
+
+for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as const) {
+  test.describe(`${width}×${height} ${touch ? "터치" : "마우스"}`, () => {
+    test.use({ viewport: { width, height }, isMobile: touch, hasTouch: touch });
+
+    test("학습 안내는 한 곳만 가리키며 사용자가 선택한 뒤에만 화면을 전환한다",
+      { tag: "@personal-beta" }, async ({ page }, info) => {
+        const guide = page.getByRole("region", { name: "학습 안내", exact: true });
+        const arrow = page.locator("[data-guide-arrow]");
+        const highlight = page.locator("[data-guide-target]");
+        const locate = guide.locator("[data-guide-locate]");
+        const activeTab = page.getByRole("navigation", { name: "실습 화면" }).locator('[aria-current="page"]');
+        const checkScreen = async (name: string) => {
+          await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+          await expect(activeTab).toContainText(name);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        };
+        const press = async (control: Locator) => {
+          await expect(control).toBeEnabled();
+          await expect.poll(() => center(control), { message: `가려진 조작 위치: ${control}` })
+            .toMatchObject({ clear: true });
+          const { x, y } = await center(control);
+          if (touch) await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+        };
+        const target = async (screen: string, action: string) => {
+          const control = action === "go" ? guide.locator("[data-guide-go]")
+            : page.locator(`#main [data-action="${action}"]`);
+          await expect(guide).toHaveCount(1);
+          if (action !== "go") await expect(guide).toHaveAttribute("data-guide-step", action);
+          await expect(control).toBeEnabled();
+          await expect.poll(async () => await locate.isVisible() || (await center(control)).clear)
+            .toBe(true);
+          if (await locate.isVisible()) {
+            await press(locate);
+            await expect(control).toBeFocused();
+          }
+          await expect(highlight).toHaveCount(1);
+          await expect(control).toHaveAttribute("data-guide-target");
+          await expect(arrow).toHaveCount(1);
+          await expect(arrow).toBeVisible();
+          await expect.poll(() => center(control), { message: `${screen} · ${action} 중앙 가림` })
+            .toMatchObject({ clear: true });
+          await checkScreen(screen);
+          return control;
+        };
+        const advance = async (screen: string, action = "go") => press(await target(screen, action));
+        const counts = async (received: number, included: number) => {
+          await expect(page.getByTestId("journey-received")).toHaveText(`거래 수신 ${received} / 3`);
+          await expect(page.getByTestId("journey-included")).toHaveText(`블록 포함 ${included} / 3`);
+        };
+        const forward = async (included: number) => {
+          const automatic = await target("노드·블록체인", "automatic");
+          await expect(automatic).not.toBeChecked();
+          await press(automatic);
+          await expect(automatic).toBeChecked();
+          await expect(page.getByRole("heading", { name: "전달 대기열 · 0", exact: true })).toBeVisible();
+          await counts(3, included);
+          // Observe the next guide action on this page before choosing it.
+          await advance("노드·블록체인");
+        };
+        const balances = async () => {
+          await expect(page.getByTestId("balance-0")).toHaveText("69코인");
+          await expect(page.getByTestId("balance-1")).toHaveText("30코인");
+        };
+
+        await page.goto("/advanced");
+        await page.getByLabel("실습 난이도", { exact: true }).selectOption("1");
+        const start = page.getByRole("button", { name: /예제 실습 시작/ });
+        await start.scrollIntoViewIfNeeded();
+        await press(start);
+        await advance("지갑·거래", "draft");
+        await target("지갑·거래", "sign");
+        await press(guide.getByRole("button", { name: "가이드 닫기", exact: true }));
+        await expect(arrow).toHaveCount(0);
+        await expect(highlight).toHaveCount(0);
+        await checkScreen("지갑·거래");
+        const reopen = page.getByRole("button", { name: "가이드 열기", exact: true });
+        await expect.poll(() => reopen.evaluate(button => {
+          const panel = button.parentElement!.getBoundingClientRect();
+          const rect = button.getBoundingClientRect();
+          return panel.width <= rect.width + 1 && panel.height <= rect.height + 1;
+        })).toBe(true);
+        await press(reopen);
+        await advance("지갑·거래", "sign");
+        await advance("지갑·거래", "submit");
+        await counts(1, 0);
+        await advance("지갑·거래", "review");
+        await advance("검증·Mempool");
+        await forward(0);
+
+        await page.getByLabel("계산 속도").selectOption("fast");
+        await advance("채굴", "mine");
+        await expect(page.locator(".race-card")).toHaveCount(3);
+        await advance("채굴", "race-start");
+        await counts(3, 1);
+        await advance("채굴");
+        await forward(3);
+        await balances();
+        await advance("지갑·거래");
+        await advance("변조 실험", "tamper");
+        await expect(page.getByTestId("tamper-change")).toContainText("30 → 999");
+        await expect(page.getByText("TRANSACTIONS_HASH", { exact: true })).toBeVisible();
+        await expect(guide).toHaveAttribute("data-guide-step", "tamper-result");
+        await expect(highlight).toHaveCount(0);
+        await expect(arrow).toHaveCount(0);
+        await checkScreen("변조 실험");
+        await page.screenshot({ path: info.outputPath("coach-result.png"), scale: "css" });
+
+        const wallet = page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /지갑·거래/ });
+        await wallet.scrollIntoViewIfNeeded();
+        await press(wallet);
+        await balances();
+        await counts(3, 3);
+      });
+  });
+}
+
+test.describe("여러 거래의 학습 안내", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
+  test("재연결 후에도 두 번째 송금의 노드·안내와 변조할 블록을 유지한다",
+    { tag: "@personal-beta" }, async ({ page, context }) => {
+      const guide = page.getByRole("region", { name: "학습 안내", exact: true });
+      const action = (name: string) => page.locator(`[data-action="${name}"]`);
+      const selected = page.getByRole("combobox", { name: "관찰 거래" });
+      const step = (name: string) => expect(guide).toHaveAttribute("data-guide-step", name);
+      const go = async (name: string) => {
+        await step(name);
+        await guide.locator("[data-guide-go]").click();
+      };
+      const sign = async () => {
+        await step("draft");
+        await action("draft").click();
+        await step("sign");
+        await action("sign").click();
+        await step("submit");
+        await expect(selected).not.toHaveValue("");
+        return selected.inputValue();
+      };
+      const reconnect = async (name: "submit" | "mine", id: string) => {
+        await step(name);
+        const banner = page.getByTestId("server-connection");
+        await context.setOffline(true);
+        try {
+          await expect(banner).toContainText("인터넷 연결 확인");
+          await expect(action(name)).toBeDisabled();
+          await expect(selected).toHaveValue(id);
+        } finally {
+          await context.setOffline(false);
+        }
+        await expect(banner).toHaveCount(0);
+        await expect(action("node")).toHaveValue("C");
+        await expect(selected).toHaveValue(id);
+        await step(name);
+        await expect(action(name)).toBeEnabled();
+      };
+      const relay = async () => {
+        await go("automatic");
+        await action("automatic").check();
+        await expect(page.getByRole("heading", { name: "전달 대기열 · 0", exact: true })).toBeVisible();
+      };
+      const settle = async (id: string, block: 1 | 2) => {
+        await step("review");
+        await action("review").click();
+        // Automatic propagation remains on after block #1 until the next race.
+        if (block === 1) await relay();
+        await go("mine");
+        if (block === 2) await reconnect("mine", id);
+        await page.getByLabel("계산 속도").selectOption("fast");
+        await action("mine").click();
+        await step("race-start");
+        await action("race-start").click();
+        await relay();
+        await go("balances");
+        await step("tamper");
+        await expect(selected).toHaveValue(id);
+        await expect(page.getByTestId("journey-included")).toHaveText("블록 포함 3 / 3");
+      };
+
+      await page.goto("/advanced");
+      await page.getByLabel("실습 난이도", { exact: true }).selectOption("1");
+      await page.getByRole("button", { name: /예제 실습 시작/ }).click();
+      await action("add-wallet").click();
+      await expect(page.getByTestId("balance-2")).toHaveText("0코인");
+      await action("node").selectOption("B");
+      await action("draft").evaluate(el => el.scrollIntoView({block: "center", behavior: "instant"}));
+      await expect(action("draft")).toHaveAttribute("data-guide-target", "draft");
+      const first = await sign();
+      await action("submit").click();
+      await settle(first, 1);
+      await expect(page.getByTestId("balance-0")).toHaveText("69코인");
+
+      await action("node").selectOption("C");
+      await expect(selected).toHaveValue(first);
+      await action("receiver").selectOption({ index: 2 });
+      await action("amount").fill("10");
+      const second = await sign();
+      expect(second).not.toBe(first);
+      await reconnect("submit", second);
+      await action("submit").click();
+      await step("review");
+      await selected.selectOption(first);
+      await step("tamper");
+      await selected.selectOption(second);
+      await settle(second, 2);
+      await go("tamper");
+      await expect(page.getByLabel("변조할 블록")).toHaveValue("2");
+      const amount = action("tamper-amount");
+      await amount.fill("");
+      await step("tamper-amount");
+      await expect(action("tamper")).toBeDisabled();
+      await expect(amount).toBeEditable();
+      await expect(amount).toHaveAttribute("data-guide-target", "tamper-amount");
+      await expect.poll(() => center(amount)).toMatchObject({ clear: true });
+      await amount.fill("999");
+      await step("tamper");
+      await action("tamper").click();
+      await step("tamper-result");
+      await expect(page.getByTestId("tamper-change")).toContainText("10 → 999");
+      await page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /지갑·거래/ }).click();
+      await expect(selected).toHaveValue(second);
+      await expect(page.getByTestId("balance-0")).toHaveText("58코인");
+      await expect(page.getByTestId("balance-1")).toHaveText("30코인");
+      await expect(page.getByTestId("balance-2")).toHaveText("10코인");
+    });
+});

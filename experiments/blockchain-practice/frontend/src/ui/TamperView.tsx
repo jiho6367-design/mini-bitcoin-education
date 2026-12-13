@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   LabSnapshot,
   NodeId,
@@ -15,18 +15,27 @@ export function TamperView({
   nodeId,
   actions,
   reportError,
+  onResult,
+  onInvalidAmount,
+  selectedTransaction,
 }: {
   lab: LabSnapshot;
   nodeId: NodeId;
   actions: LabActions;
   reportError: (error: unknown) => void;
+  onResult: (result: string) => void;
+  onInvalidAmount: (invalid: boolean) => void;
+  selectedTransaction: string;
 }) {
   // 백엔드가 체인의 복사본을 바꿔 검사한 결과와, 그때 적용한 변경 내용
   const [copy, setCopy] = useState<{
     applied: TamperRequest;
     report: TamperReport;
   } | null>(null);
-  const [height, setHeight] = useState(1);
+  const chain = lab.nodes[nodeId].chain;
+  const [height, setHeight] = useState(() =>
+    chain.find(b => b.transactions.some(tx => tx.id === selectedTransaction))?.height ?? 1,
+  );
   const [amount, setAmount] = useState("999");
   const [mode, setMode] = useState<TamperMode>("transaction");
   const latest = useRef(0);
@@ -37,10 +46,31 @@ export function TamperView({
     },
     [],
   );
-  const chain = lab.nodes[nodeId].chain;
   const h = Math.min(height, chain.length - 1);
   const original = chain[h];
   const altered = copy?.report.altered;
+  const firstTransfer = (block: typeof original) =>
+    block.transactions.find(tx => !tx.kind || tx.kind === "regular") ?? block.transactions[0];
+  const output = (block: typeof original) => firstTransfer(block).outputs[0].amount;
+  const invalid = chain.length > 1 && mode === "transaction" && (
+    !Number.isSafeInteger(Number(amount)) || Number(amount) <= 0 || Number(amount) === output(original)
+  );
+  useLayoutEffect(() => {
+    onInvalidAmount(invalid);
+    return () => onInvalidAmount(false);
+  }, [invalid, onInvalidAmount]);
+  const originalValue = copy?.applied.mode === "header" ? original.timestamp
+    : copy ? output(original) : undefined;
+  const changedValue = altered && (copy?.applied.mode === "header" ? altered.timestamp : output(altered));
+  useLayoutEffect(() => {
+    if (!copy || !altered) return;
+    const failure = copy.report.checks.find(check => !check.ok);
+    const field = copy.applied.mode === "header" ? "시각" : "금액";
+    const reason = failure ? `검사 목록에서 ‘${failure.label}’이 실패했어요. 원본은 그대로예요.`
+      : copy.report.chainValidation.message;
+    onResult(`블록 #${copy.applied.height} 복사본의 ${field} ${originalValue} → ${changedValue}. ${reason}`);
+    return () => onResult("");
+  }, [copy, altered, originalValue, changedValue, onResult]);
   async function inspect(applied: TamperRequest) {
     const token = ++latest.current;
     try {
@@ -108,6 +138,8 @@ export function TamperView({
                 <label>
                   변경 금액
                   <input
+                    data-action="tamper-amount"
+                    inputMode="numeric"
                     type="number"
                     min="1"
                     step="1"
@@ -120,21 +152,19 @@ export function TamperView({
                 </label>
               )}
             </div>
+            {mode === "transaction" && (
+              <p className="muted">
+                블록 #{h}의 {firstTransfer(original).kind === "coinbase" ? "보상" : "첫 일반 거래"} 금액 {output(original)}코인을 복사본에서 변경합니다.
+                {selectedTransaction && !original.transactions.some(tx => tx.id === selectedTransaction)
+                  ? " 관찰 중인 거래는 이 블록에 없습니다."
+                  : selectedTransaction && firstTransfer(original).id !== selectedTransaction
+                    ? " 관찰 중인 거래와 이 블록의 첫 거래가 다릅니다." : ""}
+              </p>
+            )}
             <div className="actions">
               <button
                 data-action="tamper"
-                disabled={
-                  interaction.busy ||
-                  (mode === "transaction" &&
-                    (!Number.isSafeInteger(Number(amount)) ||
-                      Number(amount) <= 0 ||
-                      Number(amount) ===
-                        (
-                          original.transactions.find(
-                            (t) => !t.kind || t.kind === "regular",
-                          ) ?? original.transactions[0]
-                        ).outputs[0].amount))
-                }
+                disabled={interaction.busy || invalid}
                 onClick={() =>
                   interaction.run("변조·검증", () =>
                     inspect({
@@ -175,15 +205,7 @@ export function TamperView({
               <div className="result good">✓ 원본 검증 통과</div>
               <p>
                 첫 출력 금액{" "}
-                <b>
-                  {
-                    (
-                      original.transactions.find(
-                        (t) => !t.kind || t.kind === "regular",
-                      ) ?? original.transactions[0]
-                    ).outputs[0].amount
-                  }
-                </b>{" "}
+                <b>{output(original)}</b>{" "}
                 코인
               </p>
               <p className="label">블록 해시</p>
@@ -196,15 +218,7 @@ export function TamperView({
                 <>
                   <p>
                     첫 출력 금액{" "}
-                    <b>
-                      {
-                        (
-                          altered.transactions.find(
-                            (t) => !t.kind || t.kind === "regular",
-                          ) ?? altered.transactions[0]
-                        ).outputs[0].amount
-                      }
-                    </b>{" "}
+                    <b>{output(altered)}</b>{" "}
                     코인
                   </p>
                   <p className="label">저장된 블록 해시</p>
@@ -222,29 +236,13 @@ export function TamperView({
           </div>
           {copy && altered && (
             <Panel title="어떤 관계가 깨졌을까요?" className="change-flash">
-              <div className="change-comparison" data-testid="tamper-change">
+              <div className="change-comparison" data-testid="tamper-change" data-action="tamper-result" tabIndex={-1}>
                 <strong>
                   {copy.applied.mode === "transaction"
                     ? "송금액 변경"
                     : "블록 시각 변경"}
                 </strong>
-                <p>
-                  {copy.applied.mode === "transaction"
-                    ? (
-                        original.transactions.find(
-                          (t) => !t.kind || t.kind === "regular",
-                        ) ?? original.transactions[0]
-                      ).outputs[0].amount
-                    : original.timestamp}{" "}
-                  →{" "}
-                  {copy.applied.mode === "transaction"
-                    ? (
-                        altered.transactions.find(
-                          (t) => !t.kind || t.kind === "regular",
-                        ) ?? altered.transactions[0]
-                      ).outputs[0].amount
-                    : altered.timestamp}
-                </p>
+                <p>{originalValue} → {changedValue}</p>
                 <p>
                   {copy.applied.mode === "transaction"
                     ? "서명했던 금액과 달라졌습니다 아래 서명·거래 ID·거래 목록 검사 결과를 함께 확인하세요"

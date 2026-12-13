@@ -1,0 +1,132 @@
+.practice-coach {
+  position: fixed;
+  z-index: 80;
+  width: 304px;
+  max-width: calc(100vw - 20px);
+  border: 1px solid var(--selected-border);
+  border-top: 3px solid var(--accent);
+  border-radius: 15px;
+  padding: 12px 16px 16px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 8px 30px var(--shadow), 0 2px 6px var(--shadow);
+  font-size: 14px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 721px) and (min-height: 541px) {
+  /* Leave room for the first hint below the two launch choices. */
+  body:has(.practice-coach:not(.folded)) .integrated-entry .integrated-intro {
+    padding-bottom: 166px;
+  }
+}
+.practice-coach.folded {
+  width: auto;
+  padding: 0;
+  border: 0;
+  bottom: 16px;
+  right: 16px;
+  border-radius: 10px;
+}
+.coach-title { display: flex; align-items: center; gap: 9px; line-height: 1.4; }
+.coach-title strong { font-size: 15px; flex: 1; }
+.coach-badge {
+  display: grid;
+  place-content: center;
+  min-width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--selected-bg);
+  font-size: 12px;
+  font-weight: 800;
+}
+.practice-coach .coach-close {
+  padding: 5px;
+  min-width: 40px;
+  min-height: 36px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 13px;
+}
+.practice-coach .coach-close:hover { color: var(--text); background: var(--selected-bg); }
+.practice-coach p { margin: 7px 0 0; line-height: 1.55; }
+.practice-coach :is([data-guide-go],[data-guide-locate]) {
+  margin: 13px 0 3px;
+  min-height: 40px;
+  padding: 8px 13px;
+}
+.practice-coach [data-guide-go] { margin-left: 28px; width: calc(100% - 30px); }
+.practice-coach [data-guide-locate] { margin-left: 28px; width: calc(100% - 30px); }
+[data-guide-target]:not(:disabled) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.coach-arrow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  color: var(--accent);
+  background: var(--surface);
+  border-radius: 100%;
+}
+.coach-arrow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.25px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body:has(.practice-coach:not(.folded)) .integrated-app .action-hint { display: none; }
+@media (max-width: 720px), (pointer: coarse) and (max-height: 540px) {
+  /* Keep controls in a scrolling area above the guide, including landscape. */
+  .integrated-app {
+    min-height: 0;
+    height: var(--guide-room, 100dvh);
+    position: relative;
+    overflow-anchor: none;
+    overflow-y: auto;
+    scroll-padding-block: 12px;
+  }
+  .integrated-app .sidebar { max-height: var(--guide-room, 100dvh); overflow-y: auto; }
+  .practice-coach:not(.folded) {
+    width: 100%;
+    max-width: none;
+    left: 0;
+    bottom: 0;
+    padding: 6px 14px max(12px, env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    font-size: 13px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .coach-title strong { font-size: 14px; }
+  .practice-coach p { margin-top: 2px; line-height: 1.45; }
+  .practice-coach .coach-close { min-width: 44px; min-height: 42px; }
+  .practice-coach :is([data-guide-go], [data-guide-locate]) {
+    margin-top: 9px;
+    padding-block: 6px;
+    min-height: 41px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) and (min-width: 520px) {
+  .practice-coach:not(.folded) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 10px;
+    padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+  }
+  .practice-coach p { grid-column: 1; }
+  .practice-coach :is([data-guide-go], [data-guide-locate]) {
+    grid-area: 1 / 2 / 3;
+    width: auto;
+    max-width: 170px;
+    align-self: center;
+  }
+}

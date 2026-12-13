@@ -15,7 +15,9 @@ import {
   transactionPresence,
 } from "./learningInsights";
 import { TransactionTrace } from "./TransactionTrace";
-import { LearningGuide } from "./LearningGuide";
+import { practiceStep } from "./practiceStep";
+
+const form = { walletCount: 2, tamperResult: false, composer: { sender: "", receiver: "", amount: "30", fee: "1" } };
 
 const data = scenarios.learning as unknown as {
   draft: DraftResult;
@@ -48,31 +50,33 @@ describe("실제 거래 기준 학습 안내", () => {
       mode: "fast" as const,
       samples: [],
     };
-    const partial = renderToStaticMarkup(
-      createElement(LearningGuide, {
-        page: 1,
-        lab: data.minedAtA,
-        lesson,
-        mining,
-        nodeId: "A",
-        navigate: () => {},
-      }),
-    );
-    expect(partial).toContain("일부 노드에 블록이 반영됐습니다");
-    expect(partial).not.toContain("대기 상태 살펴보기");
-    const next = renderToStaticMarkup(
-      createElement(LearningGuide, {
-        page: 3,
-        lab: data.delivered,
-        lesson: { ...data.secondDraft, origin: "A", phase: "draft" },
-        mining,
-        nodeId: "A",
-        navigate: () => {},
-      }),
-    );
-    expect(next).not.toContain("블록을 찾았습니다");
-    expect(next).toContain("조작 위치로 이동");
+    const shared = { ...form, mining, nodeId: "A" as const, automatic: false, guided: true };
+    const partial = practiceStep({ ...shared, page: 1, lab: data.minedAtA, lesson });
+    expect(partial.page).toBe(4);
+    expect(partial.button).not.toContain("대기 상태 살펴보기");
+    const next = practiceStep({
+      ...shared, page: 3, lab: data.delivered,
+      lesson: { ...data.secondDraft, origin: "A", phase: "draft" },
+    });
+    expect(next.text).not.toContain("블록을 찾았습니다");
+    expect(next).toMatchObject({ page: 1, target: "sign" });
   });
+  it("안내 실습에서 거래가 한 노드에만 있으면 채굴 화면에서도 먼저 전달 경로를 가리킨다", () => {
+    const mining = {
+      status: "idle" as const, attempts: 0, elapsedMs: 0, observationMs: 0,
+      mode: "fast" as const, samples: [],
+    };
+    const context = { ...form, lab: data.submitted, mining, lesson, nodeId: "A" as const, automatic: false, guided: true };
+    for (const page of [2, 3]) {
+      expect(practiceStep({ ...context, page })).toMatchObject({ page: 4, button: "거래 전달 살펴보기" });
+    }
+    expect(practiceStep({ ...context, page: 4 })).toMatchObject({ target: "automatic" });
+    expect(practiceStep({ ...context, page: 3, guided: false })).toMatchObject({ page: 3, target: "mine" });
+    expect(practiceStep({ ...context, page: 4, lab: data.delivered })).toMatchObject({ page: 1, target: "balances" });
+    const noDelivery = { ...data.minedAtA, queue: [] };
+    expect(practiceStep({ ...context, page: 4, lab: noDelivery })).toMatchObject({ page: 4, target: "chains" });
+  });
+
   it("Mempool, 채굴 노드와 미수신 노드, 전체 포함을 구분한다", () => {
     expect(transactionPresence(data.submitted, lesson, "A").state).toBe(
       "pending",

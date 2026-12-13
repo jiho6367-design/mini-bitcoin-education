@@ -30,20 +30,39 @@ test("학습 안내는 실행 없이 조작 위치로 이동하고 실제 잔액
 }, info) => {
   await start(page);
   const guide = page.getByRole("region", { name: "학습 안내" });
-  await guide.getByRole("button").click();
-  await expect(
-    page.getByRole("button", { name: "1. 거래 작성", exact: true }),
-  ).toBeFocused();
+  const draft = page.getByRole("button", { name: "1. 거래 작성", exact: true });
+  const locate = guide.locator("[data-guide-locate]");
+  await expect(guide).toHaveAttribute("data-guide-step", "draft");
+  // Put the target off screen so the conditional shortcut is exercised via the keyboard.
+  await page.evaluate(() => {
+    document.querySelector(".integrated-app")?.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
+  await expect(draft).not.toBeInViewport();
+  await expect(locate).toBeVisible();
+  await locate.focus();
+  await page.keyboard.press("Enter");
+  await expect(draft).toBeFocused();
+  await expect(draft).toBeInViewport({ ratio: 0.99 });
+  await expect(draft).toHaveAttribute("data-guide-target");
+  await expect(locate).toBeHidden();
   await expect(page.getByTestId("utxo-totals")).toHaveCount(0);
   await send(page);
   await page.screenshot({
     path: info.outputPath("2.2-wallet.png"),
     fullPage: true,
   });
-  await guide.getByRole("button", { name: "대기 상태 살펴보기" }).click();
+  await expect(guide).toHaveAttribute("data-guide-step", "review");
+  const review = page.locator('button[data-action="review"]');
+  await expect(guide.locator("[data-guide-go]")).toHaveCount(0);
+  await review.scrollIntoViewIfNeeded();
+  await expect(review).toHaveAttribute("data-guide-target", "review");
+  await review.click();
   await expect(page.getByTestId("presence-A")).toContainText("Mempool 대기");
   await expect(page.getByTestId("presence-B")).toContainText("미수신");
-  await guide.getByRole("button", { name: "채굴 준비 살펴보기" }).click();
+  await expect(guide.locator("[data-guide-go]")).toBeEnabled();
+  // Deliberately take the single-miner path before B and C receive the transaction.
+  await page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /채굴/ }).click();
   await page
     .getByText("한 채굴자의 계산 자세히 실험하기", { exact: true })
     .click();
@@ -62,9 +81,13 @@ test("학습 안내는 실행 없이 조작 위치로 이동하고 실제 잔액
     path: info.outputPath("2.2-network.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "변조 실험으로 이동", exact: true })
-    .click();
+  await guide.locator("[data-guide-go]").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("지갑·거래");
+  await expect(page.getByTestId("balance-0")).toHaveText("69코인");
+  await expect(page.getByTestId("balance-1")).toHaveText("30코인");
+  await expect(page.getByRole("button", { name: "변조 실험으로 이동", exact: true })).toHaveCount(1);
+  await guide.locator("[data-guide-go]").click();
+  await expect(guide).toHaveAttribute("data-guide-step", "tamper");
   await page
     .getByRole("button", { name: "복사본 변조·검증", exact: true })
     .click();
@@ -72,6 +95,8 @@ test("학습 안내는 실행 없이 조작 위치로 이동하고 실제 잔액
   await expect(page.getByTestId("tamper-change")).toContainText(
     "서명했던 금액과 달라졌습니다",
   );
+  await expect(guide).toHaveAttribute("data-guide-step", "tamper-result");
+  await expect(page.locator("[data-guide-target], [data-guide-arrow]")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("2.2-tamper.png"),
     fullPage: true,
