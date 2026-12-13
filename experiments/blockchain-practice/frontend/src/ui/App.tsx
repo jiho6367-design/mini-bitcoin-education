@@ -149,6 +149,13 @@ export function App({ connected = true }: { connected?: boolean }) {
     setNodeId("A");
     setResetPrompt(false);
   }
+  const coach = guideAvailable && (
+    <PracticeCoach
+      key={`${lab?.sessionId}-${nodeId}-${controller.observationVersion}-${manualInputs?.join(",")}`}
+      page={page} step={step} open={guideOpen}
+      setOpen={setGuideOpen} onGo={() => navigate(step.page, step.target)} />
+  );
+  const readingReport = guideOpen && page === 5 && step.target === "tamper-result";
   return (
     <div className={`app-shell integrated-app ${entering ? "integrated-entry" : ""} ${page === 4 ? "network-page" : ""}`}>
       <a className="skip-link" href="#main">
@@ -497,6 +504,7 @@ export function App({ connected = true }: { connected?: boolean }) {
           )}
           {lab && page === 5 && (
             <TamperView
+              resultGuide={readingReport ? coach : null}
               selectedTransaction={lesson ? lessonId(lesson) : ""}
               onResult={setTamperMessage}
               onInvalidAmount={setInvalidTamper}
@@ -514,12 +522,7 @@ export function App({ connected = true }: { connected?: boolean }) {
           </footer>
         </main>
       </div>
-      {guideAvailable && (
-        <PracticeCoach
-          key={`${lab?.sessionId}-${nodeId}-${controller.observationVersion}-${manualInputs?.join(",")}`}
-          page={page} step={step} open={guideOpen}
-          setOpen={setGuideOpen} onGo={() => navigate(step.page, step.target)} />
-      )}
+      {!readingReport && coach}
     </div>
   );
 }

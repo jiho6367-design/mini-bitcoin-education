@@ -54,7 +54,9 @@ PC에서 같은 모의 거래를 채굴 전후로 관찰했다. 첫 그림에서
 
 최신 가이드 빌드에서 Chrome·Edge·WebKit 세 환경의 가이드 관련 브라우저 검사 18건과 저장·복구 검사 2건이 통과했다. 프런트엔드 단위 검사 186건, 타입 검사, 린트, 빌드도 통과했다. PC Chrome에서는 직접 시작 후 서명 전 변조 탭을 선택하고, 안내를 닫은 채 거래를 제출한 다음 다시 열면 현재 단계인 승인 결과 확인을 가리켰다.
 
-[PC 시작](screenshots/personal-guide-pc.png) · [320px 시작](screenshots/personal-guide-mobile.png) · [가로 회전](screenshots/personal-guide-rotation.png) · [거래만 수신](screenshots/personal-guide-pending.png) · [블록까지 수신](screenshots/personal-guide-included.png) · [변조 결과](screenshots/personal-guide-tamper.png)
+[PC 시작](screenshots/personal-guide-pc.png) · [320px 시작](screenshots/personal-guide-mobile.png) · [가로 회전](screenshots/personal-guide-rotation.png) · [거래만 수신](screenshots/personal-guide-pending.png) · [블록까지 수신](screenshots/personal-guide-included.png) · [PC 변조 결과](screenshots/personal-guide-tamper-pc.png) · [모바일 변조 결과](screenshots/personal-guide-tamper.png)
+
+PC 변조 결과 화면에서는 안내가 거래 전자서명 검사 결과를 가리지 않도록 변경값 옆에 안내를 배치한다. 한 줄에 들어가지 않으면 검사 목록 위에 안내를 둔다. 가로 1440·1024·760px에서 변경값과 각 검사 항목의 위치를 안내 영역과 대조한다.
 
 세 번째 지갑을 추가하고 관찰 노드를 B에서 C로 바꿔 두 번 송금했다. 연결 복구 후에도 선택한 거래와 지갑 상태가 유지됐다. 두 번째 거래를 선택하면 그 거래가 들어 있는 블록 #2가 먼저 표시되고, 복사본의 10코인을 999코인으로 바꿔도 원본 잔액은 58·30·10코인으로 유지됐다. 변조 금액을 비우면 금액 입력칸을 안내한다. 같은 블록에 여러 일반 거래가 포함돼 있으면 첫 일반 거래를 변경하는 기존 규칙을 화면에 명시했다.
 

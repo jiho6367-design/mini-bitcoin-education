@@ -68,6 +68,7 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
   const moving = step.page !== page;
   const targetName = step.target ?? "";
   const result = step.kind === "result" && !moving;
+  const inReport = open && result && targetName === "tamper-result";
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -99,6 +100,9 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
       const height = viewport?.height ?? innerHeight;
       const bottom = top + height;
       const width = document.documentElement.clientWidth;
+      // Desktop result guidance shares a row with the change, above the
+      // diagnostics. Never float over the very checks the learner needs.
+      card.toggleAttribute("data-guide-inline", inReport && !mobile.matches);
       if (mobile.matches) {
         card.style.removeProperty("top");
         card.style.removeProperty("left");
@@ -109,7 +113,7 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
         shell.style.removeProperty("--guide-room");
         card.style.removeProperty("max-height");
         card.style.removeProperty("bottom");
-        if (open) placeBeside(card, anchor, width, bottom);
+        if (open && !inReport) placeBeside(card, anchor, width, bottom);
         else {
           card.style.removeProperty("left");
           card.style.removeProperty("top");
@@ -120,7 +124,7 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
       const limit = mobile.matches && !moving ? shell.getBoundingClientRect().bottom : bottom;
       const visible = box.width > 0 && box.height > 0 && box.top >= top - 1 &&
         Math.min(box.bottom, box.top + (result ? 80 : box.height)) <= limit + 1;
-      if (locate) locate.hidden = visible || target.matches(":disabled");
+      if (locate) locate.hidden = visible || (inReport && !mobile.matches) || target.matches(":disabled");
       if (!arrow) return;
       const active = visible && target.matches("button:enabled,select:enabled,input:enabled") ? target
         : locate && !locate.hidden ? locate : null;
@@ -230,9 +234,9 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
       viewport?.removeEventListener("scroll", schedule);
       shell.style.removeProperty("--guide-room");
     };
-  }, [page, moving, targetName, result, open]);
+  }, [page, moving, targetName, result, open, inReport]);
 
-  return createPortal(
+  const coach = (
     <aside ref={cardRef} className={open ? "practice-coach" : "practice-coach folded"}
       role={open ? "region" : undefined} aria-label={open ? "학습 안내" : undefined}
       data-guide-step={open ? targetName : undefined}>
@@ -259,5 +263,6 @@ export function PracticeCoach({ page, step, open, setOpen, onGo }: {
           <svg viewBox="0 0 22 22"><path d="M3 11h15m-7-7 7 7-7 7" /></svg>
         </span>}
       </>}
-    </aside>, document.body);
+    </aside>);
+  return inReport ? coach : createPortal(coach, document.body);
 }

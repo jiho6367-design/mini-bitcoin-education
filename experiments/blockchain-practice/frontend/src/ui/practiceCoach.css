@@ -28,6 +28,24 @@
   right: 16px;
   border-radius: 10px;
 }
+.tamper-report:has(> [data-guide-inline]) {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  align-items: flex-start;
+}
+.tamper-report:has(> [data-guide-inline]) > :is(h2, ul, p) { flex-basis: 100%; }
+.tamper-report:has(> [data-guide-inline]) > .change-comparison {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.practice-coach[data-guide-inline] {
+  position: static;
+  flex: 1 1 304px;
+  margin: 18px 0;
+  box-shadow: none;
+}
 .coach-title { display: flex; align-items: center; gap: 9px; line-height: 1.4; }
 .coach-title strong { font-size: 15px; flex: 1; }
 .coach-badge {

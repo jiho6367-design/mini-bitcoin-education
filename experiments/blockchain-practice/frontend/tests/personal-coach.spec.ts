@@ -120,7 +120,27 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         await expect(highlight).toHaveCount(0);
         await expect(arrow).toHaveCount(0);
         await checkScreen("변조 실험");
+        // A visible check can still be underneath a floating guide. Compare
+        // the actual rectangles for the changed amount and all five checks.
+        const unobstructed = async () => {
+          const panel = await guide.boundingBox();
+          if (!panel) return false;
+          return page.locator('[data-testid="tamper-change"], .diagnostics li').evaluateAll(
+            (items, g) => items.length > 1 && items.every(item => {
+              const r = item.getBoundingClientRect();
+              return r.bottom <= g.y || r.top >= g.y + g.height ||
+                r.right <= g.x || r.left >= g.x + g.width;
+            }), panel);
+        };
+        if (!touch) await expect.poll(unobstructed, { timeout: 2500 }).toBe(true);
         await page.screenshot({ path: info.outputPath("coach-result.png"), scale: "css" });
+        if (!touch) {
+          for (const [w, h] of [[1024, 768], [760, 640], [width, height]]) {
+            await page.setViewportSize({ width: w, height: h });
+            await expect.poll(unobstructed).toBe(true);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(w);
+          }
+        }
 
         const wallet = page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /지갑·거래/ });
         await wallet.scrollIntoViewIfNeeded();

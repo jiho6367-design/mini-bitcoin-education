@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   LabSnapshot,
   NodeId,
@@ -11,6 +11,7 @@ import { useInteraction } from "./useInteraction";
 import type { LabActions } from "./useLab";
 
 export function TamperView({
+  resultGuide,
   lab,
   nodeId,
   actions,
@@ -19,6 +20,7 @@ export function TamperView({
   onInvalidAmount,
   selectedTransaction,
 }: {
+  resultGuide: ReactNode;
   lab: LabSnapshot;
   nodeId: NodeId;
   actions: LabActions;
@@ -235,7 +237,7 @@ export function TamperView({
             </Panel>
           </div>
           {copy && altered && (
-            <Panel title="어떤 관계가 깨졌을까요?" className="change-flash">
+            <Panel title="어떤 관계가 깨졌을까요?" className="change-flash tamper-report">
               <div className="change-comparison" data-testid="tamper-change" data-action="tamper-result" tabIndex={-1}>
                 <strong>
                   {copy.applied.mode === "transaction"
@@ -254,6 +256,7 @@ export function TamperView({
                     : "원래 해시를 남겨 둔 채 데이터만 바꾼 결과입니다"}
                 </p>
               </div>
+              {resultGuide}
               <ul className="diagnostics">
                 {copy.report.checks.map(({ label, ok }) => (
                   <li key={label} className={ok ? "good-text" : "bad-text"}>
