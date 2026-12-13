@@ -4,6 +4,8 @@ import { useTheme } from "../ui/useTheme";
 import type { ThemePreference } from "../theme";
 import { proofHash, validateSettings, type HashcashMode, type HashcashWorkerResponse, type Receipt } from "./core";
 import { addHistory, HISTORY_KEY, NAME_KEY, parseHistory, type HistoryRecord } from "./history";
+import { NonceTiming, NonceViews } from "./NonceTiming";
+import { expectedTime, explainAttempts, hashRate } from "./timing";
 import "./hashcash.css";
 
 type Settings = { message: string; difficulty: number; startNonce: string };
@@ -25,6 +27,10 @@ type Search = {
   initializing: boolean;
   winnerBackend?: "cpu" | "gpu";
   nativeJobId?: string;
+  readyMs?: number;
+  proofMs?: number;
+  proofVerified?: boolean;
+  cleanupWarning?: boolean;
 };
 function stopNative(search: Search | null) {
   if (!search?.nativeJobId || search.status !== "running") return;
@@ -106,6 +112,8 @@ export function HashcashApp() {
   const [recording, setRecording] = useState(false);
   const assessmentId = new URLSearchParams(location.search).get("assessment") ?? "";
   const linkedAssessment = /^[a-f0-9]{32}$/.test(assessmentId);
+  const params = new URLSearchParams(location.search);
+  const general = !params.has("assessment") && !params.has("assessmentRound");
   const assessmentRound = new URLSearchParams(location.search).get("assessmentRound") ?? "";
   const returnTo = linkedAssessment && /^[a-zA-Z0-9_-]{8,64}$/.test(assessmentRound)
     ? "/assessment/join/" + encodeURIComponent(assessmentRound) : undefined;
@@ -119,6 +127,7 @@ export function HashcashApp() {
   const historyRef = useRef(history);
   const searchRef = useRef(search);
   const active = search?.status === "running";
+  const settling = general && active && search?.proofVerified === true;
   const needsAssessmentMessage = linkedAssessment && message !== assessmentMessage;
   const wrongAssessmentMessage = needsAssessmentMessage && Boolean(message);
   const invalidTarget = linkedAssessment && !assessmentTargets.includes(difficulty);
@@ -163,6 +172,8 @@ export function HashcashApp() {
     if (!walkthrough) return;
     const remaining = assessmentTargets.filter(d => !["verified", "sent", "pending"].includes(progress[d] ?? ""));
     const set = (step: GuideStep) => walkthrough.update(step);
+    if (settling) return set({key:"settling", selector:".nonce-proof", result:true,
+      text:"정답을 찾았어요. 이미 시작한 계산까지 합치면 최종 횟수가 나옵니다."});
     if (active) return set({key:"running", selector:".nonce-metrics", result:true,
       text:"계산한 횟수와 경과 시간이 바뀌는 곳을 보세요."});
     if (linkedAssessment && assessmentTargets.every(d => progress[d] === "verified"))
@@ -204,7 +215,7 @@ export function HashcashApp() {
         : search?.status === "stopped" ? "탐색을 멈췄어요. 조건을 확인한 뒤 다시 시작할 수 있어요."
         : linkedAssessment ? `선택한 난이도: ${difficulty}. ‘탐색 시작’을 누르세요.`
           : "‘탐색 시작’을 누르고 계산 화면을 관찰하세요."});
-  }, [walkthrough, linkedAssessment, returnTo, active, search, message, startNonce, difficulty, progress, recording, assessmentStatus, error, optionsOpen]);
+  }, [walkthrough, linkedAssessment, returnTo, active, settling, search, message, startNonce, difficulty, progress, recording, assessmentStatus, error, optionsOpen]);
 
   useEffect(() => () => {
     currentRun.current = "";
@@ -253,6 +264,8 @@ export function HashcashApp() {
       hash: result.hash,
       checked: result.checked,
       elapsedMs: result.elapsedMs,
+      readyMs: result.readyMs,
+      proofMs: result.proofMs,
       requestedMode: result.requestedMode,
       backend: result.backend,
       deviceLabel: result.deviceLabel,
@@ -394,6 +407,8 @@ export function HashcashApp() {
           ...currentSearch,
           status: update.type === "progress" ? "running" : update.type,
           checked: update.checked, nonce: update.nonce, hash: update.hash, elapsedMs: update.elapsedMs,
+          readyMs: update.readyMs, proofMs: update.proofMs, proofVerified: update.proofVerified,
+          cleanupWarning: update.cleanupWarning,
           backend: update.backend ?? currentSearch.backend,
           deviceLabel: update.deviceLabel ?? currentSearch.deviceLabel,
           reason: update.reason ?? currentSearch.reason,
@@ -424,7 +439,7 @@ export function HashcashApp() {
         setSearch((previous) => previous?.id === id ? { ...previous, status: "error" } : previous);
         setError("브라우저에서 계산을 시작하지 못했습니다 최신 브라우저에서 다시 시도해 주세요");
       };
-      nextWorker.postMessage({ type: "start", runId: id, settings, mode, ticket });
+      nextWorker.postMessage({ type: "start", runId: id, settings, mode, ticket, preview: general });
     } catch {
       worker.current?.terminate();
       worker.current = null;
@@ -493,8 +508,11 @@ export function HashcashApp() {
       {returnTo && <div ref={returnHost} className="guide-return-host" />}
       <main id="nonce-main" tabIndex={-1}>
         <section className="nonce-intro" aria-labelledby="nonce-title">
-          <h1 id="nonce-title">넌스 찾기</h1>
-          <p>메시지 뒤에 붙일 숫자, 넌스(Nonce)를 찾습니다 해시가 정한 개수의 0으로 시작하면 성공입니다</p>
+          <div className="nonce-title-row">
+            <h1 id="nonce-title">넌스 찾기</h1>
+            {general && <NonceViews />}
+          </div>
+          <p>메시지 뒤에 붙일 숫자를 ‘넌스’라고 합니다. 해시 앞에 목표 개수만큼 0이 나오면 성공입니다.</p>
           {linkedAssessment && <p>평가 화면에서 연 실습입니다. 지정한 조건에서 찾은 결과를 평가 탭으로 보냅니다.</p>}
           {linkedAssessment && <p id="nonce-progress" role="status">
             {assessmentTargets.map(d => <span key={d} data-verdict={progress[d] ?? "empty"}>
@@ -543,11 +561,15 @@ export function HashcashApp() {
               </div>
               {error && <p className="nonce-error" role="alert">{error}</p>}
             </form>
-            <p className="nonce-hint">난이도가 1 높아지면 평균 계산량은 16배가 됩니다 발견 시간은 매번 다릅니다</p>
+            <p className="nonce-hint">난이도가 1 높아지면 평균 계산량은 16배가 됩니다. 같은 난이도라도 메시지에 따라 첫 정답의 위치가 달라집니다.</p>
+            {general && difficulty >= 7 && <p className="nonce-hint nonce-load">오래 걸리거나 기기가 뜨거워질 수 있습니다. 먼저 <a href="/hashcash?view=research">성능 연구실</a>에서 30초씩 비교해 보세요.</p>}
           </section>
           <section className="panel nonce-observation" aria-labelledby="nonce-observation-title">
             <h2 id="nonce-observation-title">2 결과 확인</h2>
-            <p className={`nonce-status ${search?.status === "found" ? "nonce-success" : ""}`} role="status" data-testid="nonce-status">{search ? search.initializing && active ? "연산 장치 확인 중" : statuses[search.status] : "입력 후 시작하세요"}</p>
+            <p className={`nonce-status ${search?.status === "found" || settling ? "nonce-success" : ""}`}
+              data-phase={settling ? "settling" : search?.status ?? "idle"} role="status" data-testid="nonce-status">
+              {settling ? "정답 발견 · 계산 횟수 집계 중" : search ? search.initializing && active ? "연산 장치 확인 중" : statuses[search.status] : "입력 후 시작하세요"}
+            </p>
             <div className="nonce-engine" aria-label="실제 연산 장치">
               <div className="nonce-engine-heading"><strong data-testid="nonce-backend">{search?.backend ? backendLabels[search.backend] : active ? "연산 장치 확인 중" : "시작하면 연산 장치를 표시합니다"}</strong>{search?.deviceLabel && <span data-testid="nonce-device">{search.deviceLabel}</span>}</div>
               {search?.reason && <p role="status" data-testid="nonce-engine-reason">{search.reason}</p>}
@@ -555,20 +577,27 @@ export function HashcashApp() {
             </div>
             <dl className="nonce-metrics">
               <div><dt>계산한 횟수</dt><dd data-testid="nonce-checked">{numberText(search?.checked ?? "0")}<small>회</small></dd></div>
-              <div><dt>경과 시간</dt><dd>{decimalText((search?.elapsedMs ?? 0) / 1000)}<small>초</small></dd></div>
+              <div><dt>경과 시간</dt><dd>{search && search.elapsedMs < 1000 ? decimalText(search.elapsedMs) : decimalText((search?.elapsedMs ?? 0) / 1000)}<small>{search && search.elapsedMs < 1000 ? "ms" : "초"}</small></dd></div>
               <div><dt>평균 속도</dt><dd>{search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
             </dl>
+            {general && active && !settling && search && search.settings.difficulty >= 7 && hashRate(search) > 0 &&
+              <p className="nonce-estimate">현재 속도 기준 평균 {expectedTime(search.settings.difficulty, hashRate(search))} · 남은 시간은 예측할 수 없습니다.</p>}
             {linkedAssessment && search?.status === "found" && progress[search.settings.difficulty] === "verified" && (
               <p className="survey-evidence-callout"><strong>설문에 기록</strong>아래 넌스와 SHA-256 해시, 위쪽의 계산한 횟수를 확인하세요.</p>
             )}
-            <div className={`nonce-proof ${search?.status === "found" ? "nonce-proof-found" : ""}`}>
-              <span>{search?.status === "found" ? "발견한 넌스" : "최근 계산한 넌스"}</span>
+            <div className={`nonce-proof ${search?.status === "found" || settling ? "nonce-proof-found" : ""}`}>
+              <span>{search?.status === "found" || settling ? "발견한 넌스" : "최근 계산한 넌스"}</span>
               <strong data-testid="nonce-value">{search?.nonce ?? "—"}</strong>
               <span>SHA-256 해시</span>
               <code data-testid="nonce-hash">{shownHash ? <><mark>{shownHash.slice(0, leadingZeros)}</mark>{shownHash.slice(leadingZeros)}</> : "계산하면 64자리 해시가 여기에 표시됩니다"}</code>
             </div>
+            {general && search && (settling || search.status === "found") &&
+              <NonceTiming sample={search} done={search.status === "found"} />}
+            {search?.cleanupWarning && <p role="alert" className="nonce-error">정답은 검증됐지만 PC 작업 종료 중 문제가 생겨 집계가 불완전할 수 있습니다.</p>}
             {search?.status === "found" && <div className="nonce-result">
               <p>앞의 0이 {search.settings.difficulty}개 이상인 해시를 찾았습니다</p>
+              {general && search.nonce && <p className="nonce-explain">{explainAttempts(search.settings,
+                search.nonce, search.checked, search.cpuChecked, search.gpuChecked, !!search.nativeJobId)}</p>}
               {search.winnerBackend && <p>{backendLabels[search.winnerBackend]}에서 유효한 넌스를 발견했습니다</p>}
               <p className="nonce-input-proof">계산한 입력 <code>{JSON.stringify(search.settings.message)} + "{search.nonce}"</code></p>
               <button className="secondary" onClick={() => void verify()} disabled={verifying}>{verifying ? "다시 계산 중" : "해시 다시 검증"}</button>
@@ -576,7 +605,7 @@ export function HashcashApp() {
             </div>}
             {storageMessage && <p role="status" className="nonce-storage-message">{storageMessage}</p>}
             {assessmentStatus && <p role="status" className="nonce-storage-message">{assessmentStatus}</p>}
-            <p className="nonce-hint">이 기기의 CPU·GPU로 실제 계산합니다 GPU는 여러 넌스를 한 번에 처리하므로 계산 수가 발견한 넌스보다 클 수 있습니다 CPU+GPU가 항상 더 빠르거나 가장 작은 넌스를 먼저 찾는 것은 아닙니다</p>
+            {(!general || !search || search.status !== "found") && <p className="nonce-hint">GPU는 여러 넌스를 한 번에 확인합니다. CPU와 GPU가 함께 계산하면 더 큰 넌스에서 먼저 답을 발견할 수도 있습니다.</p>}
           </section>
         </div>
         <section className="panel nonce-history" aria-labelledby="nonce-history-title" data-testid="nonce-history">
@@ -588,6 +617,7 @@ export function HashcashApp() {
               <p className="nonce-record-message">{record.message || "(빈 메시지)"}</p>
               <p>넌스 <strong>{record.nonce}</strong> · {numberText(record.checked)}회 계산</p>
               <p className="nonce-record-engine">{backendLabels[record.backend ?? "cpu"]}{record.deviceLabel ? ` · ${record.deviceLabel}` : ""}</p>
+              {general && record.proofMs !== undefined && <NonceTiming sample={record} done />}
               <code>{record.hash}</code>
               {!linkedAssessment && <button className="secondary" onClick={() => loadRecord(record)} disabled={active}>결과 조건 불러오기</button>}
             </li>)}

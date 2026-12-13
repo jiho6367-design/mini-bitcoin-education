@@ -1,6 +1,6 @@
 import { MAX_NONCE, scanCpuBatch, validateSettings, type HashcashBatch,
   type HashcashMode, type HashcashProgress, type HashcashSettings } from "./core";
-import { createGpuScanner, type GpuScanner } from "./gpu";
+import { createGpuScanner, GPU_BATCH_SIZE, GPU_LONG_BATCH, type GpuScanner } from "./gpu";
 import { runNativeHashcash } from "./nativeClient";
 
 type Dependencies = {
@@ -27,6 +27,7 @@ export async function runHashcash(
   let lastNonce: string | null = null;
   let lastHash: string | null = null;
   let winner: { nonce: string; hash: string; device: "cpu" | "gpu" } | null = null;
+  const milestones: Pick<HashcashProgress, "readyMs" | "proofMs"> = {};
   let next = BigInt(settings.startNonce);
   let scanner: GpuScanner | null = null;
   let failure: unknown;
@@ -35,7 +36,8 @@ export async function runHashcash(
   const snapshot = (type: HashcashProgress["type"], initializing = false): HashcashProgress => ({
     type, checked: (cpuChecked + gpuChecked).toString(),
     nonce: winner?.nonce ?? lastNonce, hash: winner?.hash ?? lastHash,
-    elapsedMs: performance.now() - started, backend, deviceLabel: label, reason,
+    elapsedMs: performance.now() - started, ...milestones, proofVerified: !!winner,
+    backend, deviceLabel: label, reason,
     cpuChecked: cpuChecked.toString(), gpuChecked: gpuChecked.toString(), initializing,
     winnerBackend: winner?.device,
   });
@@ -66,6 +68,7 @@ export async function runHashcash(
       reason = `${error instanceof Error ? error.message : "GPU를 준비하지 못했습니다"} CPU로 전환했습니다`;
     }
   }
+  milestones.readyMs = performance.now() - started;
   emit(true);
   const reserve = (size: number) => {
     if (winner || failure || next > MAX_NONCE) return null;
@@ -83,7 +86,12 @@ export async function runHashcash(
     else gpuChecked += BigInt(batch.checked);
     if (batch.checked > 0) { lastNonce = batch.lastNonce; lastHash = batch.lastHash; }
     if (!winner && batch.nonce !== null && batch.hash !== null) {
+      // Both scanners independently verify a matching digest before returning.
+      // Publish the proof now. Only the final event carries settled counts.
       winner = { nonce: batch.nonce, hash: batch.hash, device };
+      milestones.proofMs = performance.now() - started;
+      emit(true);
+      return;
     }
     emit();
   };
@@ -100,7 +108,7 @@ export async function runHashcash(
   };
   const runGpu = async () => {
     while (!winner && !failure && scanner) {
-      const range = reserve(4096);
+      const range = reserve(settings.difficulty >= 7 ? GPU_LONG_BATCH : GPU_BATCH_SIZE);
       if (!range) break;
       try {
         const batch = await scanner.scanBatch(range.start, range.count);
@@ -108,7 +116,10 @@ export async function runHashcash(
         accept(batch, "gpu");
       } catch (error) {
         // A failed batch has no verified completion report. Retry its full range.
-        retries.push(range);
+        // Keep the CPU responsive even after a large, unconfirmed dispatch.
+        for (let offset = 0; offset < range.count; offset += GPU_BATCH_SIZE) {
+          retries.push({ start: range.start + BigInt(offset), count: Math.min(GPU_BATCH_SIZE, range.count - offset) });
+        }
         backend = "cpu"; label = "브라우저 CPU · Web Crypto";
         reason = `${error instanceof Error ? error.message : "GPU 계산이 중단됐습니다"} 미완료 구간부터 CPU로 전환했습니다`;
         emit(true);

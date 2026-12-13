@@ -29,7 +29,7 @@ class ReleaseChecks(unittest.TestCase):
         for name in ("index-12345678.js", "index-DgOfNSq-.css", "hashcash.worker-DgDHRcJ5.js"):
             (assets / name).write_bytes(name.encode())
             self.replies[ASSETS + name] = name.encode(), "public, immutable"
-        for path in ("/advanced", "/advanced?archive=1", "/hashcash", "/?classroom=join"):
+        for path in ("/advanced", "/advanced?archive=1", "/hashcash", "/hashcash?view=research", "/?classroom=join"):
             self.replies[path] = html, ""
 
     def test_only_public_resources_are_read(self):
@@ -47,6 +47,7 @@ class ReleaseChecks(unittest.TestCase):
     def test_mismatched_versions_and_unavailable_files_fail(self):
         for path, response in (
             ("/advanced?archive=1", (b"<html></html>", "")),
+            ("/hashcash?view=research", (b"<html></html>", "")),
             ("/architecture", (b"/advanced?archive=1", "")),
             ("/favicon.ico", (b"<html/>", "")),
             ("/api/education/classroom/config", (b'{"personalFiles":1}', "no-store")),

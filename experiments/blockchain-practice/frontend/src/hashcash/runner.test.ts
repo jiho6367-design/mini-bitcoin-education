@@ -68,6 +68,39 @@ describe("nonce device selection and completed counters", () => {
 });
 
 describe("real concurrent scheduling semantics", () => {
+  it("publishes the first verified proof before a submitted CPU job settles and never replaces it", async () => {
+    const settings = { message: "cancelled CPU", difficulty: 1, startNonce: "0" };
+    const slow = deferred<HashcashBatch>();
+    const first = deferred<HashcashProgress>();
+    const pending = runHashcash(settings, "hybrid", update => {
+      if (update.proofVerified) first.resolve(update);
+    }, { createGpu: async () => scannerFor(settings), cpuBatch: () => slow.promise });
+    const preview = await first.promise;
+    expect(preview).toMatchObject({ type: "progress", checked: "90", cpuChecked: "0", winnerBackend: "gpu" });
+    expect(preview.hash).toBe(sha256(settings.message, BigInt(preview.nonce!)));
+    expect(preview.proofMs).toBeGreaterThanOrEqual(preview.readyMs!);
+    slow.resolve(fullBatch(settings, 0n, 10));
+    const result = await pending;
+    expect(result).toMatchObject({ type: "found", nonce: preview.nonce, hash: preview.hash, proofMs: preview.proofMs,
+      checked: "100", cpuChecked: "10", gpuChecked: "90" });
+    expect(result.elapsedMs).toBeGreaterThanOrEqual(preview.proofMs!);
+  });
+
+  it("does not skip 262144 candidates when a high difficulty GPU reservation fails", async () => {
+    const settings = endSettings(262144n);
+    const scanner = scannerFor(settings, async () => { throw new Error("device loss"); });
+    const ranges: bigint[] = [];
+    const result = await runHashcash(settings, "gpu", undefined, { createGpu: async () => scanner, cpuBatch: async (_, start, count) => {
+      ranges.push(start);
+      const last = start + BigInt(count) - 1n;
+      return { nonce: null, hash: null, checked: count, lastNonce: last.toString(),
+        lastHash: sha256(settings.message, last), elapsedMs: 1 };
+    } });
+    expect(scanner.scanBatch).toHaveBeenCalledWith(BigInt(settings.startNonce), 262144);
+    expect(ranges).toEqual(Array.from({ length: 64 }, (_, i) => BigInt(settings.startNonce) + BigInt(i * 4096)));
+    expect(result).toMatchObject({ type: "exhausted", checked: "262144", cpuChecked: "262144", gpuChecked: "0" });
+  });
+
   it("submits both independent queues before either resolves and reserves every nonce exactly once", async () => {
     const settings = endSettings(1001n);
     const cpuGate = deferred<HashcashBatch>();
@@ -115,7 +148,7 @@ describe("real concurrent scheduling semantics", () => {
 
 describe("failed GPU reservations always return to CPU", () => {
   it("retries exactly the failed unverified range after earlier successful GPU work", async () => {
-    const settings = endSettings(5001n);
+    const settings = { ...endSettings(5001n), difficulty: 6 };
     const failed = MAX_NONCE - 904n;
     const scanner = scannerFor(settings, async (start, count) => {
       if (start === failed) throw new Error("GPU disconnected");
@@ -176,6 +209,41 @@ describe("failed GPU reservations always return to CPU", () => {
 });
 
 describe("native preflight fallback does not replay a dispatched native search", () => {
+  it("verifies a native result before cleanup, keeps it stable, and converts server seconds to ms", async () => {
+    const job = {
+      id: "one", status: "found", finished: false, backend: "C · CPU + GPU", reason: "local",
+      checked: "3056", cpuChecked: "10", gpuChecked: "3046", elapsed: 1.25,
+      preparationElapsed: 0.3, proofElapsed: 1.13, lastNonce: "3055", lastHash: originalHash,
+      error: null, result: { verified: true, nonce: "3055", hash: originalHash },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const path = String(input);
+      return Response.json(path.endsWith("capabilities") ? { available: true } :
+        { job: path.endsWith("start") ? job : { ...job, finished: true, elapsed: 1.4, checked: "3066", cpuChecked: "20" } });
+    });
+    const updates: HashcashProgress[] = [];
+    const result = await runHashcash(original, "c-native", data => updates.push(data));
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatchObject({ type: "progress", checked: "3056", proofVerified: true,
+      readyMs: 300, proofMs: 1130, nonce: "3055", hash: originalHash });
+    expect(result).toMatchObject({ type: "found", checked: "3066", elapsedMs: 1400, proofMs: 1130, proofVerified: true });
+  });
+
+  it("does not publish or save a false native proof even while work is draining", async () => {
+    const progress = vi.fn();
+    const job = {
+      id: "invalid", status: "found", finished: false, backend: "C", reason: "local", checked: "1",
+      cpuChecked: "1", gpuChecked: "0", elapsed: 0.05, lastNonce: null, lastHash: null,
+      error: null, result: { verified: true, nonce: "0", hash: originalHash },
+    };
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async input =>
+      Response.json(String(input).endsWith("capabilities") ? { available: true } : { job }));
+    const result = await runHashcash(original, "python-native", progress);
+    expect(progress).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ type: "error", proofVerified: false });
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith("stop"))).toBe(true);
+  });
+
   it("falls back to browser CPU when capabilities explicitly say unavailable", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ available: false, reason: "PC 전용" })));
     const cpuBatch = vi.fn(scanCpuBatch);

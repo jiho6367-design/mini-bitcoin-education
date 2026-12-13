@@ -3,8 +3,12 @@ import { MAX_NONCE, proofHash, validateSettings, type HashcashSettings } from ".
 import { HASHCASH_WGSL } from "./sha256.wgsl";
 
 export const GPU_BATCH_SIZE = 4096;
-export const GPU_MAX_MESSAGE_BYTES = 35;
-const PARAM_WORDS = 4 + 35 + 20;
+// At d7+ dispatch larger groups to amortise WebGPU readback, with the same
+// decimal-length and uint64 boundaries as an introductory exercise.
+export const GPU_LONG_BATCH = 262144;
+// At most 63 bytes including a 20-digit uint64 suffix, plus SHA-256 padding.
+export const GPU_MAX_MESSAGE_BYTES = 43;
+const PARAM_WORDS = 4 + GPU_MAX_MESSAGE_BYTES + 20;
 const RESULT_WORDS = 1 + 8 + 8;
 const NOT_FOUND = 0xffffffff;
 const encoder = new TextEncoder();
@@ -29,8 +33,8 @@ export type GpuScanner = {
 /** Bound one dispatch without rounding a uint64 nonce through Number. */
 export function gpuBatchCount(startNonce: bigint, requested: number): number {
   if (startNonce < 0n || startNonce > MAX_NONCE) throw new GpuUnavailable("GPU 넌스 범위를 벗어났습니다");
-  if (!Number.isInteger(requested) || requested < 1 || requested > GPU_BATCH_SIZE) {
-    throw new GpuUnavailable(`GPU 계산 묶음은 1~${GPU_BATCH_SIZE}회로 지정하세요`);
+  if (!Number.isInteger(requested) || requested < 1 || requested > GPU_LONG_BATCH) {
+    throw new GpuUnavailable(`GPU 계산 묶음은 1~${GPU_LONG_BATCH}회로 지정하세요`);
   }
   const decimalEnd = 10n ** BigInt(startNonce.toString().length) - 1n;
   const end = decimalEnd < MAX_NONCE ? decimalEnd : MAX_NONCE;
@@ -42,14 +46,14 @@ export function packGpuParams(settings: HashcashSettings, startNonce: bigint, co
   const normalized = validateSettings(settings);
   const message = encoder.encode(normalized.message);
   if (message.length > GPU_MAX_MESSAGE_BYTES) {
-    throw new GpuUnavailable("GPU는 메시지 35바이트까지 지원합니다 긴 메시지는 CPU로 계산합니다");
+    throw new GpuUnavailable("GPU는 메시지 43바이트까지 지원합니다. 긴 메시지는 CPU로 계산합니다.");
   }
   const actualCount = gpuBatchCount(startNonce, count);
   const digits = encoder.encode(startNonce.toString());
   const values = new Uint32Array(PARAM_WORDS);
   values.set([actualCount, message.length, digits.length, normalized.difficulty]);
   values.set(message, 4);
-  values.set(digits, 4 + 35);
+  values.set(digits, 4 + GPU_MAX_MESSAGE_BYTES);
   return values;
 }
 
@@ -68,7 +72,7 @@ async function timed<T>(promise: Promise<T>, message: string, milliseconds = 100
 
 export async function createGpuScanner(rawSettings: HashcashSettings): Promise<GpuScanner> {
   const settings = validateSettings(rawSettings);
-  // Fail before requesting hardware for an input unsupported by the original one-block GPU path.
+  // Reject unsupported inputs before requesting hardware.
   packGpuParams(settings, BigInt(settings.startNonce), 1);
   if (!globalThis.navigator?.gpu) {
     throw new GpuUnavailable("이 브라우저에서는 WebGPU를 지원하지 않습니다");

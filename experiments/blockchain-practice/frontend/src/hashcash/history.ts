@@ -14,6 +14,8 @@ export type HistoryRecord = {
   hash: string;
   checked: string;
   elapsedMs: number;
+  readyMs?: number;
+  proofMs?: number;
   createdAt: string;
   requestedMode?: HashcashMode;
   backend?: "cpu" | "gpu" | "hybrid";
@@ -40,6 +42,10 @@ function isRecord(value: unknown): value is HistoryRecord {
   if (record.winnerBackend !== undefined && !["cpu", "gpu"].includes(record.winnerBackend)) return false;
   if (record.deviceLabel !== undefined && (typeof record.deviceLabel !== "string" || record.deviceLabel.length > 300)) return false;
   if (record.reason !== undefined && (typeof record.reason !== "string" || record.reason.length > 2000)) return false;
+  for (const time of [record.readyMs, record.proofMs]) {
+    if (time !== undefined && (typeof time !== "number" || !Number.isFinite(time) || time < 0 || time > record.elapsedMs)) return false;
+  }
+  if (record.proofMs !== undefined && record.proofMs < (record.readyMs ?? 0)) return false;
   for (const count of [record.cpuChecked, record.gpuChecked]) {
     if (count !== undefined && (typeof count !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(count))) return false;
   }

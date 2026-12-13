@@ -49,11 +49,16 @@ const ClassroomApp = lazy(() => import("./ClassroomApp")
   .then(m => ({ default: m.ClassroomApp })).catch(() => ({ default: ModeUnavailable })));
 const HashcashApp = lazy(() => import("../hashcash/HashcashApp")
   .then(m => ({ default: m.HashcashApp })).catch(() => ({ default: ModeUnavailable })));
+const NonceResearch = lazy(() => import("../hashcash/NonceResearch")
+  .then(m => ({ default: m.NonceResearch })).catch(() => ({ default: ModeUnavailable })));
 
 export function Root() {
   const hashcash = location.pathname.replace(/\/$/, "") === "/hashcash";
+  const params = new URLSearchParams(location.search);
+  const research = hashcash && params.get("view") === "research"
+    && !params.has("assessment") && !params.has("assessmentRound");
   return <Suspense fallback={<p role="status">실습 화면을 불러오는 중입니다.</p>}>
-    {hashcash ? <HashcashApp /> : <EducationRoot />}
+    {research ? <NonceResearch /> : hashcash ? <HashcashApp /> : <EducationRoot />}
   </Suspense>;
 }
 

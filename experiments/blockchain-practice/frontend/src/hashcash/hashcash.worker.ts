@@ -16,7 +16,10 @@ worker.onmessage = (event) => {
   const { ticket } = request;
   const ranges: BatchRange[] = [];
   const signature = [ticket, request.settings.difficulty];
-  void runHashcash(request.settings, request.mode ?? "auto", (progress) => worker.postMessage({ ...progress, runId }),
+  void runHashcash(request.settings, request.mode ?? "auto", (progress) => {
+    if (progress.proofVerified && (ticket || request.preview === false)) return;
+    worker.postMessage({ ...progress, runId });
+  },
     ticket ? { onBatch(device, batch) {
       const range: BatchRange = [device, Number(batch.lastNonce) + 1 - batch.checked, batch.checked];
       ranges.push(range);

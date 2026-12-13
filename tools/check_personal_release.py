@@ -89,7 +89,7 @@ def check_site(dist, get=get_public):
         config = json.loads(data)
         require(isinstance(config, dict) and type(config.get(key)) is type(value) and
                 config[key] == value and "no-store" in cache.split(", "), f"서비스 준비 상태 확인 필요 | {path}")
-    for path in ("/advanced", "/advanced?archive=1", "/hashcash", "/?classroom=join"):
+    for path in ("/advanced", "/advanced?archive=1", "/hashcash", "/hashcash?view=research", "/?classroom=join"):
         data, _ = get(path)
         require(set(ENTRY.findall(data.decode("utf-8"))) == local, f"첫 화면이 로컬 빌드와 다름 | {path}")
     for path, markers in [
@@ -133,7 +133,7 @@ def main():
         if args.public:
             print(f"개인 공개판 확인 중 · {ORIGIN}", flush=True)
             assets = check_site(APP / "frontend/dist")
-            print(f"준비 상태와 실습 파일 기능 확인 · 진입 화면 6개 · 빌드 파일 {assets}개 일치")
+            print(f"준비 상태와 실습 파일 기능 확인 · 진입 화면 7개 · 빌드 파일 {assets}개 일치")
     except (OSError, ValueError, KeyError, csv.Error) as error:
         raise SystemExit(f"점검 실패 | {error}") from error
 

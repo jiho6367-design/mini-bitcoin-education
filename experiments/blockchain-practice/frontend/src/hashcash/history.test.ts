@@ -9,6 +9,11 @@ const record: HistoryRecord = {
 };
 
 describe("nonce result browser history", () => {
+  it("keeps old records and rejects impossible milestone order", () => {
+    const valid = { ...record, id: "timed", readyMs: 0, proofMs: 122.45 };
+    const malformed = [{ ...record, readyMs: -1 }, { ...record, proofMs: 126 }, { ...record, readyMs: 20, proofMs: 19 }];
+    expect(parseHistory(JSON.stringify([...malformed, valid, record]))).toEqual([valid, record]);
+  });
   it("preserves exact original conditions and decimal nonce strings on reload", () => {
     const large = { ...record, id: "large-nonce", startNonce: "9007199254740993", nonce: "9007199254741000", checked: "8" };
     expect(parseHistory(JSON.stringify([record, large]))).toEqual([record, large]);

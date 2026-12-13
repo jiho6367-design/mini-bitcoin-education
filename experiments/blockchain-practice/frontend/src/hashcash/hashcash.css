@@ -58,6 +58,32 @@
 .nonce-native-info { margin-top: 20px; }
 .nonce-native-info summary { cursor: pointer; font-weight: 600; }
 .nonce-native-info p { color: var(--muted); font-size: 12px; }
+.nonce-shell main, .nonce-shell .nonce-workspace, .nonce-shell .nonce-intro,
+.nonce-settings form, .nonce-settings label { min-width: 0; }
+.nonce-shell main { grid-template-columns: minmax(0, 1fr); }
+.nonce-title-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 10px; }
+.nonce-shell .nonce-title-row h1 { margin: 0; }
+.nonce-views { display: inline-flex; gap: 3px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 12px; }
+.nonce-views a { display: inline-flex; align-items: center; padding: 7px 16px; min-height: 40px; border-radius: 8px; color: var(--muted); font-size: 15px; font-weight: 650; text-decoration: none; }
+.nonce-views a[aria-current], .nonce-views a:hover { color: var(--accent); background: var(--selected-bg); }
+.nonce-timing { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-variant-numeric: tabular-nums; margin: 16px 0; gap: 10px; }
+.nonce-timing dt { color: var(--muted); font-size: 13px; }
+.nonce-timing dd { margin: 2px 0 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.nonce-timing div { border-top: 2px solid var(--success-border); padding-top: 8px; }
+.nonce-timing div:nth-child(2) { border-color: var(--accent); }
+.nonce-shell .nonce-estimate, .nonce-shell .nonce-explain, .nonce-shell .nonce-load { background: var(--surface-subtle); padding: 12px 16px; border-radius: 10px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.nonce-shell a { color: var(--accent); }
+.nonce-shell .team-navigation a:not([aria-current]):not(:hover), .nonce-views a:not([aria-current]):not(:hover) { color: var(--muted); }
+.nonce-shell .nonce-estimate { margin: -6px 0 16px; }
+.nonce-settings select, .nonce-settings input, .nonce-settings textarea { min-width: 0; max-width: 100%; }
+.nonce-shell .nonce-settings textarea { font-size: 16px; }
+.nonce-shell .nonce-proof > code { font-size: 16px; line-height: 1.7; }
+.nonce-shell .nonce-proof > strong { line-height: 1.3; }
+.nonce-shell .skip-link:not(:focus) { clip-path: inset(50%); }
+.nonce-shell summary { font-size: 15px; line-height: 1.7; }
+.nonce-shell .team-navigation a { font-size: 14px; }
+.nonce-shell .nonce-intro p { max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; }
+.nonce-shell .nonce-settings form > label, .nonce-shell .nonce-options label { flex-wrap: nowrap; }
 @media (max-width: 850px) {
   .nonce-workspace { grid-template-columns: 1fr; }
   .nonce-history ol { grid-template-columns: 1fr; }
@@ -67,4 +93,10 @@
   .nonce-formula { gap: 8px; padding: 12px; }
   .nonce-metrics { gap: 8px; }
   .nonce-proof { padding: 14px; }
+  .nonce-timing { gap: 7px; }
+  .nonce-timing dd { font-size: 14px; }
+  .nonce-timing dt { font-size: 12px; }
+  .nonce-shell .nonce-proof > code { font-size: 14px; }
+  .nonce-views { width: 100%; }
+  .nonce-views a { flex: 1; justify-content: center; padding: 6px; }
 }

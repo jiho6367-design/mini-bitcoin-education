@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 UINT64_MAX = (1 << 64) - 1
-MAX_MESSAGE_BYTES = 35
+MAX_MESSAGE_BYTES = 43  # 63 bytes with the longest uint64 suffix, before padding
 
 _INITIAL = (
     0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
@@ -107,13 +107,13 @@ def _word_layout(message: bytes, nonce_digits: int) -> tuple[list[int], list[tup
     if not 1 <= nonce_digits <= 20:
         raise ValueError("decimal nonce length must be 1..20")
     total_bytes = len(message) + nonce_digits
-    if total_bytes > 55:
-        raise ValueError("the optional CUDA path requires a single SHA-256 block")
-    block = bytearray(64)
+    if total_bytes > 63:
+        raise ValueError("the decimal suffix and message must fit in 63 bytes")
+    block = bytearray(64 if total_bytes <= 55 else 128)
     block[:len(message)] = message
     block[total_bytes] = 0x80
     block[-8:] = (total_bytes * 8).to_bytes(8, "big")
-    words = [int.from_bytes(block[i:i + 4], "big") for i in range(0, 64, 4)]
+    words = [int.from_bytes(block[i:i + 4], "big") for i in range(0, len(block), 4)]
     slots = [((len(message) + i) // 4, 8 * (3 - ((len(message) + i) % 4)))
              for i in range(nonce_digits)]
     return words, slots
@@ -190,7 +190,7 @@ def _build_cuda(message: bytes, difficulty: int, nonce_digits: int,
             "unsigned long long first_nonce, unsigned long long count, "
             "unsigned int* found, unsigned long long* found_nonce, unsigned int* found_digest")
     lines = [
-        "// Independently generated SHA-256 kernel. One block per candidate.",
+        "// Independently generated SHA-256 kernel.",
         "#define RR(x,n) (((x) >> (n)) | ((x) << (32u - (n))))",
         "#define B0(x) (RR((x),2u) ^ RR((x),13u) ^ RR((x),22u))",
         "#define B1(x) (RR((x),6u) ^ RR((x),11u) ^ RR((x),25u))",
@@ -238,6 +238,23 @@ def _build_cuda(message: bytes, difficulty: int, nonce_digits: int,
         lines.extend(generated)
     hashes = [f"({register} + {_u32_literal(initial)})"
               for register, initial in zip(state, _INITIAL)]
+    if len(constants) == 32:
+        # For 56..63 input bytes only the bit-length field spills. The second
+        # block is constant for the entire digit group. Preserve the chaining
+        # state for feed-forward, independently of the first-block prefix.
+        for register, value in zip(state, hashes):
+            lines.append(f"        const unsigned int mid_{register} = {value};")
+            lines.append(f"        {register} = mid_{register};")
+        for i, word in enumerate(constants[16:]):
+            lines.append(f"        w{i} = {_u32_literal(word)};")
+        for i, constant in enumerate(_ROUND):
+            slot = i % 16
+            if i >= 16:
+                lines.append(f"        w{slot} += S1(w{(i - 2) % 16})"
+                             f" + w{(i - 7) % 16} + S0(w{(i - 15) % 16});")
+            generated, state = _sha_round_lines(state, constant, f"w{slot}")
+            lines.extend(generated)
+        hashes = [f"({register} + mid_{register})" for register in state]
     if dump:
         for i, digest_word in enumerate(hashes):
             lines.append(f"        digests[(offset + trial) * 8ull + {i}ull] = {digest_word};")
@@ -293,7 +310,7 @@ class CudaBackend:
         self._closed = False
         self.message = message.encode("utf-8")
         if len(self.message) > MAX_MESSAGE_BYTES:
-            raise GpuUnavailable("CUDA 경로는 UTF-8 메시지 35바이트까지 지원합니다. CPU로 계산합니다.")
+            raise GpuUnavailable("CUDA 경로는 UTF-8 메시지 43바이트까지 지원합니다. CPU로 계산합니다.")
         if not 1 <= difficulty <= 64:
             raise ValueError("difficulty must be 1..64")
         if threads not in (64, 128, 256):

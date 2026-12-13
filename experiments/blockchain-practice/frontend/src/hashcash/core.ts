@@ -17,6 +17,11 @@ export type HashcashProgress = {
   nonce: string | null;
   hash: string | null;
   elapsedMs: number;
+  /** Milestones relative to the same engine start as elapsedMs, never UI timestamps. */
+  readyMs?: number;
+  proofMs?: number;
+  proofVerified?: boolean;
+  cleanupWarning?: boolean;
   error?: string;
   backend?: "cpu" | "gpu" | "hybrid";
   deviceLabel?: string;
@@ -32,6 +37,8 @@ export type HashcashWorkerRequest = {
   type: "start";
   runId: string;
   ticket?: string;
+  /** Assessment and the local end-only control keep their final-only behaviour. */
+  preview?: boolean;
   settings: HashcashSettings;
   mode?: HashcashMode;
 };

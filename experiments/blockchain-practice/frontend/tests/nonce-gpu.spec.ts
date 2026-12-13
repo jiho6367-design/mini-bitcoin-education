@@ -75,7 +75,7 @@ test("실제 하드웨어 GPU에서 원본 SHA-256 결과를 찾고 재검증·�
   expect(errors).toEqual([]);
 });
 
-test("GPU가 uint64 끝값과 55바이트 단일 블록을 정확히 계산한다", async ({ page }) => {
+test("GPU가 uint64 끝에서 55·56·63바이트와 한글 메시지를 정확히 계산한다", async ({ page }) => {
   await page.goto("/hashcash");
   await ready(page);
   await settings(page);
@@ -85,7 +85,8 @@ test("GPU가 uint64 끝값과 55바이트 단일 블록을 정확히 계산한�
   await page.locator("#nonce-message").fill("");
   await start(page);
   await expect(page.getByRole("alert")).toContainText("메시지를 먼저 입력해 주세요");
-  for (const message of ["a", "a".repeat(35), "한글🙂\n".repeat(3)]) {
+  for (const message of ["a", "a".repeat(35), "a".repeat(36), "a".repeat(43),
+    "블록체인 넌스 탐색 성능 연구", "한글🙂\n".repeat(3)]) {
     await page.getByRole("textbox", { name: "메시지", exact: true }).fill(message);
     await start(page);
     await expect(page.getByTestId("nonce-status")).toContainText(/범위|끝/);
@@ -191,7 +192,7 @@ test("GPU 입력 범위를 넘는 긴 메시지는 내용 그대로 CPU에서 �
   await start(page);
   await found(page, message, 1);
   await expect(page.getByTestId("nonce-backend")).toHaveText("CPU");
-  await expect(page.getByTestId("nonce-engine-reason")).toContainText(/메시지|35/);
+  await expect(page.getByTestId("nonce-engine-reason")).toContainText(/메시지|43/);
   expect(await count(page, "nonce-gpu-checked")).toBe(0n);
 });
 

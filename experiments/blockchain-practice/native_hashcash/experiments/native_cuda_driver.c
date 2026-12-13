@@ -59,7 +59,7 @@ HC_EXPORT void *HC_CALL nc_create(void *cuda_context, void *stream,
     const unsigned char *message, size_t message_length, uint32_t difficulty) {
     if (!cuda_context || !stream || !functions || !result_device || !result_host ||
         !begin_event || !end_event || !threads || !per_thread || per_thread > 65536 ||
-        difficulty < 1 || difficulty > 64 || message_length > 35 || (!message && message_length)) return NULL;
+        difficulty < 1 || difficulty > 64 || message_length > 43 || (!message && message_length)) return NULL;
     NCCuda *ctx = calloc(1, sizeof(*ctx));
     if (!ctx) return NULL;
     ctx->dll = LoadLibraryW(L"nvcuda.dll");

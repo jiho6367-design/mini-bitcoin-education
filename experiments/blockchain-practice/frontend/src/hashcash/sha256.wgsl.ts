@@ -1,11 +1,11 @@
-/** One-block SHA-256; each invocation hashes a different decimal nonce. */
+/** Each invocation hashes a different decimal nonce, including SHA-256 padding. */
 export const HASHCASH_WGSL = `
 struct Params {
   count: u32,
   messageLength: u32,
   digitLength: u32,
   difficulty: u32,
-  message: array<u32, 35>,
+  message: array<u32, 43>,
   digits: array<u32, 20>,
 }
 struct Result {
@@ -46,17 +46,30 @@ fn digestForOffset(offset: u32) -> array<u32, 8> {
     digits[u32(cursor)] = 48u + sum % 10u;
     carry = sum / 10u;
   }
-  var words: array<u32, 64>;
+  var block: array<u32, 16>;
   for (var cursor = 0u; cursor < params.messageLength; cursor++) {
-    words[cursor / 4u] |= params.message[cursor] << ((3u - cursor % 4u) * 8u);
+    block[cursor / 4u] |= params.message[cursor] << ((3u - cursor % 4u) * 8u);
   }
   for (var cursor = 0u; cursor < params.digitLength; cursor++) {
     let position = params.messageLength + cursor;
-    words[position / 4u] |= digits[cursor] << ((3u - position % 4u) * 8u);
+    block[position / 4u] |= digits[cursor] << ((3u - position % 4u) * 8u);
   }
   let length = params.messageLength + params.digitLength;
-  words[length / 4u] |= 0x80u << ((3u - length % 4u) * 8u);
-  words[15] = length * 8u;
+  block[length / 4u] |= 0x80u << ((3u - length % 4u) * 8u);
+  var state = array<u32, 8>(
+    0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+    0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+  );
+  if (length > 55u) {
+    state = compressBlock(block, state);
+    block = array<u32, 16>();
+  }
+  block[15] = length * 8u;
+  return compressBlock(block, state);
+}
+fn compressBlock(block: array<u32, 16>, state: array<u32, 8>) -> array<u32, 8> {
+  var words: array<u32, 64>;
+  for (var i = 0u; i < 16u; i++) { words[i] = block[i]; }
   for (var cursor = 16u; cursor < 64u; cursor++) {
     let first = words[cursor - 15u];
     let second = words[cursor - 2u];
@@ -64,14 +77,14 @@ fn digestForOffset(offset: u32) -> array<u32, 8> {
     let small1 = rotate(second, 17u) ^ rotate(second, 19u) ^ (second >> 10u);
     words[cursor] = words[cursor - 16u] + small0 + words[cursor - 7u] + small1;
   }
-  var a = 0x6a09e667u;
-  var b = 0xbb67ae85u;
-  var c = 0x3c6ef372u;
-  var d = 0xa54ff53au;
-  var e = 0x510e527fu;
-  var f = 0x9b05688cu;
-  var g = 0x1f83d9abu;
-  var h = 0x5be0cd19u;
+  var a = state[0];
+  var b = state[1];
+  var c = state[2];
+  var d = state[3];
+  var e = state[4];
+  var f = state[5];
+  var g = state[6];
+  var h = state[7];
   for (var cursor = 0u; cursor < 64u; cursor++) {
     let big1 = rotate(e, 6u) ^ rotate(e, 11u) ^ rotate(e, 25u);
     let choice = (e & f) ^ ((~e) & g);
@@ -83,8 +96,8 @@ fn digestForOffset(offset: u32) -> array<u32, 8> {
     d = c; c = b; b = a; a = first + second;
   }
   return array<u32, 8>(
-    a + 0x6a09e667u, b + 0xbb67ae85u, c + 0x3c6ef372u, d + 0xa54ff53au,
-    e + 0x510e527fu, f + 0x9b05688cu, g + 0x1f83d9abu, h + 0x5be0cd19u
+    a + state[0], b + state[1], c + state[2], d + state[3],
+    e + state[4], f + state[5], g + state[6], h + state[7]
   );
 }
 fn meetsTarget(digest: array<u32, 8>) -> bool {
