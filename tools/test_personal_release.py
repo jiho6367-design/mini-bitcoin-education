@@ -16,13 +16,16 @@ class ReleaseChecks(unittest.TestCase):
         self.replies = {
             "/api/education/health": (b'{"status":"ok"}', "no-store"),
             "/api/education/classroom/config": (b'{"personalFiles":true}', "no-store"),
-            "/": ("개인 심화판 열기".encode(), ""),
-            "/architecture": (b"/advanced?archive=1 tree/personal-integrated-beta "
+            "/": ("개인 심화판 열기 /favicon.svg".encode(), ""),
+            "/architecture": (b"/favicon.svg /advanced?archive=1 tree/personal-integrated-beta "
                               b"blob/personal-integrated-beta/docs/personal-mobile-preview.md", ""),
+            "/favicon.svg": (b"<svg/>\n", ""),
+            "/favicon.ico": (b"<svg/>\n", ""),
         }
         html = b'<script src="/education-assets/assets/index-12345678.js"></script>' \
                b'<link href="/education-assets/assets/index-DgOfNSq-.css">'
         (self.root / "index.html").write_bytes(html)
+        (self.root / "favicon.svg").write_bytes(b"<svg/>\r\n")
         for name in ("index-12345678.js", "index-DgOfNSq-.css", "hashcash.worker-DgDHRcJ5.js"):
             (assets / name).write_bytes(name.encode())
             self.replies[ASSETS + name] = name.encode(), "public, immutable"
@@ -45,6 +48,7 @@ class ReleaseChecks(unittest.TestCase):
         for path, response in (
             ("/advanced?archive=1", (b"<html></html>", "")),
             ("/architecture", (b"/advanced?archive=1", "")),
+            ("/favicon.ico", (b"<html/>", "")),
             ("/api/education/classroom/config", (b'{"personalFiles":1}', "no-store")),
             ("/api/education/health", (b'{"status":"ok"}', "public")),
             (ASSETS + "hashcash.worker-DgDHRcJ5.js", (b"different build", "")),

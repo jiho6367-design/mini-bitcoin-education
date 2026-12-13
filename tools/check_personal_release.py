@@ -93,12 +93,16 @@ def check_site(dist, get=get_public):
         data, _ = get(path)
         require(set(ENTRY.findall(data.decode("utf-8"))) == local, f"첫 화면이 로컬 빌드와 다름 | {path}")
     for path, markers in [
-        ("/", ("개인 심화판 열기",)),
-        ("/architecture", ("/advanced?archive=1", "tree/personal-integrated-beta",
+        ("/", ("개인 심화판 열기", "/favicon.svg")),
+        ("/architecture", ("/favicon.svg", "/advanced?archive=1", "tree/personal-integrated-beta",
                            "blob/personal-integrated-beta/docs/personal-mobile-preview.md")),
     ]:
         data, _ = get(path)
         require(all(item.encode() in data for item in markers), f"개인판 이동 링크 확인 필요 | {path}")
+    icon = (dist / "favicon.svg").read_bytes().splitlines()
+    for path in ("/favicon.svg", "/favicon.ico"):
+        data, _ = get(path)
+        require(data.splitlines() == icon, f"탭 아이콘이 빌드와 다름 | {path}")
     checked = set()
     for file in sorted((dist / "assets").iterdir()):
         if not re.fullmatch(r"[\w.-]+-[\w-]{8}\.(js|css)", file.name) or not file.is_file() or file.is_symlink():

@@ -89,10 +89,16 @@ class ApiTests(unittest.TestCase):
         return body
 
     def test_static_routes_and_health_do_not_create_database_or_cookie(self):
-        for path in ("/", "/architecture", "/api/health", "/api/hashcash-native/capabilities"):
+        for path in ("/", "/architecture", "/favicon.ico", "/favicon.svg",
+                     "/api/health", "/api/hashcash-native/capabilities"):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200)
             self.assertNotIn("Set-Cookie", r.headers)
+            if path.startswith("/favicon."):
+                self.assertEqual(r.mimetype, "image/svg+xml")
+                self.assertTrue(r.data.startswith(b"<svg"))
+            if path in ("/", "/architecture"):
+                self.assertIn(b'href="/favicon.svg"', r.data)
             r.close()
         self.assertFalse(Path(self.database).exists())
 

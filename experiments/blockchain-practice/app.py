@@ -273,6 +273,13 @@ def create_app(config=None, *, database_path=None):
     def architecture():
         return send_from_directory(app.static_folder, "architecture.html")
 
+    @app.get("/favicon.svg")
+    @app.get("/favicon.ico")
+    def site_icon():
+        # Share Vite's source icon even when the basic lab runs without a build.
+        return send_from_directory(Path(app.root_path) / "frontend" / "public", "favicon.svg",
+                                   mimetype="image/svg+xml")
+
     @app.get("/api/health")
     def health():
         return response({"ok": True, "version": APP_VERSION})
