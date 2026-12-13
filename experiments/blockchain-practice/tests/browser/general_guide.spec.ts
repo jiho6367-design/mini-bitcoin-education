@@ -4,6 +4,83 @@ const nav = (page: Page, section: string) => page.locator('#primary-nav [data-pa
 const guide = (page: Page) => page.getByRole("complementary", { name: "실습 가이드" });
 const toggle = (page: Page) => page.getByRole("button", { name: "실습 가이드", exact: true });
 
+test("basic guide keeps the mining console and controls visible on full and split desktop", async ({ page }, info) => {
+  // Hold the calculation request so finding a valid hash cannot race the layout check.
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/nodes/A/mine/step", async (route) => {
+    await waiting;
+    await route.continue();
+  }, { times: 1 });
+  await page.goto("/#mining");
+  await expect(page.getByTestId("refresh")).toBeEnabled();
+  await page.getByTestId("difficulty").fill("2");
+  await page.getByTestId("difficulty-apply").click();
+  await expect(page.locator("#mining-mode-hint")).toContainText("난이도 2");
+  await toggle(page).click();
+  await page.getByTestId("mining-fast").click();
+  try {
+    await expect(guide(page)).toContainText("해시를 계산 중");
+    await expect(page.locator("#mining-status")).toContainText("계산 중");
+    for (const [width, height] of [[1440, 900], [960, 768], [760, 660], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await guide(page).getByRole("button", { name: "확인 위치 보기" }).click();
+      const clear = () => guide(page).evaluate((card) => {
+        const r = card.getBoundingClientRect();
+        const work = document.querySelector(".app-shell")!.getBoundingClientRect();
+        const console = document.querySelector(".mining-console")!.getBoundingClientRect();
+        const status = document.querySelector("#mining-status")!.getBoundingClientRect();
+        const hash = document.querySelector("#mining-hash")!.getBoundingClientRect();
+        const free = (box: DOMRect) => box.right <= r.left || box.left >= r.right ||
+          box.bottom <= r.top || box.top >= r.bottom;
+        return {
+          guideFits: r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+          consoleClear: free(console),
+          statusAndHashVisible: status.top >= 0 && hash.bottom <= Math.min(innerHeight, work.bottom),
+          controlsClear: free(document.querySelector(".mining-actions")!.getBoundingClientRect()),
+          noOverflow: document.documentElement.scrollWidth <= innerWidth &&
+            document.querySelector(".app-shell")!.scrollWidth <= document.querySelector(".app-shell")!.clientWidth,
+        };
+      });
+      await expect.poll(clear, { message: "계산 중 가이드, 너비 " + width, timeout: 2500 }).toEqual({
+        guideFits: true, consoleClear: true, statusAndHashVisible: true, controlsClear: true, noOverflow: true,
+      });
+      await page.screenshot({ path: info.outputPath("mining-" + width + ".png") });
+      await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+      await expect.poll(async () => (await clear()).consoleClear).toBe(true);
+      await guide(page).getByText("다른 도움 보기", { exact: true }).click();
+    }
+  } finally { release(); }
+  await expect(page.locator("#mining-status")).toContainText("성공");
+  await expect(page.getByTestId("mining-hash")).toHaveText(/^00[a-f0-9]{62}$/i);
+  await expect(page.locator("#mining-chain-jump")).toHaveClass(/guide-anchor/);
+  await nav(page, "chain").click();
+  await expect(page.locator("#page-title")).toBeInViewport();
+  await guide(page).getByRole("button", { name: "닫기" }).click();
+  await expect(guide(page)).toBeHidden();
+});
+
+test("basic guide has a dedicated lane across pages, including the three-node comparison", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("refresh")).toBeEnabled();
+  await toggle(page).click();
+  for (const width of [1320, 960, 760]) {
+    await page.setViewportSize({ width, height: 768 });
+    for (const section of ["home", "wallet", "transaction", "mempool", "mining", "chain", "network", "events"]) {
+      await nav(page, section).click();
+      if (section === "mining") await page.locator("#mining-view-compare").click();
+      await expect(nav(page, section)).toHaveAttribute("aria-current", "page");
+      await expect(guide(page).getByText("실습 가이드", { exact: true })).toBeVisible();
+      await expect.poll(() => guide(page).evaluate((card) => {
+        const shell = document.querySelector(".app-shell")!;
+        const box = shell.getBoundingClientRect(), g = card.getBoundingClientRect();
+        return { lane: innerWidth >= 1320 ? g.left >= box.right : g.top >= box.bottom,
+          overflow: shell.scrollWidth - shell.clientWidth, top: shell.scrollTop };
+      }), { message: section + " " + width, timeout: 2000 }).toEqual({ lane: true, overflow: 0, top: 0 });
+    }
+  }
+});
+
 async function mine(page: Page) {
   await nav(page, "mining").click();
   await page.getByTestId("mining-fast").click();

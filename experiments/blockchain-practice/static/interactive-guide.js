@@ -1,5 +1,5 @@
 // Present the actual step without changing the state of an exercise.
-export function makeGuide(id, toggle, incompleteReturn, { controls, manual = false } = {}) {
+export function makeGuide(id, toggle, incompleteReturn, { controls, manual = false, workspace } = {}) {
   let open = !manual, active = null, highlighted = null, first = true, spotlightTarget = null;
   if (!manual) {
     try { open = sessionStorage.getItem("interactive-guide:" + id) !== "hide"; } catch { /* Keep the default. */ }
@@ -10,6 +10,10 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
   card.setAttribute("aria-label", "실습 가이드");
   card.hidden = true;
   card.innerHTML = '<button type="button" class="secondary guide-dismiss">닫기</button><strong></strong><p role="status"></p><small class="guide-location" aria-hidden="true" hidden></small>';
+  if (workspace) {
+    card.classList.add("basic-guide");
+    card.querySelector("strong").insertAdjacentHTML("beforebegin", '<span class="basic-guide-label">실습 가이드</span>');
+  }
   if (!manual) card.insertAdjacentHTML("beforeend", '<a data-guide-return hidden><span class="manual-action-arrow" aria-hidden="true">↵</span>설문으로 돌아가기</a>');
   if (controls) card.append(controls);
   const reopen = document.createElement("button");
@@ -39,30 +43,46 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
   const viewport = window.visualViewport;
   const phone = () => innerWidth <= 700;
 
+  // Only the independent basic guide supplies a workspace. Preserve the
+  // reader's position when the scroll container changes on open or resize.
+  function dock(enabled) {
+    if (!workspace || workspace.classList.contains("with-basic-guide") === enabled) return;
+    const y = enabled ? window.scrollY : workspace.scrollTop;
+    workspace.classList.toggle("with-basic-guide", enabled);
+    if (enabled) workspace.scrollTop = y;
+    else window.scrollTo({ top: y, behavior: "instant" });
+  }
+
   function position() {
+    const docked = Boolean(workspace && !card.hidden && !phone());
+    dock(docked);
     if (card.hidden) return;
     const bottom = viewport ? viewport.height + viewport.offsetTop : innerHeight;
     card.style.setProperty("--guide-keyboard", Math.max(0, innerHeight - bottom) + "px");
     const rect = highlighted?.getBoundingClientRect();
-    const room = rect ? innerWidth - rect.right - card.offsetWidth : -1;
-    const x = !rect ? innerWidth - card.offsetWidth - 12
-      : room >= 14 ? rect.right + 10
-      : rect.left >= card.offsetWidth + 14 ? rect.left - card.offsetWidth - 10
-      : Math.min(Math.max(10, rect.left), innerWidth - card.offsetWidth - 10);
-    const y = !rect ? innerHeight - card.offsetHeight - 14
-      : room >= 14 || rect.left >= card.offsetWidth + 14 ? rect.top
-      : rect.top >= card.offsetHeight + 12 ? rect.top - card.offsetHeight - 10
-      : rect.bottom + 10;
-    card.style.left = Math.max(8,x) + "px";
-    card.style.top = Math.max(8,Math.min(y,innerHeight-card.offsetHeight-8)) + "px";
+    const width = docked ? workspace.clientWidth : innerWidth;
+    if (!docked) {
+      const room = rect ? innerWidth - rect.right - card.offsetWidth : -1;
+      const x = !rect ? innerWidth - card.offsetWidth - 12
+        : room >= 14 ? rect.right + 10
+        : rect.left >= card.offsetWidth + 14 ? rect.left - card.offsetWidth - 10
+        : Math.min(Math.max(10, rect.left), innerWidth - card.offsetWidth - 10);
+      const y = !rect ? innerHeight - card.offsetHeight - 14
+        : room >= 14 || rect.left >= card.offsetWidth + 14 ? rect.top
+        : rect.top >= card.offsetHeight + 12 ? rect.top - card.offsetHeight - 10
+        : rect.bottom + 10;
+      card.style.left = Math.max(8,x) + "px";
+      card.style.top = Math.max(8,Math.min(y,innerHeight-card.offsetHeight-8)) + "px";
+    }
 
     const scrollArea = highlighted?.closest("#primary-nav, .table-scroll");
     const scroller = scrollArea?.getBoundingClientRect();
     const horizontalLabel = scrollArea?.id === "primary-nav" ? "탭 줄을" : "표를";
-    const overlayTop = phone() ? card.getBoundingClientRect().top : bottom;
+    const overlayTop = docked ? Math.min(bottom, workspace.getBoundingClientRect().bottom)
+      : phone() ? card.getBoundingClientRect().top : bottom;
     const top = rect ? Math.max(rect.top - 4, 0, scroller?.top - 4 || 0) : 0;
     const left = rect ? Math.max(rect.left - 4, 0, scroller?.left - 4 || 0) : 0;
-    const right = rect ? Math.min(rect.right + 4, innerWidth, scroller?.right + 4 || innerWidth) : 0;
+    const right = rect ? Math.min(rect.right + 4, width, scroller?.right + 4 || width) : 0;
     const edge = rect ? Math.min(rect.bottom + 4, overlayTop, scroller?.bottom + 4 || bottom) : 0;
     if (spotlightTarget) spotlightTarget.classList.toggle("guide-spotlight",
       Boolean(rect && rect.top > 8 && rect.bottom < overlayTop - 8));
@@ -71,16 +91,16 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
       ring.classList.toggle("guide-result-ring", !!active.result);
       Object.assign(ring.style, {top:top+"px",left:left+"px",width:(right-left)+"px",height:(edge-top)+"px"});
     }
-    const clippable = scroller && scroller.left < innerWidth && scroller.right > 0 &&
+    const clippable = scroller && scroller.left < width && scroller.right > 0 &&
       scroller.top < overlayTop && scroller.bottom > 0;
     const leftBound = Math.max(8, clippable ? scroller.left : 8);
-    const rightBound = Math.min(innerWidth-8, clippable ? scroller.right : innerWidth-8);
+    const rightBound = Math.min(width-8, clippable ? scroller.right : width-8);
     const yBase = clippable ? (scroller.top + scroller.bottom) / 2 : 45;
     let hint = "";
     pointer.hidden = !rect || active?.point === false;
     if (!pointer.hidden) {
       const mid = rect.left + rect.width / 2;
-      let x = Math.max(8,Math.min(innerWidth - 35,mid - 14));
+      let x = Math.max(8,Math.min(width - 35,mid - 14));
       let y = top < 36 ? Math.min(overlayTop-29,edge + 3) : top - 32;
       let arrow = top < 36 ? "↑" : "↓";
       if (rect.bottom < 12) { y = 9; arrow = "↑"; hint = "화면 위쪽을 보세요."; }
@@ -120,9 +140,10 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
       }
       if (step?.result) next?.classList.add("guide-observed");
     }
-    if (card.hidden) { ring.hidden = pointer.hidden = true; return; }
+    if (card.hidden) { dock(false); ring.hidden = pointer.hidden = true; return; }
     const title = step.title ?? (step.returnTo ? "이 단계 실습 완료" : step.result ? "방금 바뀜" : "실습 가이드");
-    if (heading.textContent !== title) heading.textContent = title;
+    const caption = workspace && title === "실습 가이드" ? "" : title;
+    if (heading.textContent !== caption) heading.textContent = caption;
     if (copy.textContent !== step.text) copy.textContent = step.text;
     if (link) link.hidden = !step.returnTo;
     if (link && step.returnTo) {
@@ -158,11 +179,15 @@ export function makeGuide(id, toggle, incompleteReturn, { controls, manual = fal
   };
   document.addEventListener("click", returnToSurvey);
   document.addEventListener("keydown", escape);
+  const layout = workspace && new ResizeObserver(position);
+  layout?.observe(workspace);
   window.addEventListener("scroll", position, {passive:true,capture:true});
   window.addEventListener("resize", position);
   viewport?.addEventListener("resize", position);
   viewport?.addEventListener("scroll", position);
   return {update, position, close() { show(false, false); }, destroy() {
+    layout?.disconnect();
+    dock(false);
     highlighted?.classList.remove("guide-anchor", "guide-spotlight", "guide-observed");
     [card,ring,pointer,reopen].forEach(el => el.remove());
     leave?.remove();

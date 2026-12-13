@@ -108,3 +108,66 @@
 .general-failure-reason { margin: .6rem 0; scroll-margin: 4rem 0 10rem; }
 .general-failure-reason figcaption { font-weight: 700; }
 .general-failure-reason .reason { margin-top: .25rem; }
+
+/* A separate lane keeps the basic lab readable at every scroll position.
+   The assessment and nonce guides keep their existing layouts. */
+.basic-guide-label {
+  display: inline-block;
+  color: var(--accent);
+  font-weight: 750;
+  margin-right: .55rem;
+}
+.basic-guide > strong:empty { display: none; }
+.basic-guide > strong { font-size: .9rem; }
+body:has(> .with-basic-guide) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(306px, 24vw, 366px);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+.app-shell.with-basic-guide {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: size;
+}
+.with-basic-guide .sidebar { height: 100cqh; overflow-y: auto; }
+.with-basic-guide ~ .guide-card.basic-guide {
+  position: static;
+  grid-area: 1 / 2;
+  align-self: start;
+  width: auto;
+  max-height: calc(100dvh - 2rem);
+  margin: 1rem 1rem 1rem 0;
+  border-top: 3px solid var(--accent);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  overscroll-behavior: contain;
+  box-shadow: 0 3px 10px #101d4012;
+}
+.with-basic-guide ~ .guide-card .guide-dismiss {
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+@media (min-width: 1320px) {
+  .with-basic-guide ~ .guide-card .basic-guide-label { display: block; font-size: 13px; }
+  .with-basic-guide ~ .guide-card > strong:not(:empty) { display: block; font-size: 18px; }
+  .with-basic-guide ~ .guide-card p { line-height: 1.55; }
+}
+@media (max-width: 1319px) {
+  body:has(> .with-basic-guide) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .with-basic-guide ~ .guide-card.basic-guide {
+    grid-area: 2 / 1;
+    margin: 0;
+    border-radius: .8rem .8rem 0 0;
+    max-height: 36dvh;
+    padding: .5rem 1rem;
+  }
+  .with-basic-guide ~ .guide-card .general-guide-controls { clear: none; }
+}

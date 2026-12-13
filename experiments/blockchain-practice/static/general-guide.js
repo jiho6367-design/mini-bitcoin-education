@@ -13,6 +13,7 @@ const read = (page, selector, text, title = "확인할 곳") =>
 const message = (text) => ({ text });
 
 export function mountGeneralGuide(model) {
+  const workspace = $(".app-shell");
   const controls = document.createElement("div");
   controls.className = "general-guide-controls";
   controls.innerHTML = `
@@ -30,7 +31,7 @@ export function mountGeneralGuide(model) {
   const stay = controls.querySelector("[data-stay]");
   const newPractice = controls.querySelector("[data-new-practice]");
   const display = makeGuide("basic:general", $("#interactive-guide-toggle"), undefined, {
-    controls, manual: true,
+    controls, manual: true, workspace,
   });
 
   let practice, lastPage, previousStep, nextTourPage;
@@ -364,6 +365,8 @@ export function mountGeneralGuide(model) {
       practice = model.practice?.id;
     }
     if (lastPage !== model.page) {
+      // When the guide has its own lane the exercise scrolls independently.
+      workspace.scrollTop = 0;
       if (model.page !== "chain") blockReview = undefined;
       if (tour === "active" && nextTourPage !== model.page) tour = "paused";
       if (tour === "complete" || tour === "new") tour = "off";
@@ -440,7 +443,9 @@ export function mountGeneralGuide(model) {
   });
   readButton.addEventListener("click", () => {
     if (previousStep?.selector) {
-      $(previousStep.selector)?.scrollIntoView({ block: "center", inline: "nearest" });
+      const target = $(previousStep.selector);
+      // Include the changing nonce and hash, not just the status chip.
+      (target?.closest(".mining-console") ?? target)?.scrollIntoView({ block: "center", inline: "nearest" });
     }
   });
   reviewed.addEventListener("click", () => {

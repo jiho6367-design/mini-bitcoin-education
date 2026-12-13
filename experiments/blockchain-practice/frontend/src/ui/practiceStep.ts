@@ -151,7 +151,7 @@ function computing({ mining }: PracticeInputs, lab: LabSnapshot, selected: strin
 
 function tamper(result: boolean) {
   return result
-    ? step(5, "tamper-result", "변조 검사 결과 읽기",
+    ? step(5, "tamper-result", "변조 검사 완료",
       "복사본의 검사 항목과 체인 검증 결과를 비교하세요. 실습의 원본 체인은 그대로입니다.", "검사 결과 확인하기", "result")
     : step(5, "tamper", "복사본 변조·검증하기",
       "변조할 블록과 변경할 데이터를 고른 뒤 ‘복사본 변조·검증’을 누르세요. 원본 체인은 그대로입니다.", "변조 실험으로 이동");

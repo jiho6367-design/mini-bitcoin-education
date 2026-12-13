@@ -12,6 +12,7 @@ import { Journey } from "./Journey";
 import { MiningView } from "./MiningView";
 import { TamperView } from "./TamperView";
 import { learningFlow, lessonId } from "./learning";
+import { allIncluded } from "./learningInsights";
 import { short } from "./shared";
 import { LessonRecap } from "./LearningGuide";
 import { PracticeCoach } from "./PracticeCoach";
@@ -71,7 +72,7 @@ export function App({ connected = true }: { connected?: boolean }) {
   const [page, setPage] = useState(0);
   const [nodeId, setNodeId] = useState<NodeId>("A");
   const [difficulty, setDifficulty] = useState(2);
-  const [resetPrompt, setResetPrompt] = useState(false);
+  const [resetPrompt, setResetPrompt] = useState<"exit" | "restart" | null>(null);
   const [guideOpen, setGuideOpen] = useState(true);
   const [manualInputs, setManualInputs] = useState<string[]>();
   const [walletFailure, setWalletFailure] = useState("");
@@ -140,22 +141,22 @@ export function App({ connected = true }: { connected?: boolean }) {
     if (!(await start(difficulty, example))) return;
     setPage(1);
     setNodeId("A");
-    setResetPrompt(false);
+    setResetPrompt(null);
   }
   const reportError = (e: unknown) => setError(errorMessage(e));
   async function doReset() {
     if (!(await reset())) return;
+    setManualInputs(undefined);
     setPage(0);
     setNodeId("A");
-    setResetPrompt(false);
+    setResetPrompt(null);
   }
-  const coach = guideAvailable && (
-    <PracticeCoach
-      key={`${lab?.sessionId}-${nodeId}-${controller.observationVersion}-${manualInputs?.join(",")}`}
-      page={page} step={step} open={guideOpen}
-      setOpen={setGuideOpen} onGo={() => navigate(step.page, step.target)} />
-  );
-  const readingReport = guideOpen && page === 5 && step.target === "tamper-result";
+  const unfinished = !!(lab && lesson && !allIncluded(lab, lesson));
+  function continueTransfer() {
+    // A learner can inspect an older block while drafting the next transfer.
+    if (!unfinished) controller.selectLesson(null);
+    navigate(1, unfinished ? undefined : "draft");
+  }
   return (
     <div className={`app-shell integrated-app ${entering ? "integrated-entry" : ""} ${page === 4 ? "network-page" : ""}`}>
       <a className="skip-link" href="#main">
@@ -251,7 +252,7 @@ export function App({ connected = true }: { connected?: boolean }) {
                 </label>
                 <button
                   className="text-button"
-                  onClick={() => setResetPrompt(true)}
+                  onClick={() => setResetPrompt("exit")}
                 >
                   저장 후 나가기 ↺
                 </button>
@@ -374,18 +375,19 @@ export function App({ connected = true }: { connected?: boolean }) {
           {resetPrompt && (
             <div className="reset-banner" role="alert">
               <div>
-                <strong>현재 실습에서 나갈까요?</strong>
+                <strong>{resetPrompt === "restart"
+                  ? "현재 실습을 마치고 새 실습을 준비할까요?" : "현재 실습에서 나갈까요?"}</strong>
                 <p>
                   서버에 기록이 남아 있으면 같은 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다.
                   중요한 결과는 나가기 전에 HTML로 저장하세요.
                 </p>
               </div>
               <button className="danger" onClick={doReset}>
-                나가기 확인
+                {resetPrompt === "restart" ? "새 실습 선택 화면으로" : "나가기 확인"}
               </button>
               <button
                 className="secondary"
-                onClick={() => setResetPrompt(false)}
+                onClick={() => setResetPrompt(null)}
               >
                 취소
               </button>
@@ -432,7 +434,7 @@ export function App({ connected = true }: { connected?: boolean }) {
                     </button>
                     <button
                       className="secondary"
-                      onClick={() => setResetPrompt(true)}
+                      onClick={() => setResetPrompt("restart")}
                     >
                       난이도를 바꿔 새 실습
                     </button>
@@ -504,7 +506,6 @@ export function App({ connected = true }: { connected?: boolean }) {
           )}
           {lab && page === 5 && (
             <TamperView
-              resultGuide={readingReport ? coach : null}
               selectedTransaction={lesson ? lessonId(lesson) : ""}
               onResult={setTamperMessage}
               onInvalidAmount={setInvalidTamper}
@@ -522,7 +523,13 @@ export function App({ connected = true }: { connected?: boolean }) {
           </footer>
         </main>
       </div>
-      {!readingReport && coach}
+      {guideAvailable && (
+        <PracticeCoach
+          key={`${lab?.sessionId}-${nodeId}-${controller.observationVersion}-${manualInputs?.join(",")}`}
+          page={page} step={step} open={guideOpen}
+          setOpen={setGuideOpen} onGo={() => navigate(step.page, step.target)}
+          unfinished={unfinished} onContinue={continueTransfer} onRestart={() => setResetPrompt("restart")} />
+      )}
     </div>
   );
 }

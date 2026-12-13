@@ -1,6 +1,23 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./team-test";
 
+// A check can be rendered and still be under a floating hint. Verify that
+// the entire scroll pane, including its controls, stays outside the guide.
+async function separated(guide: Locator) {
+  await expect(guide.getByText("실습 가이드", { exact: true })).toBeVisible();
+  await expect.poll(() => guide.evaluate(el => {
+    const shell = document.querySelector<HTMLElement>(".integrated-app")!;
+    const workspace = shell.querySelector<HTMLElement>(".workspace")!;
+    const s = shell.getBoundingClientRect();
+    const g = el.getBoundingClientRect();
+    return {
+      separate: innerWidth >= 1320 && innerHeight > 540 ? s.right <= g.left : s.bottom <= g.top + 1,
+      fits: workspace.scrollWidth <= workspace.clientWidth + 1 && shell.scrollWidth <= shell.clientWidth + 1,
+      onscreen: g.left >= 0 && g.right <= innerWidth + 1 && g.top >= 0 && g.bottom <= innerHeight + 1,
+    };
+  })).toEqual({ separate: true, fits: true, onscreen: true });
+}
+
 // A locator click can scroll past an obstruction. Inspect the pointer's actual
 // destination first, then use viewport coordinates for both mouse and touch.
 async function center(control: Locator) {
@@ -25,7 +42,9 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         const highlight = page.locator("[data-guide-target]");
         const locate = guide.locator("[data-guide-locate]");
         const activeTab = page.getByRole("navigation", { name: "실습 화면" }).locator('[aria-current="page"]');
-        const checkScreen = async (name: string) => {
+        const checkScreen = async (name: string, open = true) => {
+          if (open) await separated(guide);
+          else await expect(guide).toHaveCount(0);
           await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
           await expect(activeTab).toContainText(name);
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -80,6 +99,8 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         };
 
         await page.goto("/advanced");
+        await separated(guide);
+        await page.screenshot({ path: info.outputPath("coach-start.png"), scale: "css" });
         await page.getByLabel("실습 난이도", { exact: true }).selectOption("1");
         const start = page.getByRole("button", { name: /예제 실습 시작/ });
         await start.scrollIntoViewIfNeeded();
@@ -89,7 +110,7 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         await press(guide.getByRole("button", { name: "가이드 닫기", exact: true }));
         await expect(arrow).toHaveCount(0);
         await expect(highlight).toHaveCount(0);
-        await checkScreen("지갑·거래");
+        await checkScreen("지갑·거래", false);
         const reopen = page.getByRole("button", { name: "가이드 열기", exact: true });
         await expect.poll(() => reopen.evaluate(button => {
           const panel = button.parentElement!.getBoundingClientRect();
@@ -107,6 +128,8 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         await page.getByLabel("계산 속도").selectOption("fast");
         await advance("채굴", "mine");
         await expect(page.locator(".race-card")).toHaveCount(3);
+        await separated(guide);
+        await page.screenshot({ path: info.outputPath("coach-mining.png"), scale: "css" });
         await advance("채굴", "race-start");
         await counts(3, 1);
         await advance("채굴");
@@ -120,33 +143,49 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
         await expect(highlight).toHaveCount(0);
         await expect(arrow).toHaveCount(0);
         await checkScreen("변조 실험");
-        // A visible check can still be underneath a floating guide. Compare
-        // the actual rectangles for the changed amount and all five checks.
-        const unobstructed = async () => {
-          const panel = await guide.boundingBox();
-          if (!panel) return false;
-          return page.locator('[data-testid="tamper-change"], .diagnostics li').evaluateAll(
-            (items, g) => items.length > 1 && items.every(item => {
-              const r = item.getBoundingClientRect();
-              return r.bottom <= g.y || r.top >= g.y + g.height ||
-                r.right <= g.x || r.left >= g.x + g.width;
-            }), panel);
-        };
-        if (!touch) await expect.poll(unobstructed, { timeout: 2500 }).toBe(true);
+        const retry = guide.getByRole("button", { name: "같은 장부로 다시 송금" });
+        const fresh = guide.getByRole("button", { name: "새 실습 시작" });
+        await expect(guide.getByText("변조 검사 완료", { exact: true })).toBeVisible();
+        await expect.poll(() => center(retry)).toMatchObject({ clear: true });
+        await expect.poll(() => center(fresh)).toMatchObject({ clear: true });
         await page.screenshot({ path: info.outputPath("coach-result.png"), scale: "css" });
         if (!touch) {
-          for (const [w, h] of [[1024, 768], [760, 640], [width, height]]) {
+          for (const [w, h] of [[1920, 1080], [1320, 760], [1024, 768], [760, 640], [width, height]]) {
             await page.setViewportSize({ width: w, height: h });
-            await expect.poll(unobstructed).toBe(true);
+            await separated(guide);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(w);
+            await expect(page.locator(".diagnostics li").first()).toBeInViewport({ ratio: .99 });
+            if (w === 1024) await page.screenshot({ path: info.outputPath("coach-split.png"), scale: "css" });
           }
         }
-
-        const wallet = page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /지갑·거래/ });
-        await wallet.scrollIntoViewIfNeeded();
-        await press(wallet);
+        for (const row of await page.locator(".diagnostics li").all()) {
+          await row.scrollIntoViewIfNeeded();
+          await expect.poll(() => center(row)).toMatchObject({ clear: true });
+        }
+        await fresh.click();
+        await expect(guide).toHaveCount(0);
+        await page.getByRole("button", { name: "취소", exact: true }).click();
+        await expect(page.getByTestId("tamper-change")).toContainText("30 → 999");
+        await separated(guide);
+        if (touch) {
+          await fresh.tap();
+          await page.getByRole("button", { name: "새 실습 선택 화면으로" }).tap();
+          await expect(guide).toHaveAttribute("data-guide-step", "start");
+          await expect(page.getByRole("button", { name: /예제 실습 시작/ })).toBeEnabled();
+          await page.getByRole("button", { name: "저장된 실습" }).tap();
+          await expect(page.locator(".archive-item")).toHaveCount(1);
+          return;
+        }
+        await retry.click();
         await balances();
-        await counts(3, 3);
+        await expect(guide).toHaveAttribute("data-guide-step", "draft");
+        await expect(page.getByRole("combobox", { name: "관찰 거래" }).locator("option")).not.toHaveCount(0);
+        await page.locator('[data-action="draft"]').click();
+        await expect(guide).toHaveAttribute("data-guide-step", "sign");
+        await page.getByRole("navigation", { name: "실습 화면" }).getByRole("button", { name: /변조 실험/ }).click();
+        await page.locator('[data-action="tamper"]').click();
+        await guide.getByRole("button", { name: "진행 중인 거래로 돌아가기" }).click();
+        await expect(guide).toHaveAttribute("data-guide-step", "sign");
       });
   });
 }
