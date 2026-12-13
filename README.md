@@ -1,67 +1,91 @@
-# 강지호의 블록체인 실습실 · 통합 실습 베타
+# 강지호의 블록체인 실습실
 
-**[통합 실습 베타 시작](https://jiho-bitcoin-lab.onrender.com/advanced)** · **[개인판 첫 화면](https://jiho-bitcoin-lab.onrender.com/)** · [따라 하기와 후속 점검표](docs/personal-beta-checklist.md)
+**[통합 실습 시작하기](https://jiho-bitcoin-lab.onrender.com/advanced)** · [저장된 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [3분 따라 하기](docs/personal-mobile-preview.md) · [실험과 검증 결과](docs/personal-verification.md)
 
-이 브랜치는 기존 팀 프로젝트를 기반으로 심화 과정을 다시 공개하는 강지호의 개인 실험판입니다. 별도 서버에서 첫 화면의 **통합 실습 베타** 또는 `/advanced`로 입장합니다. 팀 설문과 실습 기록을 가져오지 않으며 개인 서버가 중단되면 저장 기록이 사라질 수 있습니다.
+세 노드가 모두 송금을 받았는데도 받는 사람의 잔액이 그대로인 이유는 무엇일까요? 송금 한 건을 직접 작성하고 서명한 뒤, 거래가 대기열에서 블록으로 옮겨 가는 순간을 관찰하세요. 마지막에는 블록의 복사본에서 금액을 바꿔 보고, 해시를 다시 계산해도 어떤 검사가 실패하는지 확인할 수 있습니다.
 
-**예제 실습 시작**을 누르고 100코인 입력 한 건에서 송금 30코인, 거스름돈 69코인, 수수료 1코인이 어떻게 나뉘는지 확인하세요. 서명한 뒤 노드별 대기열과 블록을 비교하고, 복사본에서만 변조를 실험할 수 있습니다.
+[![개인판 통합 실습 시작 화면. 100코인이 송금 30, 거스름돈 69, 수수료 1로 나뉜다.](docs/screenshots/personal-start-guide.png)](https://jiho-bitcoin-lab.onrender.com/advanced)
 
-[![개인 통합 실습 베타의 단계별 거래 미리보기](docs/screenshots/personal-beta-home.png)](https://jiho-bitcoin-lab.onrender.com/advanced)
+## 첫 송금 따라 하기
 
-[예전 통합 실습 메뉴](https://github.com/jiho6367-design/mini-bitcoin-education/blob/8aaa35e236f7f11a458f6b50f171bbbdf48a57ba/experiments/kakao-flask/frontend/src/ui/TeamNavigation.tsx) · [기초 실습이 첫 화면이 된 변경](https://github.com/jiho6367-design/mini-bitcoin-education/commit/7435ded10a4ed7220a6dde33a6510aaaac29974c)
+[통합 실습](https://jiho-bitcoin-lab.onrender.com/advanced)에서 난이도 **1**을 고르고 **예제 실습 시작**을 누르세요. 처음에는 Alice에게 100코인, Bob에게 0코인이 있습니다. 송금액 30과 수수료 1을 그대로 쓰면 거스름돈은 69코인입니다.
 
-개인 배포 설정은 저장소 루트의 `render.yaml`에 있습니다. 아래 팀 프로젝트 소개와 운영 자료는 원본의 개발 이력과 기여 범위를 보여 줍니다.
-
----
-
-## 기존 팀 프로젝트 · 블록체인 실습실
-
-브라우저에서 지갑을 만들고 코인을 보내면서, 서명한 거래가 대기열을 거쳐 블록에 기록되는 과정을 살펴보는 교육용 웹 앱입니다. 한 노드의 거래를 바꿔 본 뒤 다른 노드가 어떤 검사를 통해 변경을 알아내는지 확인할 수 있습니다.
-
-**[기초 실습 시작](https://blockchain-practice.onrender.com/)** · **[공동 실습 입장](https://blockchain-practice.onrender.com/?classroom=join)** · **[넌스 찾기](https://blockchain-practice.onrender.com/hashcash)** · **[시연 영상 · 4분 6초](https://blockchain-practice.onrender.com/static/media/blockchain-practice-demo-sunhi-joint-20261211.mp4)**
-
-[![기초 실습의 시작 화면](docs/screenshots/current-live-home.jpg)](https://blockchain-practice.onrender.com/)
-
-## 실습 선택
-
-| 실습 | 직접 해볼 일 | 결과 확인 |
-| --- | --- | --- |
-| [기초 실습](https://blockchain-practice.onrender.com/) | **실습 가이드 → 정석 따라가기**를 켜고 지갑 생성, 지급 거래 채굴, 송금·서명, 블록 검증을 진행합니다. | Node B에서 송금액을 바꾸고 어떤 검사가 실패하는지 읽습니다. 동기화 후 A와 B의 끝 블록 해시를 비교합니다. |
-| [공동 실습](https://blockchain-practice.onrender.com/?classroom=join) | 같은 방 링크에서 별명으로 참여하고 A·B·C 역할을 나눠 송금과 채굴을 진행합니다. 혼자라면 **쉬운 실습**을 따라갑니다. | 세 노드가 같은 블록을 받았는지 확인하고 수수료·거스름돈이 반영된 잔액을 비교합니다. |
-| [넌스 찾기](https://blockchain-practice.onrender.com/hashcash) | 같은 메시지와 시작 넌스로 난이도 2와 3을 차례로 탐색합니다. | 발견한 넌스, 해시 앞의 0과 시도 횟수를 살펴보고 **해시 다시 검증**으로 결과를 확인합니다. |
-
-기초·공동 장부는 서버에 저장되며 넌스 탐색 기록은 해당 브라우저에 최근 50개까지 남습니다. 예비 평가에 참여할 때는 운영자가 공유한 회차별 초대 링크에서 시작합니다. 평가용 기초 실습은 참가자별 장부에서 학습용 지갑 두 개를 만들고, 연결된 상태에서 한 번에 한 노드만 채굴합니다. 지갑 목록에서 학습용 지갑 수와 기본 노드 지갑 수를 따로 확인할 수 있습니다. [실습 사용 안내](docs/user-guide.md) · [예비 평가 화면과 채점](docs/assessment.md)
-
-[학습 평가와 성능 실험 포트폴리오](docs/learning-evidence.md)에서 난이도 2·3을 각각 실행해도 GPU 계산 횟수가 같아지는 이유, 제출 후 복습 화면과 [동시 접속·데이터 복원 시험](docs/operations-drill.md)을 볼 수 있습니다.
-
-[메시지 6개로 비교한 넌스 탐색 240회](docs/nonce-benchmark.md)에서는 같은 난이도에서도 CPU와 자동 모드의 순서가 달라지는 조건을 살펴봅니다. [평가 안내](docs/assessment.md)에는 정답 확인과 실행 기록 확인의 차이, 입력값을 복구하는 방법을 정리했습니다.
-
-## 강지호의 개인 수행 내역
-
-| 담당 영역 | 수행 내용 |
+| 누를 곳 | 확인할 변화 |
 | --- | --- |
-| 교육 엔진과 웹 화면 | 개인 프로젝트에서 구현한 UTXO 교육 엔진과 React 화면을 팀의 Flask 서비스에 통합했습니다. 기초 실습의 장부와 공동 실습의 거래 출력·수수료 규칙을 각각 연결했습니다. |
-| 실습과 가이드 | 일반 실습에서 지갑·송금·채굴·변조·복구를 따라가는 안내를 구현하고, 평가 탭에서 여는 참가자별 기초 실습·넌스 찾기 안내를 분리했습니다. 공동 실습의 역할과 세 노드 채굴 비교, 브라우저 넌스 탐색을 개선했습니다. |
-| 학습 평가 | 사전·사후 문항, 편의성 설문, 선택형 자동 채점, 이유 문항의 운영자 채점과 익명 CSV 내보내기를 연결했습니다. |
-| 배포와 보고서 | Render·Neon 저장과 재시작 후 복원을 점검하고 최종보고서, 실습 안내와 한국어 음성·자막이 있는 시연 영상을 제작했습니다. |
+| 1. 거래 작성 → 2. 전자서명 → 3. 검증·전파 | 출발 노드만 거래를 받습니다. 거래 수신 **1/3**, 블록 포함 **0/3**입니다. |
+| 검증 결과 확인 → 거래 전달 살펴보기 → 메시지 자동 전달 | 세 노드가 거래를 기다립니다. 거래 수신 **3/3**, 블록 포함 **0/3**입니다. |
+| 채굴 준비 살펴보기 → 세 후보 준비 → 경쟁 시작 / 계속 | 한 채굴자가 먼저 블록을 찾아 **1/3**이 됩니다. |
+| 전달 상태 살펴보기 → 메시지 자동 전달 → 잔액 확인하기 | 세 노드가 블록을 검증해 연결합니다. 블록 포함 **3/3**, Alice 69코인, Bob 30코인입니다. |
+| 변조 실험 → 복사본 변조·검증 → 해시만 재계산 | 거래 목록 해시와 전자서명의 판정이 어떻게 달라지는지 비교합니다. **3문제로 복습하기**에서 직접 사용한 금액으로 수수료를 계산해 보세요. |
 
-[교육 엔진 통합 기록](experiments/blockchain-practice/education_engine/PROVENANCE.json) · [기술 검증 기록](docs/test-results.md) · [프로젝트 보고서](docs/final-report.md)
+**3/3은 선택한 거래가 세 노드의 현재 체인에 들어 있다는 뜻입니다.** 그 거래 뒤에 블록이 세 개 더 쌓였다는 의미는 없습니다. 두 번째로 실습할 때는 같은 장부로 다시 송금하거나 수수료를 바꿔 거스름돈을 예측해 보세요. 복습 답은 브라우저 안에서만 판정하며 제출하거나 저장하지 않습니다.
 
-## 실행과 코드
+<details>
+<summary>휴대폰 화면에서 전파 전후 비교하기</summary>
 
-온라인 실습은 설치 없이 이용합니다. Windows에서 로컬로 실행하려면 Python 3.13과 Node.js 24를 준비한 뒤 이 브랜치의 루트에서 실행하세요.
+| 채굴 전 | 블록 전달 후 | 변조 후 복습 |
+| --- | --- | --- |
+| ![노드 세 곳이 거래를 받았지만 블록 포함은 0](docs/screenshots/personal-received.png) | ![블록을 전달한 뒤 세 곳 모두 포함](docs/screenshots/personal-included.png) | ![휴대폰에서 실습 복습 문항을 읽는 화면](docs/screenshots/personal-review.png) |
+
+로컬 테스트용 장부로 캡처한 320px 브라우저 화면입니다. [모바일 점검 순서](docs/personal-mobile-preview.md)
+
+</details>
+
+## 기록을 가져가는 방법
+
+개인 공개판의 서버 저장소는 **임시**입니다. 서버가 교체되거나 브라우저 쿠키가 달라지면 이전 목록이 비어 있을 수 있습니다. 나중에 다시 조작하려면 **지금 저장 → 저장된 실습 → 실습 파일 저장**을 누르세요.
+
+| 목적 | 사용할 방법 |
+| --- | --- |
+| 같은 브라우저에서 이어 하기 | [저장된 실습](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1)에서 해당 기록의 **이어 하기**를 누릅니다. 이 주소로 다른 사람의 기록은 열리지 않습니다. |
+| 다른 기기에서 다시 실습하기 | 내려받은 `.btclab`을 같은 개인판의 **실습 파일 불러오기 → 새 기록으로 복원 → 이어 하기**로 엽니다. 원본과 별도의 사본이 생깁니다. |
+| 결과만 오프라인에서 읽기 | **HTML로 저장**한 파일을 브라우저에서 엽니다. HTML은 열람 전용입니다. |
+
+실습 파일에는 모의 지갑과 키가 들어 있습니다. 파일을 가진 사람이 이 개인판에서 사본을 만들 수 있으므로 공개 저장소에 올리지 마세요. 발급 서버의 키가 바뀌면 복원이 어렵습니다. [보관 범위와 복구 조건](docs/personal-storage-recovery.md)
+
+## 어디서 시작할까요?
+
+- **[기초 실습](https://jiho-bitcoin-lab.onrender.com/)**에서 50코인 지급을 먼저 채굴로 확정하고 송금·검증·동기화를 익힙니다.
+- **[통합 실습 베타](https://jiho-bitcoin-lab.onrender.com/advanced)**에서 아직 쓰지 않은 거래 출력(UTXO)을 고르고 세 노드의 장부를 비교합니다.
+- [넌스 찾기](https://jiho-bitcoin-lab.onrender.com/hashcash) · [공동 실습 입구](https://jiho-bitcoin-lab.onrender.com/?classroom=join) · [기초 실습 구성도](https://jiho-bitcoin-lab.onrender.com/architecture)
+
+모든 코인과 지갑은 학습용입니다. A·B·C는 한 서버가 모의하는 노드입니다. 난이도와 메시지 전달을 직접 조절할 수 있고 실제 자산은 이동하지 않습니다. [실제 비트코인과의 차이](docs/bitcoin-differences.md)
+
+## 로컬에서 실행하기
+
+Windows에서 Python 3.13과 Node.js 24를 설치한 뒤 아래 명령을 실행하세요. 저장소가 이미 있다면 `personal-integrated-beta` 브랜치의 루트에서 세 번째 줄부터 시작합니다.
 
 ```powershell
-cd experiments/blockchain-practice
-.\Start-Team.cmd
+git clone --single-branch --branch personal-integrated-beta https://github.com/jiho6367-design/mini-bitcoin-education.git
+Set-Location mini-bitcoin-education
+Set-Location experiments/blockchain-practice
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Set-Location frontend
+npm.cmd ci
+npm.cmd run build
+Set-Location ..
+.\Start-Personal-Preview.cmd
 ```
 
-로컬 기본 주소는 `http://127.0.0.1:5003`입니다. 운영 서버는 Render에서 Flask 앱을 실행하고 Neon PostgreSQL에 장부와 평가 응답을 저장합니다. A·B·C는 교육용 모의 노드입니다. [로컬 실행 안내](experiments/blockchain-practice/README.md) · [구성도와 저장 방식](docs/architecture.md) · [실제 비트코인과의 차이](docs/bitcoin-differences.md)
+[이 PC의 통합 실습](http://127.0.0.1:4198/advanced)은 임시 메모리를 쓰며 종료하면 초기화됩니다. 이 미리보기에는 서버 키를 설정하지 않아 실습 파일 기능이 표시되지 않습니다. 파일 복원과 서버 재시작은 [격리된 자동 검사](docs/personal-verification.md)로 재현할 수 있습니다.
 
-| 찾는 자료 | 위치 |
+## 코드와 검증 자료
+
+| 살펴볼 내용 | 위치 |
 | --- | --- |
-| 기초 실습 화면과 API | [static](experiments/blockchain-practice/static/) · [app.py](experiments/blockchain-practice/app.py) |
-| 공동 실습·넌스 찾기 | [frontend](experiments/blockchain-practice/frontend/) · [education_engine](experiments/blockchain-practice/education_engine/) |
-| 웹 예비 평가 | [설문과 채점](experiments/blockchain-practice/assessment.py) · [참가자별 실습](experiments/blockchain-practice/assessment_lab.py) · [넌스 실행 기록 검증](experiments/blockchain-practice/assessment_nonce.py) |
-| 보고서·시연·검증 | [문서 목차](docs/README.md) · [시연 구간과 실습 조건](docs/demo-script.md) · [배포·운영](experiments/blockchain-practice/DEPLOYMENT.md) |
-| 초기 개인 React 프로젝트 | [당시 문서와 화면](docs/archive/personal-react/README.md) |
+| 실습 화면·가이드·복습 | [React 화면](experiments/blockchain-practice/frontend/src/ui) · [현재 단계 판단](experiments/blockchain-practice/frontend/src/ui/practiceStep.ts) · [복습 문항](experiments/blockchain-practice/frontend/src/ui/reviewQuestions.ts) |
+| 거래 서명·작업증명·변조 | [Python 교육 엔진](experiments/blockchain-practice/education_engine/core) · [Flask API](experiments/blockchain-practice/education_api.py) |
+| 저장과 복구 | [장부 검증](experiments/blockchain-practice/education_engine/service/checkpoint.py) · [실습 파일 형식](experiments/blockchain-practice/education_engine/service/personal_file.py) |
+| 실험·운영 | [검증 결과와 재현 명령](docs/personal-verification.md) · [점검표](docs/personal-beta-checklist.md) · [배포 설정](render.yaml) · [변경 이력](CHANGELOG.md) |
+
+이곳은 [강지호의 개인 브랜치](https://github.com/jiho6367-design/mini-bitcoin-education/tree/personal-integrated-beta)입니다. 팀 프로젝트의 Flask 앱과 기존 개인 교육 엔진을 바탕으로 통합 실습을 발전시켰습니다. 개인 공개판과 팀 운영판의 배포 및 저장소는 분리되어 있습니다. [팀 원본과 기여 내역](https://github.com/jiho6367-design/mini-bitcoin-education/tree/blockchain-practice) · [교육 엔진 통합 기록](experiments/blockchain-practice/education_engine/PROVENANCE.json) · [초기 React 모델](docs/archive/personal-react/README.md) · [전체 문서](docs/README.md)
+
+<details>
+<summary>개인 프로젝트가 이어져 온 과정</summary>
+
+1. 강지호가 개인 프로젝트에서 거래 출력과 수수료를 다루는 교육 엔진과 React 실습 화면을 개발했습니다. [당시 통합 실습 메뉴](https://github.com/jiho6367-design/mini-bitcoin-education/blob/8aaa35e236f7f11a458f6b50f171bbbdf48a57ba/experiments/kakao-flask/frontend/src/ui/TeamNavigation.tsx)
+2. 팀 프로젝트에서 이 엔진과 화면을 Flask 서비스에 통합했습니다. 기초·공동 실습과 넌스 찾기, 평가 도구와 시연 자료를 정비했습니다. [기초 실습이 첫 화면이 된 변경](https://github.com/jiho6367-design/mini-bitcoin-education/commit/7435ded10a4ed7220a6dde33a6510aaaac29974c) · [개인 수행 내역과 당시 문서](https://github.com/jiho6367-design/mini-bitcoin-education/blob/2cc4cb2650214b4d083a287b7555f52a40d2b65f/README.md#강지호의-개인-수행-내역)
+3. 현재 개인판에서는 통합 실습을 별도의 메뉴로 열고 송금부터 변조 실험까지 한 거래를 추적할 수 있습니다. 실습 중에는 현재 단계의 안내를 받고, 마친 뒤에는 직접 사용한 거래를 복습하거나 파일로 보관할 수 있습니다.
+
+</details>

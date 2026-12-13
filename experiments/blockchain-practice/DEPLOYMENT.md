@@ -1,5 +1,18 @@
 # 블록체인 실습실 배포 안내
 
+## 개인 공개판
+
+[개인판](https://jiho-bitcoin-lab.onrender.com/advanced)은 루트의 [render.yaml](../../render.yaml)에 정의된 `jiho-bitcoin-lab` 서비스만 사용합니다. 배포 전 `personal-integrated-beta` 브랜치와 [로컬 검사 결과](../../docs/personal-verification.md)를 대조합니다. 수동 배포 시 이 브랜치의 검증한 커밋을 선택합니다. 서비스, 비밀키, DB는 팀 환경과 공유하지 않습니다.
+
+1. 임시 저장 장부를 보관하려면 사용 중인 브라우저에서 먼저 실습 파일을 내려받습니다. 재배포로 이전 서버의 목록은 사라질 수 있습니다.
+2. 개인 서비스가 `PERSONAL_BETA=1`로 실행되고 SQLite 및 전용 서비스 키를 사용하는지 확인합니다. 서비스 키는 자동 생성한 기존 값을 유지합니다. 키 변경 시 이전 실습 파일이 열리지 않습니다.
+3. 배포 후 `/api/education/health` 응답과 `/advanced`에서 불러오는 자산을 대조합니다. 별도의 새 브라우저에서 예제 송금과 [파일 왕복](../../docs/personal-storage-recovery.md)을 확인합니다.
+4. 장애 시 개인 서비스에서만 직전 정상 커밋으로 되돌립니다. 코드 롤백으로 임시 장부가 복원되지는 않습니다. 실습 파일 최초 도입 이전 버전에서는 해당 파일을 읽을 수 없습니다.
+
+## 팀 원본 운영 기록
+
+아래 설명은 팀 서비스용입니다. 개인판에서 팀 DB 이전이나 설문 설정을 따라 할 필요가 없습니다.
+
 팀 전용 브랜치 `blockchain-practice`을 **Render Free + Neon Free**로 배포했습니다. 공개 주소는 **https://blockchain-practice.onrender.com**입니다. Flask·실시간 연결은 Render, 기초·공동 장부, 평가 응답·평가용 장부와 소유자 정보는 Neon PostgreSQL에 저장합니다. 로컬 실행은 기존 SQLite를 사용합니다. 실제 HTTPS/WSS와 Render 재시작 뒤 복원을 확인했으며 결과는 검증 기록에 있습니다.
 
 ## 운영 구성과 배포 기준

@@ -74,6 +74,16 @@ test("입력 중 화면 축소·회전과 CSS 글자 확대 후 거래를 제출
     await page.goto("/advanced");
     await page.getByRole("button", { name: /예제 실습 시작/ }).tap();
     await expect(guide).toHaveAttribute("data-guide-step", "draft");
+    const pending = page.getByTestId("payment-preview");
+    await expect(pending).toContainText("송금 30 + 거스름돈 69 + 수수료 1");
+    await fee.fill("");
+    await expect(guide).toHaveAttribute("data-guide-step", "fee");
+    await expect(pending).toContainText("0을 입력하세요");
+    await action("draft").tap();
+    await expect(page.getByRole("alert")).toContainText("수수료를 입력하세요");
+    await expect(action("sign")).toBeDisabled();
+    await fee.fill("0");
+    await expect(pending).toContainText("송금 30 + 거스름돈 70 + 수수료 0");
     // A correction should point at the field without submitting anything or stealing focus.
     await fee.tap();
     await fee.fill("100");
@@ -89,6 +99,7 @@ test("입력 중 화면 축소·회전과 CSS 글자 확대 후 거래를 제출
     await expect(amount).toHaveAttribute("data-guide-target");
     await expect(page.getByTestId("utxo-totals")).toHaveCount(0);
     await amount.fill("47");
+    await expect(pending).toContainText("송금 47 + 거스름돈 51 + 수수료 2");
     await expect(amount).toBeFocused();
     await expect(guide).toHaveAttribute("data-guide-step", "draft");
     await checkInputs();
@@ -159,6 +170,10 @@ test("입력 중 화면 축소·회전과 CSS 글자 확대 후 거래를 제출
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("검증·Mempool");
     await reachable(guide.locator("[data-guide-go]"), "세로 · 다음 안내 버튼");
 
+    const retirements: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "DELETE") retirements.push(request.url());
+    });
     await button("저장 후 나가기 ↺").tap();
     await button("나가기 확인").tap();
     await button("저장된 실습").tap();
@@ -171,6 +186,7 @@ test("입력 중 화면 축소·회전과 CSS 글자 확대 후 거래를 제출
     expect(downloaded.suggestedFilename()).toMatch(/\.html$/);
     const path = info.outputPath("rotation.html");
     await downloaded.saveAs(path);
+    expect(retirements).toHaveLength(1);
     const html = await readFile(path, "utf8");
     expect(html).toContain(signed.id);
     expect(html).not.toMatch(/<(script|form)\b|private_?key|team_education_owner/i);

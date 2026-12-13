@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -6,6 +7,7 @@ import { expect, test, type BrowserContext, type Locator } from "@playwright/tes
 import type { LabSnapshot } from "../src/api/types";
 
 const appDir = fileURLToPath(new URL("../..", import.meta.url));
+const testKey = randomUUID();
 const pythonServer = `
 import logging, sys, threading
 from werkzeug.serving import make_server
@@ -33,6 +35,7 @@ async function launch(database: string) {
     cwd: appDir, windowsHide: true,
     env: {
       ...system, PYTHONUTF8: "1", TEAM_DATABASE_URL: "", KAKAO_PRACTICE_DB: ":memory:",
+      PERSONAL_BETA: "1", TEAM_TEACHER_SECRET: testKey,
       ASSESSMENT_DATABASE: ":memory:", TEAM_EDUCATION_DB: database, TEAM_EDUCATION_RUNNER: "0",
     },
   });
@@ -208,6 +211,15 @@ test("개인 실습 보관함은 재시작을 견디고 소유자와 새 저장�
     await (await download).saveAs(report);
     const html = await readFile(report, "utf8");
     expect(html.includes(txId) && html.includes(blockHash)).toBe(true);
+    const copyPath = info.outputPath("existing.btclab");
+    const file = page.waitForEvent("download");
+    await row.getByRole("button", { name: "실습 파일 저장" }).click();
+    await (await file).saveAs(copyPath);
+    const bytes = await readFile(copyPath);
+    expect(bytes.subarray(0, 7).toString()).toBe("BTC-LAB");
+    for (const plain of [title, txId, blockHash, id, "private_key", firstOwner!]) {
+      expect(bytes.includes(plain)).toBe(false);
+    }
     expect(/<(script|form)\b|private_?key|checkpoint|team_education_owner/i.test(html)).toBe(false);
     await button("목록 닫기").click();
 
@@ -221,6 +233,7 @@ test("개인 실습 보관함은 재시작을 견디고 소유자와 새 저장�
       const otherOwner = await owner(other);
       expect(!!otherOwner && otherOwner !== firstOwner).toBe(true);
       expect((await stranger.request.get(path + "/html")).status()).toBe(404);
+      expect((await stranger.request.get(path + "/file")).status()).toBe(404);
       expect((await stranger.request.post(path + "/resume", { data: {}, headers: { Origin: baseURL! } })).status()).toBe(404);
     } finally {
       await other.close();
@@ -247,6 +260,27 @@ test("개인 실습 보관함은 재시작을 견디고 소유자와 새 저장�
     await readable(archive.getByText("내려받은 HTML"));
     await expect(archive).toContainText("쿠키가 바뀌었거나 서버 재시작·재배포");
     await expect(row).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const pick = async (path: string) => {
+      const chooser = page.waitForEvent("filechooser");
+      await button("실습 파일 불러오기").click();
+      await (await chooser).setFiles(path);
+    };
+    await pick(report);
+    await expect(archive.getByRole("alert")).toContainText("HTML");
+    await button("취소").click();
+    await pick(copyPath);
+    await expect(archive).toContainText("기존 실습은 그대로");
+    await button("새 기록으로 복원").click();
+    await expect(row.locator("strong")).toHaveText("복원 · " + title);
+    await expect(row).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    const response = page.waitForResponse(r => r.url().endsWith("/resume"));
+    await row.getByRole("button", { name: "이어 하기" }).click();
+    const recovered = (await (await response).json()).lab as LabSnapshot;
+    expect(recovered.storage!.id).not.toBe(id);
+    expect(recovered.labId).not.toBe(mined.labId);
+    await verifyBlock(recovered);
     expect(errors).toEqual([]);
 
     await server.close();

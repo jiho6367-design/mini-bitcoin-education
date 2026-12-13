@@ -183,6 +183,8 @@ export interface TamperRequest {
   mode: TamperMode;
   amount?: number;
   recomputeHashes: boolean;
+  transactionId?: string;
+  blockHash?: string;
 }
 export interface TamperReport {
   altered: Block;

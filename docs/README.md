@@ -1,5 +1,20 @@
 # 블록체인 실습실 문서
 
+## 강지호의 개인판
+
+[통합 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced) · [내 보관함](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [코드와 실행 방법](../README.md)
+
+| 궁금한 점 | 읽을 문서 |
+| --- | --- |
+| 세 노드가 송금을 받았는데 왜 잔액이 그대로인가요? | [3분 따라 하기](personal-mobile-preview.md) · [거래 단계별 확인](personal-beta-checklist.md) |
+| 다른 기기에서 이어 하려면 어떤 파일을 받아야 하나요? | [실습 파일과 HTML, 서버 백업의 차이](personal-storage-recovery.md) |
+| 실제로 무엇을 시험했나요? | [브라우저 검사와 성능 실험](personal-verification.md) · [측정 원자료](personal-restore-benchmark.csv) |
+| 처음 쓰는 사람이 이해했는지 어떻게 확인하나요? | [익명 1인 관찰 양식](personal-pilot.md) · [판정 기준](personal-beta-checklist.md#학습-확인-문항) |
+
+## 기존 팀 프로젝트 자료
+
+아래 자료는 팀 운영판과 제출 시점의 개발 기록입니다. 공개 주소, 장부 저장 방식, 평가 운영은 위 개인판과 구분합니다.
+
 운영 사이트에서 **기초 실습**을 열면 **실습 가이드 → 정석 따라가기**로 시작할 수 있습니다. 함께 실습할 때는 공동 실습에서 방을 만들고 팀원에게 그 방의 링크를 공유합니다.
 
 [기초 실습](https://blockchain-practice.onrender.com/) · [공동 실습](https://blockchain-practice.onrender.com/?classroom=join) · [넌스 찾기](https://blockchain-practice.onrender.com/hashcash)

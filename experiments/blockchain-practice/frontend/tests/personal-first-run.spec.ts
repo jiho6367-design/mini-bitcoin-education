@@ -122,6 +122,29 @@ test("320px에서 첫 거래 안내를 따라 세 채굴자가 경쟁하고 거�
     await fit();
   });
 
+test("진행 중인 장부에서 지갑 한 개만 만든 준비 기록을 다시 열 수 있다",
+  { tag: "@personal-beta" }, async ({ page }) => {
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto("/advanced");
+    await page.locator('[data-action="add-wallet"]').tap();
+    await expect(button("Bob 지갑 생성")).toBeEnabled();
+    await page.reload();
+    await button("예제 실습 시작").tap();
+    await expect(page.getByTestId("balance-0")).toHaveText("100코인");
+    await button("저장된 실습").tap();
+    const setup = page.locator(".archive-item").filter({ hasText: "지갑 준비 중" });
+    await setup.getByRole("button", { name: "이어 하기" }).tap();
+    await expect(page.getByTestId("balance-0")).toHaveCount(0);
+    await expect(button("Bob 지갑 생성")).toBeEnabled();
+    await button("Bob 지갑 생성").tap();
+    await button("생성한 지갑으로 시작").tap();
+    await expect(page.getByTestId("balance-0")).toHaveText("100코인");
+    await expect(page.getByTestId("balance-1")).toHaveText("0코인");
+    await button("저장된 실습").tap();
+    await expect(page.locator(".archive-item")).toHaveCount(2);
+    await expect(setup).toHaveCount(0);
+  });
+
 test("직접 시작 중 가이드를 닫았다 열고 거래보다 먼저 채굴·변조로 가도 필요한 단계부터 이어간다",
   { tag: "@personal-beta" }, async ({ page }) => {
     const guide = guidance(page);

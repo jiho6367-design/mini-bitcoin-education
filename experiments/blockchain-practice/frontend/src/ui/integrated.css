@@ -216,7 +216,83 @@
   font-size: 13px;
   color: var(--muted);
 }
-.integrated-app .practice-archive > .button-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.integrated-app .practice-archive .button-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.integrated-app .practice-archive button { min-height: 44px; white-space: normal; }
+.integrated-app .archive-item { overflow-wrap: anywhere; border-top: 1px solid var(--border); border-bottom: 0; }
+.integrated-app .archive-item[data-restored] { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
+.integrated-app .archive-item form, .integrated-app .archive-inspection { margin-top: 12px; }
+.integrated-app .archive-inspection, .integrated-app .personal-files p { scroll-margin-block: 18px; }
+.integrated-app .archive-filters summary { cursor: pointer; color: var(--accent); padding-block: 12px; font-weight: 600; }
+.integrated-app .archive-search label, .integrated-app .archive-item label { min-width: 0; }
+.integrated-app .archive-search input { display: block; width: 100%; margin-bottom: 0; }
+@media (max-width: 600px) {
+  .integrated-app .archive-item > .button-row:not(form) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .integrated-app .archive-item > .button-row button { padding-inline: 5px; word-break: keep-all; overflow-wrap: anywhere; }
+}
+.personal-files {
+  margin: 12px 0 20px;
+  border: 1px solid var(--selected-border);
+  border-radius: 12px;
+  background: var(--page-bg);
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.personal-files p { margin: 6px 0; }
+.personal-files details { margin: 8px 0 12px; }
+.personal-files summary { font-weight: 600; color: var(--accent); cursor: pointer; }
+.personal-files input[hidden] { display: none; }
+.personal-files button { white-space: normal; }
+.integrated-app .payment-preview {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.payment-preview strong { color: var(--accent); }
+.practice-review {
+  margin-top: 20px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.practice-review .review-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.review-top span { font-size: 13px; color: var(--muted); }
+.practice-review h3 { font-size: 1.15rem; margin: 8px 0 12px; scroll-margin: 12px; }
+.practice-review button { white-space: normal; min-height: 44px; }
+.practice-review .review-options {
+  display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+}
+.practice-review .review-options button { background: var(--surface); color: var(--text); opacity: 1; }
+.practice-review button[data-answer="correct"] { border-color: var(--success); color: var(--success); }
+.practice-review button[data-answer="miss"] { border-color: var(--danger); color: var(--danger); }
+.practice-review .review-feedback { margin-top: 16px; scroll-margin: 12px; }
+.practice-review .review-feedback p { margin: 4px 0 12px; }
+.practice-review .review-top .review-exit { width: auto; padding-inline: 6px; }
+@media (max-width: 480px) {
+  .practice-review { padding: 12px; }
+  .practice-review button { width: 100%; }
+}
 @media (max-width: 1040px) {
   .integrated-app .learning-flow { flex-wrap: wrap; justify-content: flex-start; gap: 9px 14px; }
   .integrated-app .learning-flow > div { flex: 0 0 auto; font-size: 11px; }

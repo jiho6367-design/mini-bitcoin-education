@@ -72,6 +72,28 @@ class AppIntegrationTests(unittest.TestCase):
                 self.assertNotIn("team_education_owner", " ".join(response.headers.getlist("Set-Cookie")))
         self.assertIsNone(self.client.get_cookie("team_education_owner", domain="new.example"))
 
+    def test_only_personal_versioned_bundles_are_long_lived(self):
+        frontend = self.root / "build"
+        assets = frontend / "assets"
+        assets.mkdir(parents=True)
+        self.app.config.update(EDUCATION_FRONTEND=str(frontend), PERSONAL_BETA=True)
+        for filename in ("index.html", "assets/index-Ab12_cd-.js", "assets/App-xyz12345.css",
+                         "assets/legacy.js", "assets/unhashed.css", "assets/icon-Ab12_3a4.svg"):
+            (frontend / filename).write_text("example", encoding="utf-8")
+            with self.client.get("/education-assets/" + filename) as response:
+                self.assertEqual(response.status_code, 200)
+                fingerprinted = filename in {"assets/index-Ab12_cd-.js", "assets/App-xyz12345.css"}
+                self.assertEqual("immutable" in response.headers["Cache-Control"], fingerprinted)
+                if fingerprinted:
+                    self.assertEqual(response.cache_control.max_age, 31536000)
+                    self.assertNotIn("Set-Cookie", response.headers)
+        for path in ("/advanced?archive=1", "/api/education/classroom/config", "/api/education/practices"):
+            with self.client.get(path) as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.app.config["PERSONAL_BETA"] = False
+        with self.client.get("/education-assets/assets/App-xyz12345.css") as response:
+            self.assertNotIn("immutable", response.headers["Cache-Control"])
+
     def test_basic_main_still_loads_when_the_react_build_is_missing(self):
         self.app.config["EDUCATION_FRONTEND"] = str(self.root / "missing-build")
         for path in ("/", "/basic"):

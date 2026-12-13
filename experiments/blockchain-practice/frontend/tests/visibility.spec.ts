@@ -92,9 +92,10 @@ test("학습 안내는 실행 없이 조작 위치로 이동하고 실제 잔액
     .getByRole("button", { name: "복사본 변조·검증", exact: true })
     .click();
   await expect(page.getByTestId("tamper-change")).toContainText("30 → 999");
-  await expect(page.getByTestId("tamper-change")).toContainText(
-    "서명했던 금액과 달라졌습니다",
-  );
+  await expect(page.getByTestId("tamper-change")).toContainText("서명한 금액과 달라졌습니다");
+  const checks = page.locator(".diagnostics li");
+  await expect(checks.filter({ hasText: "거래 전자서명" })).toContainText("✕ 실패");
+  await expect(checks.filter({ hasText: "거래 ID 일치" })).toContainText("✕ 실패");
   await expect(guide).toHaveAttribute("data-guide-step", "tamper-result");
   await expect(page.locator("[data-guide-target], [data-guide-arrow]")).toHaveCount(0);
   await page.screenshot({

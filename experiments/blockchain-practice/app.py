@@ -65,6 +65,7 @@ def create_app(config=None, *, database_path=None):
     if config:
         app.config.update(config)
     app.config.setdefault("TEAM_APP_VERSION", APP_VERSION)
+    app.config.setdefault("PERSONAL_BETA", os.environ.get("PERSONAL_BETA") == "1")
     app.config.setdefault("TEAM_DATABASE_URL", os.environ.get("TEAM_DATABASE_URL", ""))
     app.config.setdefault("TEAM_DATABASE_PREFIX", os.environ.get("TEAM_DATABASE_PREFIX", "team"))
     app.config.setdefault("TEAM_SHARED_ROOM_CODE", os.environ.get("TEAM_SHARED_ROOM_CODE", ""))
@@ -240,13 +241,13 @@ def create_app(config=None, *, database_path=None):
 
     @app.get("/advanced")
     def education_page():
-        # Preserve access to earlier private exercises without a public mode tab.
+        # The URL selects integrated practice, the classroom, or the nonce exercise.
         frontend = Path(app.config["EDUCATION_FRONTEND"])
         if (frontend / "index.html").is_file():
             result = send_from_directory(frontend, "index.html")
             result.headers["Cache-Control"] = "no-cache"
             return result
-        return "공동 실습 화면을 준비하지 못했습니다 잠시 후 다시 접속하세요", 503
+        return "실습 화면을 준비하지 못했습니다. 잠시 후 다시 접속하세요.", 503
 
     @app.get("/basic")
     def basic():
@@ -260,7 +261,13 @@ def create_app(config=None, *, database_path=None):
 
     @app.get("/education-assets/<path:filename>")
     def education_asset(filename):
-        return send_from_directory(app.config["EDUCATION_FRONTEND"], filename)
+        response = send_from_directory(app.config["EDUCATION_FRONTEND"], filename)
+        # Vite puts a content hash into bundles. Never reuse a stale HTML shell,
+        # archive response or configuration under the same long-lived policy.
+        if (app.config.get("PERSONAL_BETA") and response.status_code in (200, 304)
+                and re.fullmatch(r"assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.(?:js|css)", filename)):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
     @app.get("/architecture")
     def architecture():

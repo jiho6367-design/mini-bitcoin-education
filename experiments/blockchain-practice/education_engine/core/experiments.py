@@ -75,6 +75,8 @@ def tamper(
     mode: TamperMode,
     amount: Any = None,
     recompute_hashes: bool = False,
+    transaction_id_to_check: str | None = None,
+    expected_hash: str | None = None,
 ) -> TamperReport:
     """체인의 복사본에서 과거 블록 하나를 바꾸고 어떤 관계가 깨지는지 검사한다.
 
@@ -85,14 +87,26 @@ def tamper(
         raise LabError("INVALID_HEIGHT", "변조할 블록을 선택하세요. Genesis는 대상이 아닙니다.")
     copy = list(chain)
     block = copy[height]
+    if expected_hash is not None and block.hash != expected_hash:
+        raise LabError("STALE_BLOCK", "노드가 다른 블록을 채택했습니다. 블록을 다시 선택하세요.", 409)
+    # Older clients omit the ID. An explicit choice must never fall back to
+    # another transfer, even when a competing branch replaced the target.
+    transfers = [t for t in block.transactions if t.kind == "regular"] or [block.transactions[0]]
+    tx = transfers[0] if transaction_id_to_check is None else next(
+        (t for t in transfers if t.id == transaction_id_to_check), None
+    )
+    if tx is None:
+        raise LabError("TRANSACTION_NOT_FOUND", "이 블록에서 변조할 거래를 다시 선택하세요.", 409)
     if mode == "transaction":
         if not is_positive(amount):
             raise LabError("INVALID_AMOUNT", "변경 금액은 1 이상의 안전한 정수여야 합니다.")
-        tx = next((t for t in block.transactions if t.kind == "regular"), block.transactions[0])
+        if tx.outputs[0].amount == amount:
+            raise LabError("UNCHANGED_AMOUNT", "원본과 다른 금액을 입력하세요.")
         changed = replace(tx, outputs=(replace(tx.outputs[0], amount=amount), *tx.outputs[1:]))
         block = replace(
             block, transactions=tuple(changed if t.id == tx.id else t for t in block.transactions)
         )
+        tx = changed
     elif mode == "header":
         block = replace(block, timestamp=block.timestamp + 1)
     else:
@@ -102,7 +116,6 @@ def tamper(
         block = replace(block, hash=block_hash(block))
     copy[height] = block
 
-    tx = next((t for t in block.transactions if t.kind == "regular"), block.transactions[0])
     recomputed = block_hash(block)
     checks: list[tuple[str, bool]] = [
         (

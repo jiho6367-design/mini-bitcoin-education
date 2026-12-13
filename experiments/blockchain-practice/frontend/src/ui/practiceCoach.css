@@ -166,3 +166,12 @@ body:has(.practice-coach:not(.folded)) .integrated-app .action-hint { display: n
   .practice-coach:not(.folded) { font-size: 13px; }
   .coach-title strong { font-size: 14px; }
 }
+@media (max-width: 1319px), (pointer: coarse) and (max-height: 540px) {
+  /* Keep the quiz and its feedback together on a short display. The usual
+     next steps return when the user finishes or leaves the review. */
+  body:has(.practice-review[data-reviewing]) .practice-coach[data-guide-step="tamper-result"] {
+    display: block;
+  }
+  body:has(.practice-review[data-reviewing]) .practice-coach[data-guide-step="tamper-result"]
+    :is(p, .coach-next, [data-guide-locate]) { display: none; }
+}

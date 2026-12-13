@@ -74,8 +74,10 @@ class PracticeStore:
                 at TEXT NOT NULL, data TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS events_practice ON events(practice_id, id);
-            PRAGMA user_version=1;
             """)
+            # Even reassigning the same value changes the file header on open.
+            if version == 0:
+                self.db.execute("PRAGMA user_version=1")
         except Exception:
             self.db.close()
             raise

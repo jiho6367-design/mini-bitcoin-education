@@ -97,15 +97,19 @@ export function useLab() {
       setLab(snapshot);
       setSetup(null);
       if (snapshot.race) setGuided(snapshot.race.guided);
-    } else setSetup(snapshot);
+    } else {
+      state.lab = null;
+      setLab(null);
+      setSetup(snapshot);
+    }
   }, []);
   // 진행 중인 요청을 끊고 실행 세션을 닫는다 DB 기록은 유지한다
-  const disconnect = useCallback(() => {
+  const disconnect = useCallback((retire = true) => {
     sequencer.reset();
     stopTicking();
     const previous = live.current.labId;
     live.current = disconnected();
-    if (previous) void api.deleteLab(previous).catch(() => undefined);
+    if (retire && previous) void api.deleteLab(previous).catch(() => undefined);
   }, [sequencer, stopTicking]);
   useEffect(
     () => () => {
@@ -157,7 +161,9 @@ export function useLab() {
     setError("");
   }
   function resumePractice(snapshot: AnySnapshot) {
-    disconnect();
+    // Resuming this same record already retires its previous live ID on the server.
+    const previous = lab?.storage?.id ?? setup?.storage?.id;
+    disconnect(!previous || previous !== snapshot.storage?.id);
     clearScreen();
     live.current.labId = snapshot.labId;
     accept(snapshot);
@@ -193,7 +199,8 @@ export function useLab() {
           if (!(e instanceof ApiError && e.status === 404)) throw e;
         }
       }
-      disconnect();
+      if (id !== live.current.labId) return false;
+      disconnect(false);
       setLab(null);
       setSetup(null);
       clearScreen();

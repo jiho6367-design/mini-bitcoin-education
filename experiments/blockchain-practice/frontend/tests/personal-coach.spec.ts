@@ -162,6 +162,35 @@ for (const [width, height, touch] of [[1440, 900, false], [320, 568, true]] as c
           await row.scrollIntoViewIfNeeded();
           await expect.poll(() => center(row)).toMatchObject({ clear: true });
         }
+        const review = page.getByRole("region", { name: "실습 복습" });
+        const reviewButton = (name: string) => review.getByRole("button", { name, exact: true });
+        const requests: string[] = [];
+        page.on("request", req => { if (req.method() !== "GET") requests.push(req.method()); });
+        await reviewButton("3문제로 복습하기").click();
+        await reviewButton("세 번의 확인을 마쳤다").click();
+        await expect(review).toContainText("다시 짚어 볼까요?");
+        await reviewButton("다음 문제").click();
+        await expect(review).toContainText("거스름돈은 69코인");
+        await reviewButton("1코인").click();
+        await expect(review).toContainText("100 − 30 − 69 = 1");
+        if (touch) {
+          await expect(fresh).not.toBeVisible();
+          await expect.poll(() => guide.evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(90);
+        }
+        await separated(guide);
+        await expect.poll(() => center(reviewButton("다음 문제"))).toMatchObject({ clear: true });
+        await page.screenshot({ path: info.outputPath("coach-review.png"), scale: "css" });
+        await reviewButton("다음 문제").click();
+        await reviewButton("거래 전자서명").click();
+        await reviewButton("복습 마치기").click();
+        await expect(review).toContainText("복습 완료 · 2문제 정답");
+        await expect(fresh).toBeVisible();
+        await expect(review).toContainText("다시 살펴볼 개념은 전파와 기록");
+        await reviewButton("다시 풀기").click();
+        await expect(reviewButton("세 노드의 대기열에 있다")).toBeEnabled();
+        await reviewButton("복습 접기").click();
+        await expect(fresh).toBeVisible();
+        expect(requests).toEqual([]);
         await fresh.click();
         await expect(guide).toHaveCount(0);
         await page.getByRole("button", { name: "취소", exact: true }).click();

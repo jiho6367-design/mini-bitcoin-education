@@ -95,6 +95,10 @@ test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 
   await send(page, "10");
   await mine(page);
   await navigate(page, "변조 실험");
+  // Observing the newest transfer defaults to #2. Explicitly target #1
+  // to compare its link with the following block.
+  await expect(page.getByLabel("변조할 블록")).toHaveValue("2");
+  await page.getByLabel("변조할 블록").selectOption("1");
   await page
     .getByRole("button", { name: "복사본 변조·검증", exact: true })
     .click();
@@ -114,6 +118,55 @@ test("지갑 → 서명 → 검증 → PoW → 3개 노드 → 변조의 전체 
   await expect(page.getByTestId("balance-0")).toHaveText("58코인");
   await expect(page.getByTestId("balance-1")).toHaveText("40코인");
   expect(errors).toEqual([]);
+});
+
+test("한 블록에서 관찰한 거래만 변조하고 원래 잔액과 비교한다", { tag: "@personal-beta" }, async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await start(page);
+  await send(page);
+  await mine(page);
+  await navigate(page, "지갑·거래");
+  await send(page, "7");
+  const observed = page.getByRole("combobox", { name: "관찰 거래", exact: true });
+  const first = await observed.inputValue();
+  await page.locator('[data-action="sender"]').selectOption({ label: "Bob" });
+  await page.locator('[data-action="receiver"]').selectOption({ label: "Alice" });
+  await send(page, "13");
+  const second = await observed.inputValue();
+  expect(second).not.toBe(first);
+  await mine(page);
+  await navigate(page, "변조 실험");
+  const transaction = page.getByRole("combobox", { name: "변조할 거래", exact: true });
+  const apply = page.locator('[data-action="tamper"]');
+  const amount = page.locator('[data-action="tamper-amount"]');
+  await expect(transaction).toHaveValue(second);
+  await amount.fill("13");
+  await expect(apply).toBeDisabled();
+  await expect(amount).toHaveAttribute("aria-invalid", "true");
+  await amount.fill("77");
+  await apply.click();
+  await expect(page.getByTestId("tamper-change")).toContainText("13 → 77");
+  const review = page.getByRole("region", { name: "실습 복습" });
+  await review.getByText("3문제로 복습하기").click();
+  await review.getByText("세 노드의 대기열에 있다").click();
+  await review.getByText("다음 문제").click();
+  await expect(review).toContainText("송금액은 13코인");
+  await expect(review).toContainText("거스름돈은 16코인");
+  const checks = page.locator(".diagnostics li");
+  await expect(checks.filter({ hasText: "거래 전자서명" })).toContainText("실패");
+  await page.getByRole("button", { name: "해시만 재계산" }).click();
+  await expect(checks.filter({ hasText: "거래 목록 해시" })).toContainText("실패 → ✓ 일치");
+  await expect(checks.filter({ hasText: "거래 전자서명" })).toContainText("실패");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: info.outputPath("tamper-compare.png"), scale: "css" });
+  await transaction.selectOption(first);
+  await expect(page.getByTestId("tamper-change")).toHaveCount(0);
+  await apply.click();
+  await expect(page.getByTestId("tamper-change")).toContainText("7 → 77");
+  await expect(observed).toHaveValue(second);
+  await navigate(page, "지갑·거래");
+  await expect(page.getByTestId("balance-0")).toHaveText("74코인");
+  await expect(page.getByTestId("balance-1")).toHaveText("23코인");
 });
 
 test("잔액 부족·잘못된 서명·이중 지출의 이유를 보여준다", async ({ page }) => {

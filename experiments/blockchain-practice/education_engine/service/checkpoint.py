@@ -6,11 +6,11 @@ from collections import deque
 from dataclasses import fields, is_dataclass
 
 from ..core import types
-from ..core.block import validate_chain
+from ..core.block import genesis_utxos, validate_block
 from ..core.crypto import create_wallet
 from ..core.lab import Lab
 from ..core.mining import MiningJob, MiningSample
-from ..core.transaction import reserved_inputs, validate_transaction
+from ..core.transaction import apply_transaction, reserved_inputs, validate_transaction
 from .race import MiningRace
 
 RECORDS = {
@@ -145,6 +145,44 @@ def capture(session):
     }
 
 
+def _validate_branches(node: types.NodeState, genesis: types.Block) -> None:
+    """Validate each edge once, keeping a separate spend set at every fork."""
+    if not node.chain or node.chain[0] != genesis or node.blocks.get(genesis.hash) != genesis:
+        raise ValueError("저장된 시작 블록이 다릅니다.")
+    for height, block in enumerate(node.chain):
+        if (node.blocks.get(block.hash) != block or block.height != height
+                or (height and block.previous_hash != node.chain[height - 1].hash)):
+            raise ValueError("활성 체인과 블록 목록이 다릅니다.")
+
+    children: dict[str, list[types.Block]] = {}
+    for key, block in node.blocks.items():
+        if key != block.hash:
+            raise ValueError("저장된 블록 식별자가 다릅니다.")
+        if key != genesis.hash:
+            children.setdefault(block.previous_hash, []).append(block)
+
+    stack = [(genesis, genesis_utxos(genesis))]
+    visited = 0
+    while stack:
+        parent, outputs = stack.pop()
+        visited += 1
+        if parent.hash == node.chain[-1].hash and outputs != node.utxos:
+            raise ValueError("저장된 UTXO가 체인과 다릅니다.")
+        siblings = children.get(parent.hash, ())
+        for index, block in enumerate(siblings):
+            # UTXOs are immutable. Only the last child can reuse this mapping.
+            branch = outputs if index == len(siblings) - 1 else outputs.copy()
+            if not validate_block(block, parent, branch).valid:
+                raise ValueError("저장된 블록 검증에 실패했습니다.")
+            for tx in block.transactions:
+                apply_transaction(tx, branch, block.height)
+            stack.append((block, branch))
+    # Every non-genesis block has exactly one parent reference. Cycles and
+    # disconnected branches cannot be reached from genesis.
+    if visited != len(node.blocks):
+        raise ValueError("저장된 분기 연결이 올바르지 않습니다.")
+
+
 def restore(session, data, *, fresh=True, validate=True):
     if data.get("version") != 1:
         raise ValueError("지원하지 않는 저장 형식입니다.")
@@ -160,26 +198,7 @@ def restore(session, data, *, fresh=True, validate=True):
         if set(lab.nodes) != set(types.NODE_IDS):
             raise ValueError("노드가 누락됐습니다.")
         for node in lab.nodes.values():
-            if not validate_chain(node.chain, lab.genesis).valid:
-                raise ValueError("저장된 체인 검증에 실패했습니다.")
-            for key, block in node.blocks.items():
-                branch = [block]
-                visited = {block.hash}
-                while branch[-1].height:
-                    parent = node.blocks[branch[-1].previous_hash]
-                    if parent.hash in visited or parent.height != branch[-1].height - 1:
-                        raise ValueError("분기 연결이 올바르지 않습니다.")
-                    branch.append(parent)
-                    visited.add(parent.hash)
-                if (
-                    key != block.hash
-                    or not validate_chain(list(reversed(branch)), lab.genesis).valid
-                ):
-                    raise ValueError("저장된 분기 검증에 실패했습니다.")
-            if any(node.blocks.get(block.hash) != block for block in node.chain):
-                raise ValueError("활성 체인과 블록 목록이 다릅니다.")
-            if lab.branch_utxos(node.chain) != node.utxos:
-                raise ValueError("저장된 UTXO가 체인과 다릅니다.")
+            _validate_branches(node, lab.genesis)
             pending = []
             for tx in node.mempool:
                 if not validate_transaction(

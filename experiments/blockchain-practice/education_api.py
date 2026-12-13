@@ -240,6 +240,10 @@ def register_education(app, database_path, *, start_runner=None, classroom_enabl
     runtime = EducationRuntime(app, database_path)
     app.extensions["education"] = runtime
     store, registry, hub = runtime.store, runtime.registry, runtime.hub
+    files = None
+    if app.config.get("PERSONAL_BETA") is True and isinstance(store, PracticeStore) and len(hub.secret) >= 32:
+        from education_engine.service.personal_file import PersonalFiles
+        files = PersonalFiles(hub.secret)
     bp = Blueprint("team_education", __name__, url_prefix=PREFIX)
 
     def error(status, code, message):
@@ -484,7 +488,8 @@ def register_education(app, database_path, *, start_runner=None, classroom_enabl
     @bp.post("/labs/<lab_id>/nodes/<node_id>/experiments/tamper")
     def tamper(lab_id, node_id):
         data = body(TamperRequest)
-        return personal_action(lab_id, "tamper", nid(node_id), data.height, data.mode, data.amount, data.recomputeHashes)
+        return personal_action(lab_id, "tamper", nid(node_id), data.height, data.mode,
+                               data.amount, data.recomputeHashes, data.transactionId, data.blockHash)
 
     def archive_auth(classroom):
         if not classroom:
@@ -639,6 +644,42 @@ def register_education(app, database_path, *, start_runner=None, classroom_enabl
     if classroom_enabled:
         archives(True)
 
+    if files:
+        from education_engine.service.personal_file import FILE_LIMIT
+
+        @bp.get("/practices/<practice_id>/file")
+        def download_personal_file(practice_id):
+            owned(practice_id)
+            contents = files.export(store.read(practice_id, "personal"))
+            return Response(contents, mimetype="application/octet-stream", headers={
+                "Content-Disposition": 'attachment; filename="personal.btclab"',
+            })
+
+        @bp.post("/practices/import")
+        def import_personal_file():
+            # Lift Flask's small JSON limit only on this binary route.
+            if request.mimetype != "application/octet-stream":
+                raise LabError("INVALID_LAB_FILE", "개인 실습 파일(.btclab)을 선택하세요.", 400)
+            request.max_content_length = FILE_LIMIT
+            if request.content_length is not None and request.content_length > FILE_LIMIT:
+                raise LabError("LAB_FILE_TOO_LARGE", "1MB 이하의 실습 파일을 선택하세요.", 413)
+            imported, title = files.load(request.get_data(cache=False))
+            imported.store = store
+            # Do not replace a running session. Issue a new archive ID owned by
+            # the importing browser. Nothing is registered until the user resumes.
+            with runtime.creation_lock, store.lock:
+                creation_limit(personal=True)
+                try:
+                    with store.db:
+                        store.db.execute("BEGIN IMMEDIATE")
+                        persist_session(imported, [])
+                        store.db.execute("UPDATE practices SET title=? WHERE id=?", (title, imported.practice_id))
+                        store.db.execute("INSERT INTO team_education_owners VALUES (?,?)",
+                                         (imported.practice_id, g.education_owner))
+                except sqlite3.Error as exc:
+                    raise LabError("SAVE_FAILED", "사본을 저장하지 못했습니다. 기존 기록은 그대로입니다.", 503) from exc
+            return {"id": imported.practice_id, "title": title}, 201
+
     def authorized(code):
         room = room_by_code(code)
         with room.lock:
@@ -651,6 +692,7 @@ def register_education(app, database_path, *, start_runner=None, classroom_enabl
     def classroom_config():
         code = runtime.team_rooms.default_code()
         return {"classroomOnly": False, "publicUrl": app.config.get("TEAM_PUBLIC_URL", ""),
+                **({"personalFiles": True} if files else {}),
                 "defaultTeamCode": code, "teamMode": bool(code)}
 
     @bp.post("/team/rooms")

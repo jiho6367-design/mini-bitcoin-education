@@ -1,4 +1,12 @@
-# 블록체인 실습실 · v3.0.0
+# 강지호의 블록체인 실습실 · 앱 코드
+
+[개인판 통합 실습](https://jiho-bitcoin-lab.onrender.com/advanced) · [개인판 기초 실습](https://jiho-bitcoin-lab.onrender.com/) · [설치와 첫 송금](../../README.md) · [테스트 실행](../../docs/personal-verification.md)
+
+현재 개인 브랜치는 `personal-integrated-beta`입니다. `app.py`가 기초 실습과 React 화면을 제공하며 `education_api.py`가 통합 실습의 장부를 관리합니다. 첫 실행은 [로컬 전용 미리보기](Start-Personal-Preview.cmd)로 할 수 있습니다. 공개판의 통합 실습은 [보관함](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1)에서 모의 장부를 파일로 내보내고 다시 열 수 있습니다.
+
+## 팀 원본 v3.0.0 참고 자료
+
+이 아래의 배포 주소, 운영 DB, 평가 설정과 설치 절차는 팀 원본 기준입니다. 개인판에는 [개인 배포 설정](../../render.yaml)과 [저장·복구 안내](../../docs/personal-storage-recovery.md)를 사용합니다.
 
 팀 전용 브랜치는 `blockchain-practice`, 실행 폴더는 `experiments/blockchain-practice/`입니다
 

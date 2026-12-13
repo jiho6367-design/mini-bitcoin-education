@@ -19,8 +19,7 @@ export function LessonRecap({
   return (
     <Panel title="이번 거래로 확인한 것" className="lesson-recap">
       <p>
-        ✓ 선택 거래가 세 노드의 블록체인에 포함되었습니다 아래 잔액은 각 노드의
-        현재 값입니다
+        ✓ 세 노드의 장부에 선택한 거래가 들어 있습니다. 아래는 각 노드의 현재 잔액입니다.
       </p>
       <div className="transaction-summary">
         <div>
@@ -53,8 +52,8 @@ export function LessonRecap({
         ))}
       </div>
       <p>
-        작성 → 서명 → 검증·대기 → 채굴 → 다른 노드의 검증을 거쳤습니다 다음에는
-        다른 금액을 보내거나 과거 데이터를 바꿔 결과를 비교하세요
+        수수료는 {totals.input - totals.sent - totals.change}코인입니다.
+        다른 금액으로 송금하거나 블록 복사본의 거래를 바꿔 결과를 비교해 보세요.
       </p>
       <div className="actions">
         <button onClick={newTransaction}>새 거래 만들기</button>

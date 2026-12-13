@@ -3,6 +3,7 @@ from contextlib import closing, contextmanager, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import os
+import secrets
 from pathlib import Path
 import sqlite3
 import sys
@@ -36,10 +37,10 @@ class PersonalBackupTests(unittest.TestCase):
         }))
 
     @contextmanager
-    def application(self, filename):
+    def application(self, filename, **settings):
         self.assertEqual(filename.parent, self.folder)
         app = Flask(__name__)
-        app.config.update(TESTING=True, TEAM_DATABASE_URL="")
+        app.config.update(TESTING=True, TEAM_DATABASE_URL="", MAX_CONTENT_LENGTH=65536, **settings)
         runtime = register_education(app, filename, start_runner=False, classroom_enabled=False)
         try:
             self.assertEqual(Path(runtime.store.path), filename)
@@ -96,6 +97,109 @@ class PersonalBackupTests(unittest.TestCase):
             store.backup(self.backup)
         self.original_hash = digest(self.original)
         self.backup_hash = digest(self.backup)
+
+    def test_portable_file_after_empty_db_preserves_state_not_ownership(self):
+        self.make_backup()
+        key = secrets.token_hex(32)
+        config = {"PERSONAL_BETA": True, "TEAM_TEACHER_SECRET": key}
+        path = PREFIX + self.record + "/file"
+        import_path = PREFIX + "/practices/import"
+        with self.application(self.original, **config) as (app, _):
+            owner = app.test_client()
+            owner.set_cookie(OWNER_COOKIE, self.cookies[0])
+            self.assertEqual(app.test_client().get(path).status_code, 404)
+            source = owner.get(path)
+            self.assertEqual(source.status_code, 200)
+            self.assertEqual(source.mimetype, "application/octet-stream")
+            self.assertEqual(source.headers["Cache-Control"], "no-store")
+            self.assertNotEqual(source.data, owner.get(path).data)
+            for text in (key, self.cookies[0], self.txid, self.ids[0], "private_key"):
+                self.assertNotIn(text.encode(), source.data)
+
+        def upload(client, value, expected):
+            result = client.post(import_path, data=value, content_type="application/octet-stream")
+            self.assertEqual(result.status_code, expected)
+            return result.get_json()
+
+        with self.application(self.candidate, **config) as (app, store):
+            client = app.test_client()
+            for value in (b"", b"<html>view only</html>", source.data[:-1],
+                          source.data[:-1] + bytes([source.data[-1] ^ 1]), b"x" * 70000):
+                self.assertEqual(upload(client, value, 400)["error"]["code"], "INVALID_LAB_FILE")
+            upload(client, b"x" * (1024 * 1024 + 1), 413)
+            self.assertEqual(client.post(import_path, json={}).status_code, 400)
+            self.assertEqual(store.count("personal"), 0)
+            result = upload(client, source.data, 201)
+            self.assertNotEqual(result["id"], self.ids[0])
+            self.assertEqual(result["title"], "복원 · 복원 확인용 거래")
+            self.record = "/practices/" + result["id"]
+            self.assertEqual(app.test_client().get(PREFIX + self.record).status_code, 404)
+            self.assertEqual(client.get(PREFIX + self.record).get_json()["events"], [])
+            copy = self.post(client, self.record + "/resume")["lab"]
+            self.assertEqual(copy["nodes"]["A"]["mempool"][0]["id"], self.txid)
+            self.assertTrue(copy["queue"])
+            confirmed = self.confirm_transfer(client, copy)
+            self.verify_confirmed(confirmed, confirmed["nodes"]["A"]["chain"][-1]["hash"])
+            app.config["EDUCATION_MAX_PRACTICES_PER_OWNER"] = 1
+            upload(client, source.data, 429)
+            self.assertEqual(store.count("personal"), 1)
+        with self.application(self.candidate, PERSONAL_BETA=True,
+                              TEAM_TEACHER_SECRET=secrets.token_hex(32)) as (app, store):
+            upload(app.test_client(), source.data, 400)
+            self.assertEqual(store.count("personal"), 1)
+        with self.application(self.candidate, TEAM_TEACHER_SECRET=key) as (app, _):
+            self.assertFalse(any(rule.rule.endswith(("/practices/import", "/<practice_id>/file"))
+                                 for rule in app.url_map.iter_rules()))
+        self.assertEqual(digest(self.original), self.original_hash)
+
+    def test_running_race_file_opens_paused_and_never_reuses_the_original_controls(self):
+        config = {"PERSONAL_BETA": True, "TEAM_TEACHER_SECRET": secrets.token_hex(32)}
+        with self.application(self.original, **config) as (app, _):
+            source = app.test_client()
+            lab = self.post(source, "/labs", {"mode": "example", "difficulty": 1}, 201)["lab"]
+            race_path = "/labs/" + lab["labId"] + "/race"
+            first = self.post(source, race_path, {"action": "prepare", "guided": False})["lab"]["race"]
+            running = self.post(source, race_path, {"action": "resume", "raceId": first["id"]})["lab"]["race"]
+            self.assertEqual(running["status"], "running")
+            download = source.get(PREFIX + "/practices/" + lab["storage"]["id"] + "/file")
+            self.assertEqual(download.status_code, 200)
+            browser = app.test_client()
+            result = browser.post(PREFIX + "/practices/import", data=download.data,
+                                  content_type="application/octet-stream")
+            self.assertEqual(result.status_code, 201)
+            restored = self.post(browser, "/practices/" + result.json["id"] + "/resume")["lab"]
+            race = restored["race"]
+            self.assertEqual(race["status"], "paused")
+            self.assertNotEqual(race["id"], running["id"])
+            self.assertNotEqual(restored["labId"], lab["labId"])
+            self.assertEqual(set(race["jobs"]), {"A", "B", "C"})
+            for node, job in race["jobs"].items():
+                self.assertNotEqual(job["jobId"], running["jobs"][node]["jobId"])
+                self.assertEqual(job["attempts"], running["jobs"][node]["attempts"])
+            copy_path = "/labs/" + restored["labId"] + "/race"
+            stale = self.post(browser, copy_path, {"action": "resume", "raceId": running["id"]}, 409)
+            self.assertEqual(stale["error"]["code"], "STALE_RACE")
+            self.assertEqual(self.post(browser, copy_path,
+                                      {"action": "resume", "raceId": race["id"]})["lab"]["race"]["status"], "running")
+            self.assertEqual(self.post(source, race_path,
+                                      {"action": "pause", "raceId": running["id"]})["lab"]["race"]["status"], "paused")
+
+    def test_restore_copy_has_no_partial_record_if_ownership_fails(self):
+        self.make_backup()
+        config = {"PERSONAL_BETA": True, "TEAM_TEACHER_SECRET": secrets.token_hex(32)}
+        with self.application(self.original, **config) as (app, _):
+            owner = app.test_client()
+            owner.set_cookie(OWNER_COOKIE, self.cookies[0])
+            source = owner.get(PREFIX + self.record + "/file")
+            self.assertEqual(source.status_code, 200)
+        with self.application(self.candidate, **config) as (app, store):
+            store.db.execute("CREATE TEMP TRIGGER fail_owner BEFORE INSERT ON team_education_owners "
+                             "BEGIN SELECT RAISE(ABORT, 'simulated write error'); END;")
+            result = app.test_client().post(PREFIX + "/practices/import", data=source.data,
+                                            content_type="application/octet-stream")
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(store.count("personal"), 0)
+            self.assertEqual(len(app.extensions["education"].registry), 0)
 
     def resume(self, app):
         clients = [app.test_client(), app.test_client()]

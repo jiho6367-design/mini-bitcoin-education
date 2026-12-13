@@ -38,7 +38,8 @@ const server = (port: number, browser: string) => ({
 export default defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
-  testIgnore: ["**/classroom-team.spec.ts", "**/classroom-guide.spec.ts", "**/classroom-balances.spec.ts", "**/classroom-setup-mining.spec.ts", "**/classroom-easy-start.spec.ts"],
+  // The portable file round trip needs the personal SQLite feature flag and service key.
+  testIgnore: ["**/personal-files.spec.ts", "**/classroom-team.spec.ts", "**/classroom-guide.spec.ts", "**/classroom-balances.spec.ts", "**/classroom-setup-mining.spec.ts", "**/classroom-easy-start.spec.ts"],
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

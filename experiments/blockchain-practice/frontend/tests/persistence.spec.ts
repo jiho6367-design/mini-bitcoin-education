@@ -37,6 +37,8 @@ test("저장된 개인 실습을 열람·HTML 저장하고 새로고침 뒤 이�
   await page.goto("/advanced");
   await page.getByRole("button", { name: "저장된 실습", exact: true }).click();
   const row = page.locator(".archive-item").filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: /실습 파일 (저장|불러오기)/ })).toHaveCount(0);
   await row.getByRole("button", { name: "결과 보기", exact: true }).click();
   const result = page.frameLocator('iframe[title="저장된 실습 결과"]');
   await expect(

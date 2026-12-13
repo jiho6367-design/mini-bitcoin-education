@@ -48,7 +48,12 @@ test("the architecture page describes current behavior and inherits the chosen t
     "실습실의 네 계층",
   );
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByText("SQLite 또는 PostgreSQL")).toBeVisible();
+  await expect(page.getByText("SQLite · 기초 및 통합 장부 분리")).toBeVisible();
+  await expect(page.getByText("개인 공개판은 SQLite에 임시 저장해요", { exact: false })).toBeVisible();
+  const archive = page.getByRole("link", { name: "저장된 실습 열기", exact: true });
+  await expect(archive).toHaveAttribute("href", "/advanced?archive=1");
+  await expect(archive.locator("..")).toContainText(".btclab");
+  await expect(archive.locator("..")).toContainText("서버 키가 바뀌면 복원할 수 없어요");
   await expect(page.getByRole("link", { name: "통합 실습 베타", exact: true })).toHaveAttribute("href", "/advanced");
   await expect(
     page.getByRole("heading", {

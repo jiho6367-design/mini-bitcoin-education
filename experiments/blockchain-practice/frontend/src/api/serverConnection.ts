@@ -3,6 +3,7 @@
  */
 export interface ServerConfig {
   classroomOnly: boolean;
+  personalFiles?: boolean;
   publicUrl?: string;
   defaultTeamCode?: string | null;
   teamMode?: boolean;
@@ -29,6 +30,7 @@ function validConfig(data: unknown): data is ServerConfig {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
   const value = data as Record<string, unknown>;
   return typeof value.classroomOnly === "boolean" &&
+    (value.personalFiles === undefined || typeof value.personalFiles === "boolean") &&
     (value.publicUrl === undefined || typeof value.publicUrl === "string") &&
     (value.defaultTeamCode === undefined || value.defaultTeamCode === null || typeof value.defaultTeamCode === "string") &&
     (value.teamMode === undefined || typeof value.teamMode === "boolean");

@@ -45,6 +45,7 @@ export function PracticeCoach({ page, step, open, setOpen, onGo, unfinished, onC
     const target = moving ? goRef.current : action(targetName);
     const checks = finished ? target?.parentElement?.querySelector(".diagnostics") : null;
     let frame = 0;
+    let fitRequested = false;
     let focusFrame = 0;
     let resizeStarted = -Infinity;
     let lastWidth = innerWidth;
@@ -109,12 +110,25 @@ export function PracticeCoach({ page, step, open, setOpen, onGo, unfinished, onC
       arrow.style.transform = `translate(${x}px, ${y}px) rotate(${angle}deg)`;
     }
     function schedule() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(place);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+        if (fitRequested) {
+          fitRequested = false;
+          centerIfClipped();
+        }
+      });
     }
     function centerIfClipped() {
       if (!shell) return;
       if (finished && open) {
+        const review = shell.querySelector<HTMLElement>(".practice-review[data-reviewing]");
+        if (review) {
+          const anchor = review.querySelector(".review-feedback") ?? review.querySelector("h3");
+          anchor?.scrollIntoView({ block: "nearest", behavior: "instant" });
+          return;
+        }
         // After a split-window change the button that launched the experiment
         // may still have focus. Keep the visible result in view instead.
         if (keepReport) target?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -135,6 +149,7 @@ export function PracticeCoach({ page, step, open, setOpen, onGo, unfinished, onC
     }
     function cancelFit() {
       resizeStarted = -Infinity;
+      fitRequested = false;
       cancelAnimationFrame(focusFrame);
     }
     function fitFocus() {
@@ -153,10 +168,11 @@ export function PracticeCoach({ page, step, open, setOpen, onGo, unfinished, onC
     const observer = new ResizeObserver(entries => {
       // A location shortcut appearing as the learner scrolls is not a resize.
       // Only finish layout corrections for the initial viewport transition.
-      if (performance.now() - resizeStarted < 90 && entries.some(e => e.target === shell)) {
-        place();
-        centerIfClipped();
-      } else schedule();
+      // Defer geometry writes to a new frame. Changing the shell height in
+      // this observer can recursively invalidate the measured WebKit layout.
+      if (performance.now() - resizeStarted < 90 && entries.some(e => e.target === shell))
+        fitRequested = true;
+      schedule();
     });
     observer.observe(card);
     observer.observe(shell);

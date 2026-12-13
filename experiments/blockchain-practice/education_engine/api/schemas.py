@@ -47,6 +47,8 @@ class TamperRequest(BaseModel):
     mode: Any = None
     amount: Any = None
     recomputeHashes: bool = False
+    transactionId: str | None = None
+    blockHash: str | None = None
 
 
 class RaceRequest(BaseModel):

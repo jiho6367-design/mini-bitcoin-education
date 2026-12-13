@@ -276,12 +276,14 @@ class LabSession:
 
     @durable
     def tamper(
-        self, node_id: NodeId, height: Any, mode: Any, amount: Any, recompute_hashes: bool
+        self, node_id: NodeId, height: Any, mode: Any, amount: Any, recompute_hashes: bool,
+        transaction_id: str | None = None, block_hash: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             lab = self._running()
             report = experiments.tamper(
-                lab.nodes[node_id].chain, lab.genesis, height, mode, amount, recompute_hashes
+                lab.nodes[node_id].chain, lab.genesis, height, mode, amount, recompute_hashes,
+                transaction_id, block_hash,
             )
             return {
                 "altered": to_wire(report.altered),

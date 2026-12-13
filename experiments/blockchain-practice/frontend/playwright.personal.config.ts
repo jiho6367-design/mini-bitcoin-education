@@ -18,6 +18,7 @@ const targets = [
 
 export default defineConfig({
   ...base,
+  testIgnore: [],
   grep: /@personal-beta/,
   outputDir: resolve(work, "test-results"),
   reporter: [["list"], ["html", { open: "never", outputFolder: resolve(work, "report") }]],
@@ -30,6 +31,8 @@ export default defineConfig({
     env: {
       ...server.env,
       PORT: String(port),
+      PERSONAL_BETA: "1",
+      TEAM_TEACHER_SECRET: randomUUID(),
       KAKAO_PRACTICE_DB: resolve(work, `${run}-${port}-basic.sqlite3`),
       TEAM_EDUCATION_DB: resolve(work, `${run}-${port}-integrated.sqlite3`),
     },

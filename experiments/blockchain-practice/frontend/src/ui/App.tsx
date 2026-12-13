@@ -17,7 +17,7 @@ import { short } from "./shared";
 import { LessonRecap } from "./LearningGuide";
 import { PracticeCoach } from "./PracticeCoach";
 import { practiceStep } from "./practiceStep";
-import { PracticeArchive } from "./PracticeArchive";
+import { PracticeArchive, type ArchiveControls } from "./PracticeArchive";
 import { useInteraction } from "./useInteraction";
 import { IntegratedStart } from "./IntegratedStart";
 import { TeamNavigation } from "./TeamNavigation";
@@ -41,7 +41,7 @@ const flows = [
   "Blockchain",
 ];
 
-export function App({ connected = true }: { connected?: boolean }) {
+export function App({ connected = true, personalFiles = false }: { connected?: boolean; personalFiles?: boolean }) {
   const { preference, selectTheme } = useTheme();
   const controller = useLab();
   const connectionError = useConnectionMessage(controller.error);
@@ -78,7 +78,10 @@ export function App({ connected = true }: { connected?: boolean }) {
   const [walletFailure, setWalletFailure] = useState("");
   const [tamperMessage, setTamperMessage] = useState("");
   const [invalidTamper, setInvalidTamper] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [initialArchive] = useState(() => typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("archive") === "1");
+  const archive = useRef<ArchiveControls>(null);
+  const [archiveOpen, setArchiveOpen] = useState(initialArchive);
   const guideAvailable = connected && !resetPrompt && !archiveOpen;
   const nextTarget = useRef<string | undefined>(undefined);
   function showTarget(action: string) {
@@ -124,9 +127,11 @@ export function App({ connected = true }: { connected?: boolean }) {
           text: "기존 금액과 다른 양의 정수를 입력하세요. 금액이 달라져야 복사본과 원본을 비교할 수 있습니다." }
       : page === 5 && tamperMessage ? { ...next, text: tamperMessage } : next;
   function navigate(targetPage: number, action?: string) {
+    if (archive.current?.dismiss() === false) return;
     if (targetPage === page) {
       // Some links also reset the composer. Wait for its next render.
       if (action) requestAnimationFrame(() => showTarget(action));
+      else document.querySelector(".integrated-app")?.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
     nextTarget.current = action;
@@ -138,6 +143,7 @@ export function App({ connected = true }: { connected?: boolean }) {
     setPage(2);
   }
   async function startLab(example: boolean) {
+    if (archive.current?.dismiss() === false) return;
     if (!(await start(difficulty, example))) return;
     setPage(1);
     setNodeId("A");
@@ -168,7 +174,7 @@ export function App({ connected = true }: { connected?: boolean }) {
           href="#"
           onClick={(e) => {
             e.preventDefault();
-            setPage(0);
+            navigate(0);
           }}
         >
           <span className="brand-mark">₿</span>
@@ -185,8 +191,7 @@ export function App({ connected = true }: { connected?: boolean }) {
               aria-current={page === i ? "page" : undefined}
               disabled={!lab && i !== 0}
               onClick={() => {
-                if (i === 2) observeMempool();
-                else setPage(i);
+                navigate(i);
                 setError("");
               }}
             >
@@ -214,7 +219,7 @@ export function App({ connected = true }: { connected?: boolean }) {
               <span className="brand-mark" aria-hidden="true">₿</span>블록체인 실습실
             </a>
           ) : <div className="breadcrumb">실습실 <span>/</span> <strong>{pages[page].title}</strong></div>}
-          <TeamNavigation integrated />
+          <TeamNavigation integrated onCurrent={() => navigate(0)} />
           <div className="topbar-actions">
             <label className="theme-select">
               화면 테마
@@ -252,7 +257,7 @@ export function App({ connected = true }: { connected?: boolean }) {
                 </label>
                 <button
                   className="text-button"
-                  onClick={() => setResetPrompt("exit")}
+                  onClick={() => { if (archive.current?.dismiss() !== false) setResetPrompt("exit"); }}
                 >
                   저장 후 나가기 ↺
                 </button>
@@ -262,11 +267,17 @@ export function App({ connected = true }: { connected?: boolean }) {
         </header>
         <main id="main" className={page === 3 ? "race-page" : undefined}>
           <PracticeArchive
+            controls={archive}
             storage={controller.storage}
+            personalFiles={personalFiles}
+            initialArchive={initialArchive}
             onOpenChange={setArchiveOpen}
             onResume={(result) => {
               if ("lab" in result) {
                 controller.resumePractice(result.lab);
+                setResetPrompt(null);
+                setManualInputs(undefined);
+                setNodeId("A");
                 setPage(result.lab.phase === "running" ? 1 : 0);
               }
             }}
@@ -379,14 +390,18 @@ export function App({ connected = true }: { connected?: boolean }) {
                   ? "현재 실습을 마치고 새 실습을 준비할까요?" : "현재 실습에서 나갈까요?"}</strong>
                 <p>
                   서버에 기록이 남아 있으면 같은 브라우저의 ‘저장된 실습’에서 이어갈 수 있습니다.
-                  중요한 결과는 나가기 전에 HTML로 저장하세요.
+                  {personalFiles
+                    ? "서버 밖에 보관하려면 ‘저장된 실습’에서 실습 파일을 저장하세요. HTML은 열람용입니다."
+                    : "중요한 결과는 나가기 전에 HTML로 저장하세요."}
                 </p>
               </div>
-              <button className="danger" onClick={doReset}>
+              <button className="danger" disabled={interaction.busy}
+                onClick={() => interaction.run("실습 종료", doReset)}>
                 {resetPrompt === "restart" ? "새 실습 선택 화면으로" : "나가기 확인"}
               </button>
               <button
                 className="secondary"
+                disabled={interaction.busy}
                 onClick={() => setResetPrompt(null)}
               >
                 취소

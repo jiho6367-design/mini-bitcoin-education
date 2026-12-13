@@ -1,6 +1,7 @@
 import { NODE_IDS, type Block, type LabSnapshot, type NodeId, type NodeSnapshot } from "../api/types";
 import { lessonId, type TransactionLesson } from "./learning";
 import { transactionPresence } from "./learningInsights";
+import { spendable } from "./walletAvailability";
 import type { MiningState } from "./useLab";
 
 export type PracticeStep = {
@@ -55,12 +56,6 @@ function wallet(target: string, title: string, text: string) {
 
 function choosePending(text: string) {
   return step(2, "mempool", "대기 거래 확인하기", text, "대기 상태 살펴보기", "result");
-}
-
-function spendable(node: NodeSnapshot, key: string) {
-  const u = node.utxos[key];
-  return !!u && !node.reserved.includes(key)
-    && (!u.coinbase || node.chain.at(-1)!.height + 1 - (u.createdHeight ?? 0) >= 100);
 }
 
 // Use the selected node's spendable amount, not the wallet's confirmed balance.

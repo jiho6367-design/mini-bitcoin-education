@@ -6,8 +6,9 @@ import type {
   TamperReport,
   TamperRequest,
 } from "../api/types";
-import { Code, Notice, Panel, Validation } from "./shared";
+import { Code, Notice, Panel, short, Validation } from "./shared";
 import { useInteraction } from "./useInteraction";
+import { PracticeReview } from "./PracticeReview";
 import type { LabActions } from "./useLab";
 
 export function TamperView({
@@ -28,15 +29,18 @@ export function TamperView({
   selectedTransaction: string;
 }) {
   // 백엔드가 체인의 복사본을 바꿔 검사한 결과와, 그때 적용한 변경 내용
-  const [copy, setCopy] = useState<{
+  const [inspection, setCopy] = useState<{
     applied: TamperRequest;
     report: TamperReport;
+    before?: TamperReport["checks"];
+    nextHash?: string;
   } | null>(null);
   const chain = lab.nodes[nodeId].chain;
   const [height, setHeight] = useState(() =>
     chain.find(b => b.transactions.some(tx => tx.id === selectedTransaction))?.height ?? 1,
   );
   const [amount, setAmount] = useState("999");
+  const [picked, setPicked] = useState("");
   const [mode, setMode] = useState<TamperMode>("transaction");
   const latest = useRef(0);
   const interaction = useInteraction();
@@ -48,10 +52,18 @@ export function TamperView({
   );
   const h = Math.min(height, chain.length - 1);
   const original = chain[h];
+  const nextHash = chain[h + 1]?.hash;
+  // Do not pair a previous report with a new branch or a newly arrived child.
+  const copy = inspection?.applied.blockHash === original.hash && inspection?.nextHash === nextHash
+    ? inspection : null;
   const altered = copy?.report.altered;
-  const firstTransfer = (block: typeof original) =>
-    block.transactions.find(tx => !tx.kind || tx.kind === "regular") ?? block.transactions[0];
-  const output = (block: typeof original) => firstTransfer(block).outputs[0].amount;
+  const transfers = original.transactions.filter(tx => !tx.kind || tx.kind === "regular");
+  const target = transfers.find(tx => tx.id === (picked || selectedTransaction))
+    ?? transfers[0] ?? original.transactions[0];
+  const reward = target?.kind === "coinbase";
+  const amountLabel = reward ? "보상액" : "송금액";
+  const output = (block: typeof original) =>
+    block.transactions.find(tx => tx.id === target?.id)?.outputs[0].amount;
   const invalid = chain.length > 1 && mode === "transaction" && (
     !Number.isSafeInteger(Number(amount)) || Number(amount) <= 0 || Number(amount) === output(original)
   );
@@ -65,17 +77,20 @@ export function TamperView({
   useLayoutEffect(() => {
     if (!copy || !altered) return;
     const failure = copy.report.checks.find(check => !check.ok);
-    const field = copy.applied.mode === "header" ? "시각" : "금액";
+    const field = copy.applied.mode === "header" ? "시각" : reward ? "보상액" : "금액";
     const reason = failure ? `검사 목록에서 ‘${failure.label}’이 실패했어요. 원본은 그대로예요.`
       : copy.report.chainValidation.message;
     onResult(`블록 #${copy.applied.height} 복사본의 ${field} ${originalValue} → ${changedValue}. ${reason}`);
     return () => onResult("");
-  }, [copy, altered, originalValue, changedValue, onResult]);
+  }, [copy, altered, originalValue, changedValue, reward, onResult]);
   async function inspect(applied: TamperRequest) {
     const token = ++latest.current;
     try {
       const report = await actions.tamper(nodeId, applied);
-      if (report && token === latest.current) setCopy({ applied, report });
+      if (report && token === latest.current) setCopy({
+        applied, report, nextHash,
+        before: applied.recomputeHashes ? copy?.before ?? copy?.report.checks : undefined,
+      });
     } catch (e) {
       if (token === latest.current) reportError(e);
     }
@@ -87,15 +102,13 @@ export function TamperView({
   return (
     <>
       <Notice>
-        정상 체인은 보존하고 복사본만 수정합니다 개별 검사와 체인 전체 검증을
-        함께 보며, 첫 실패 이후에도 어떤 관계가 깨지는지 확인하세요
+        Node {nodeId}의 복사본만 수정합니다. 원본을 보존한 채 어떤 검사에서 변경을 알아내는지 확인하세요.
       </Notice>
       {chain.length < 2 ? (
         <Panel title="먼저 거래가 담긴 블록을 채굴하세요">
           <p>
             과거 블록의 변경을 관찰하려면 Genesis 다음에 최소 한 블록이
-            필요합니다 두 블록 이상 채굴하면 다음 블록과의 연결 실패도 확인할
-            수 있습니다
+            필요합니다. 블록을 두 개 이상 채굴하면 다음 블록과의 연결도 검사할 수 있습니다.
           </p>
         </Panel>
       ) : (
@@ -109,6 +122,7 @@ export function TamperView({
                   value={h}
                   onChange={(e) => {
                     setHeight(Number(e.target.value));
+                    setPicked("");
                     discard();
                   }}
                 >
@@ -129,16 +143,31 @@ export function TamperView({
                   }}
                 >
                   <option value="transaction">
-                    일반 송금액 (없으면 보상액)
+                    {amountLabel}
                   </option>
                   <option value="header">블록 시각 +1ms</option>
                 </select>
               </label>
+              {mode === "transaction" && transfers.length > 1 && (
+                <label>
+                  변조할 거래
+                  <select value={target.id} onChange={e => { setPicked(e.target.value); discard(); }}>
+                    {transfers.map((tx, index) => (
+                      <option value={tx.id} key={tx.id}>
+                        {index + 1} · {tx.outputs[0].amount}코인 · {short(tx.id, 6)}
+                        {tx.id === selectedTransaction ? " (관찰 중)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {mode === "transaction" && (
                 <label>
                   변경 금액
                   <input
                     data-action="tamper-amount"
+                    aria-invalid={invalid}
+                    aria-describedby="tamper-target"
                     inputMode="numeric"
                     type="number"
                     min="1"
@@ -153,12 +182,13 @@ export function TamperView({
               )}
             </div>
             {mode === "transaction" && (
-              <p className="muted">
-                블록 #{h}의 {firstTransfer(original).kind === "coinbase" ? "보상" : "첫 일반 거래"} 금액 {output(original)}코인을 복사본에서 변경합니다.
+              <p id="tamper-target" className="muted">
+                블록 #{h} · {amountLabel} {output(original)}코인 · 거래 ID {short(target.id, 8)}
                 {selectedTransaction && !original.transactions.some(tx => tx.id === selectedTransaction)
                   ? " 관찰 중인 거래는 이 블록에 없습니다."
-                  : selectedTransaction && firstTransfer(original).id !== selectedTransaction
-                    ? " 관찰 중인 거래와 이 블록의 첫 거래가 다릅니다." : ""}
+                  : selectedTransaction && target.id !== selectedTransaction
+                    ? " 현재 관찰 중인 거래와 다른 거래를 선택했습니다." : ""}
+                {invalid && <strong className="bad-text" role="alert"> {output(original)}과 다른 양의 정수를 입력하세요.</strong>}
               </p>
             )}
             <div className="actions">
@@ -169,6 +199,8 @@ export function TamperView({
                   interaction.run("변조·검증", () =>
                     inspect({
                       height: h,
+                      blockHash: original.hash,
+                      transactionId: target.id,
                       mode,
                       amount:
                         mode === "transaction" ? Number(amount) : undefined,
@@ -204,7 +236,7 @@ export function TamperView({
             <Panel title="원본 · 정상 체인">
               <div className="result good">✓ 원본 검증 통과</div>
               <p>
-                첫 출력 금액{" "}
+                {amountLabel}{" "}
                 <b>{output(original)}</b>{" "}
                 코인
               </p>
@@ -217,7 +249,7 @@ export function TamperView({
               {copy && altered ? (
                 <>
                   <p>
-                    첫 출력 금액{" "}
+                    {amountLabel}{" "}
                     <b>{output(altered)}</b>{" "}
                     코인
                   </p>
@@ -239,49 +271,56 @@ export function TamperView({
               <div className="change-comparison" data-testid="tamper-change" data-action="tamper-result" tabIndex={-1}>
                 <strong>
                   {copy.applied.mode === "transaction"
-                    ? "송금액 변경"
+                    ? amountLabel + " 변경"
                     : "블록 시각 변경"}
                 </strong>
                 <p>{originalValue} → {changedValue}</p>
                 <p>
                   {copy.applied.mode === "transaction"
-                    ? "서명했던 금액과 달라졌습니다 아래 서명·거래 ID·거래 목록 검사 결과를 함께 확인하세요"
-                    : "시각은 헤더의 일부입니다 헤더 해시와 작업증명 검사 결과를 확인하세요"}
+                    ? reward
+                      ? "채굴 보상에는 송금 서명이 없습니다. 보상 거래의 식별자와 지급 금액을 확인하세요."
+                      : "서명한 금액과 달라졌습니다. 전자서명과 거래 ID 검사 결과를 확인하세요."
+                    : "시각은 블록 헤더에 들어갑니다. 헤더 해시와 작업증명 검사 결과를 확인하세요."}
                 </p>
                 <p>
                   {copy.applied.recomputeHashes
-                    ? "해시를 다시 계산한 결과입니다 해시를 갱신해도 서명과 다른 블록의 연결까지 자동으로 고쳐지지 않습니다"
-                    : "원래 해시를 남겨 둔 채 데이터만 바꾼 결과입니다"}
+                    ? "거래 목록과 블록 해시를 다시 계산했습니다. 넌스와 다음 블록은 그대로입니다."
+                    : "원래 해시를 남겨 둔 채 데이터만 바꿨습니다."}
                 </p>
               </div>
               <ul className="diagnostics">
-                {copy.report.checks.map(({ label, ok }) => (
+                {copy.report.checks.map(({ label, ok }, index) => (
                   <li key={label} className={ok ? "good-text" : "bad-text"}>
-                    <strong>{ok ? "✓ 일치" : "✕ 실패"}</strong>
+                    <strong>
+                      {copy.before && copy.before[index]?.ok !== ok && (
+                        <span>{copy.before[index]?.ok ? "일치" : "실패"} → </span>
+                      )}
+                      {ok ? "✓ 일치" : "✕ 실패"}
+                    </strong>
                     <span>{label}</span>
                   </li>
                 ))}
               </ul>
               {!copy.report.hasNextBlock && (
                 <p className="muted">
-                  아직 후속 블록이 없습니다 블록을 하나 더 채굴한 뒤 이전
-                  블록을 수정하면 연결 실패를 볼 수 있습니다
+                  뒤에 연결된 블록이 없습니다. 블록을 하나 더 채굴한 뒤 이 블록의 금액을 바꾸고
+                  ‘해시만 재계산’을 누르면 다음 블록의 연결이 끊기는 것을 확인할 수 있습니다.
                 </p>
               )}
+              <PracticeReview key={original.hash + target.id + copy.applied.mode}
+                chain={chain} tx={target} mode={copy.applied.mode} />
             </Panel>
           )}
         </>
       )}
       <Panel title="변조 탐지는 왜 가능한가요?" eyebrow="WHAT THIS MEANS">
         <p>
-          거래 변경은 서명을 깨뜨립니다 헤더 변경은 블록 해시를 바꿉니다 그
-          해시를 고쳐도 작업증명을 다시 만족시켜야 하며, 다음 블록의 연결도
-          고쳐야 합니다
+          송금액을 바꾸면 원래 서명이 맞지 않습니다. 거래 목록의 해시까지 새로 계산하면
+          블록의 헤더가 바뀝니다. 다음 블록은 여전히 예전 해시를 가리킵니다.
         </p>
         <p>
-          데이터를 수정하는 행위 자체가 불가능한 것은 아닙니다 실제 Bitcoin은
-          노드의 검증과 누적 작업량을 통한 체인 선택으로 과거 기록의 변경을
-          어렵게 만듭니다 이 실습은 체인 분기 경쟁과 재구성을 다루지 않습니다
+          새 해시도 난이도 조건을 만족해야 합니다. 같은 넌스로 우연히 조건을 만족하더라도
+          노드는 서명과 거래 규칙, 앞 블록과의 연결을 각각 검사합니다.
         </p>
       </Panel>
     </>

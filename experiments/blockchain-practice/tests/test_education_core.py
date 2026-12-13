@@ -152,6 +152,39 @@ class EducationCoreTests(unittest.TestCase):
         self.assertEqual(self.lab.nodes["A"].chain[-1].height, 0)
         self.assertTrue(self.lab.receive_block("A", parent).valid)
         self.assertEqual(self.lab.nodes["A"].chain[-1].hash, child.hash)
+
+    def test_restore_checks_each_branch_once_and_rejects_disconnected_blocks(self):
+        first = self.transfer()
+        other = self.transfer(amount=6)
+        self.assertTrue(self.lab.receive_transaction("A", first).valid)
+        self.assertTrue(self.lab.receive_transaction("B", other).valid)
+        mine(self.lab, "A")
+        fork = mine(self.lab, "B")
+        self.assertTrue(self.lab.receive_block("A", fork).valid)
+        live = LabSession("test")
+        live.lab, live.wallets = self.lab, self.lab.wallets
+        restored = LabSession("copy")
+        from education_engine.core.block import validate_block
+        with patch("education_engine.service.checkpoint.validate_block", wraps=validate_block) as checks:
+            restore(restored, capture(live))
+            self.assertEqual(checks.call_count, 3)
+        self.assertEqual(restored.lab.nodes, self.lab.nodes)
+        node = live.lab.nodes["A"]
+        for broken in (
+            replace(fork, previous_hash=fork.hash),
+            replace(fork, previous_hash="f" * 64),
+            replace(fork, nonce=fork.nonce + 1),
+            replace(fork, hash="a" * 64),
+            replace(fork, transactions=fork.transactions[:1]),
+        ):
+            node.blocks[fork.hash] = broken
+            with self.assertRaises(ValueError):
+                restore(restored, capture(live))
+        node.blocks[fork.hash] = fork
+        node.utxos.clear()
+        with self.assertRaises(ValueError):
+            restore(restored, capture(live))
+        self.assertTrue(restored.lab.nodes["A"].utxos)
         self.assertFalse(self.lab.nodes["A"].pending_blocks)
 
     def test_same_hash_with_changed_payload_is_not_approved_as_a_duplicate(self):
@@ -173,6 +206,42 @@ class EducationCoreTests(unittest.TestCase):
         self.assertFalse(report.chain_validation.valid)
         self.assertFalse(dict(report.checks)["거래 전자서명"])
         self.assertEqual(self.lab.nodes["A"].chain, before)
+
+    def test_tamper_tracks_the_second_transfer_even_after_rehash(self):
+        self.assertTrue(self.lab.submit("A", self.transfer()).valid)
+        mine(self.lab)
+        node = self.lab.nodes["A"]
+        for sender, receiver, amount in [(self.alice, self.bob, 7), (self.bob, self.alice, 13)]:
+            draft = build_transaction(sender, receiver.address, amount, node.utxos, node.mempool,
+                                      self.lab.session_id, fee=1, spend_height=2)
+            self.assertTrue(self.lab.submit("A", sign_transaction(draft, sender.private_key)).valid)
+        block = mine(self.lab)
+        mine(self.lab)
+        original = list(node.chain)
+        target = block.transactions[2]
+        self.assertEqual(target.outputs[0].amount, 13)
+        for rehash in (False, True):
+            report = experiments.tamper(node.chain, self.lab.genesis, 2, "transaction",
+                                        77, rehash, target.id, block.hash)
+            checks = dict(report.checks)
+            self.assertEqual(report.altered.transactions[:2], block.transactions[:2])
+            self.assertEqual(report.altered.transactions[2].outputs[0].amount, 77)
+            self.assertFalse(checks["거래 전자서명"])
+            self.assertFalse(checks["거래 ID 일치"])
+            self.assertEqual(checks["거래 목록 해시"], rehash)
+            self.assertEqual(checks["다음 블록의 Previous Hash 연결"], not rehash)
+            self.assertFalse(report.chain_validation.valid)
+        for amount, identifier, expected, code in (
+            (13, target.id, block.hash, "UNCHANGED_AMOUNT"),
+            (77, target.id, original[1].hash, "STALE_BLOCK"),
+            (77, original[1].transactions[-1].id, block.hash, "TRANSACTION_NOT_FOUND"),
+        ):
+            with self.assertRaises(LabError) as error:
+                experiments.tamper(node.chain, self.lab.genesis, 2, "transaction", amount,
+                                   False, identifier, expected)
+            self.assertEqual(error.exception.code, code)
+        self.assertEqual(node.chain, original)
+        self.assertTrue(validate_chain(node.chain, self.lab.genesis).valid)
 
     def test_actual_nonce_samples_pause_resume_and_observation_time(self):
         candidate = replace(self.lab.candidate("A", extra_nonce="samples"), difficulty=4)

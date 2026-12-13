@@ -6,6 +6,7 @@ import { TransactionTrace } from "./TransactionTrace";
 import { Code, Notice, Panel, Validation } from "./shared";
 import { errorMessage, type LabActions } from "./useLab";
 import { useConnectionMessage } from "./ServerConnection";
+import { paymentPreview, walletAvailability } from "./walletAvailability";
 
 function compactWallet() {
   return window.matchMedia("(max-width: 680px), (pointer: coarse) and (max-height: 540px)").matches;
@@ -124,6 +125,10 @@ export function WalletView({
     setError("");
   }
   async function create() {
+    if (!fee.trim()) {
+      setError("수수료를 입력하세요. 수수료 없이 보내려면 0을 입력하세요.");
+      return;
+    }
     const token = ++generation.current;
     try {
       const result = await actions.draft(
@@ -217,21 +222,14 @@ export function WalletView({
       setError(errorMessage(e));
     }
   }
-  const available = Object.entries(node.utxos).filter(
-    ([key, u]) =>
-      u.address === sender &&
-      !node.reserved.includes(key) &&
-      (!u.coinbase ||
-        node.chain.at(-1)!.height + 1 - (u.createdHeight ?? 0) >= 100),
-  );
-  const inputTotal = (
-    manualInputs ? available.filter(([k]) => selected.includes(k)) : available
-  ).reduce((sum, [, u]) => sum + u.amount, 0);
+  const { available, total, plan } = paymentPreview(node, sender, amount, fee,
+    manualInputs ? selected : undefined);
+  const balance = walletAvailability(node, sender);
   return (
     <>
       <div className="section-line">
         <p>
-          지갑은 키를 관리합니다 코인은 노드가 검증한 미사용 출력에 기록됩니다
+          지갑은 서명에 쓰는 키를 관리합니다. 쓸 수 있는 코인은 노드의 미사용 출력에 기록됩니다.
         </p>
         <button
           className="secondary"
@@ -364,6 +362,8 @@ export function WalletView({
               min="0"
               step="1"
               data-action="fee"
+              required
+              aria-invalid={!fee.trim() || !Number.isSafeInteger(Number(fee)) || Number(fee) < 0}
               value={fee}
               onChange={(e) => {
                 setComposer({ ...composer, fee: e.target.value });
@@ -386,8 +386,7 @@ export function WalletView({
               UTXO 직접 선택
             </label>
             <p>
-              UTXO는 아직 쓰지 않은 출력입니다 TXID와 출력 번호로 식별하며,
-              금액과 소유 조건은 별도 정보입니다
+              UTXO는 아직 쓰지 않은 거래 출력입니다. 직접 고르지 않으면 송금액과 수수료를 충당할 만큼 자동으로 고릅니다.
             </p>
             {available.map(([key, u], i) => (
               <label className="utxo-choice" key={key}>
@@ -418,15 +417,24 @@ export function WalletView({
             ))}
             {!available.length && (
               <p>
-                사용 가능한 출력이 없습니다 예약 상태·노드 수신 상태·보상
-                성숙을 확인하세요
+                {balance.reserved
+                  ? `대기 거래가 입력 ${balance.reservedInputs}개(${balance.reserved}코인)를 예약했습니다. 블록에 포함되면 거스름돈을 쓸 수 있습니다.`
+                  : balance.immature
+                    ? `보상 ${balance.immature}코인은 아직 쓸 수 없습니다. 채굴 보상은 100블록의 성숙 기간이 필요합니다.`
+                    : "이 노드에서 쓸 수 있는 출력이 없습니다. 보내는 지갑과 노드의 블록 수신 상태를 확인하세요."}
               </p>
             )}
-            <p>
-              {manualInputs ? "선택 합계" : "자동 선택 가능 합계"} {inputTotal}{" "}
-              · 보낼 금액 {amount || 0} + 수수료 {fee || 0}. 실제 입력과
-              거스름돈은 작성 결과에서 확인하세요
-            </p>
+            {!draft && (
+              <div className="payment-preview" role="status" aria-atomic="true" data-testid="payment-preview">
+                {plan ? <>
+                  <span>작성 전 예상 · 입력 {plan.count}개 합계 {plan.input}코인</span>
+                  <strong>송금 {plan.sent} + 거스름돈 {plan.change} + 수수료 {plan.cost}</strong>
+                  {sender === receiver && <span>같은 지갑으로 보내므로 잔액에서는 수수료만 빠집니다.</span>}
+                </> : <span>{!fee.trim() ? "수수료 없이 보내려면 0을 입력하세요."
+                  : manualInputs && !selected.length ? "송금에 사용할 출력을 선택하세요."
+                  : `${manualInputs ? "선택 합계" : "송금 가능"} ${total}코인 · 입력과 송금액, 수수료를 확인하세요.`}</span>}
+              </div>
+            )}
           </div>
           <div className="actions">
             <button
