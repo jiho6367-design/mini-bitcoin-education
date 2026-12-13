@@ -36,6 +36,7 @@ export async function archiveRequest<T>(
   method = "GET",
   body?: unknown,
   token = "",
+  onNetworkError = serverConnection.reportUnavailable,
 ): Promise<T> {
   const mutation = method !== "GET";
   const binary = body instanceof Blob;
@@ -53,7 +54,8 @@ export async function archiveRequest<T>(
           body: binary ? body : body === undefined ? undefined : JSON.stringify(body),
         });
       } catch {
-        serverConnection.reportUnavailable();
+        // withRequestTimeout reports its own timeout below.
+        if (!signal.aborted) onNetworkError();
         throw new ApiError(0, "BACKEND_UNREACHABLE", serverUnavailableMessage(mutation));
       }
       if (!response.ok) {
@@ -158,12 +160,23 @@ export function PracticeArchive({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<StorageStatus | undefined>(storage);
+  const [checkingId, setCheckingId] = useState("");
   // /status may describe an older checkpoint even after /save loses its live session.
   const [interruptedSave, setInterruptedSave] = useState("");
   useEffect(() => {
     if (!storage?.id) return;
     let active = true;
     let updating = false;
+    let consecutiveFailures = 0;
+    // During navigation WebKit cancels the last background read before
+    // pagehide. Starting a new request on that old document fails again.
+    // Let the next scheduled read confirm a transport failure. Explicit
+    // saves, offline events, timeouts and HTTP errors still act immediately.
+    function statusDisconnected() {
+      if (!active || document.hidden) return;
+      setCheckingId(storage!.id);
+      if (++consecutiveFailures >= 2) serverConnection.reportUnavailable();
+    }
     async function update() {
       if (updating || document.hidden || serverConnection.getSnapshot().phase !== "ready") return;
       updating = true;
@@ -173,13 +186,18 @@ export function PracticeArchive({
           "GET",
           undefined,
           token,
+          portable ? statusDisconnected : undefined,
         );
-        if (active) setStatus(previous =>
+        if (!active) return;
+        consecutiveFailures = 0;
+        setCheckingId("");
+        setStatus(previous =>
           previous?.id === next.id && previous.savedAt === next.savedAt && previous.error === next.error ? previous : next);
       } catch (e) {
         // A fresh server may have no record of the currently open personal lab.
         // A temporary network error alone is not evidence that the record is gone.
         if (active && !classroom && practiceNotFound(e)) {
+          setCheckingId("");
           setStatus({ id: storage!.id, savedAt: null, error: missingPractice });
         }
       } finally {
@@ -189,6 +207,7 @@ export function PracticeArchive({
     let timer: ReturnType<typeof setInterval> | undefined;
     function watch() {
       clearInterval(timer);
+      consecutiveFailures = 0;
       if (document.hidden) return;
       void update();
       timer = setInterval(() => void update(), 2000);
@@ -200,7 +219,7 @@ export function PracticeArchive({
       document.removeEventListener("visibilitychange", watch);
       clearInterval(timer);
     };
-  }, [storage?.id, base, token, classroom]);
+  }, [storage?.id, base, token, classroom, portable]);
   const current = storage && interruptedSave === storage.id
     ? { id: storage.id, savedAt: null, error: missingPractice }
     : status?.id === storage?.id ? status : storage;
@@ -341,6 +360,8 @@ export function PracticeArchive({
               ? "저장 기록 확인 필요"
               : current?.error
               ? "⚠ 저장되지 않음 · 실행 일시정지"
+              : checkingId === storage.id
+              ? "저장 상태 다시 확인 중"
               : current?.savedAt
                 ? `✓ 저장됨 · ${date(current!.savedAt!)}`
                 : "첫 저장 대기"}
@@ -371,6 +392,7 @@ export function PracticeArchive({
                   token,
                 );
                 setInterruptedSave("");
+                setCheckingId("");
                 setStatus({
                   id: storage.id,
                   savedAt: result.savedAt,

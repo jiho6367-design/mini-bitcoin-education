@@ -83,6 +83,46 @@ test("the architecture page describes current behavior and inherits the chosen t
   expect(errors).toEqual([]);
 });
 
+test("개인판 구성도의 다음 실습은 작은 화면에 맞고 평가 경로에는 나타나지 않는다", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const external: string[] = [];
+  page.on("request", req => { if (req.url().startsWith("https://github.com/")) external.push(req.url()); });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/architecture");
+  const reading = page.getByRole("region", { name: "다음 실습은 거스름돈 계산" });
+  await expect(reading).toContainText("50코인");
+  await expect(reading).toContainText("100코인");
+  const repo = "https://github.com/jiho6367-design/mini-bitcoin-education/";
+  const paths = ["blob/personal-integrated-beta/docs/personal-mobile-preview.md", "tree/personal-integrated-beta"];
+  await expect(reading.getByRole("link", { name: "통합 실습 열기 →" })).toHaveAttribute("href", "/advanced");
+  const links = reading.getByRole("link", { name: /새 탭/ });
+  await expect(links).toHaveCount(paths.length);
+  for (const [index, path] of paths.entries()) {
+    const link = links.nth(index);
+    await expect(link).toHaveAttribute("href", repo + path);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 0.98 });
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: info.outputPath("reading-320.png"), scale: "css" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await reading.scrollIntoViewIfNeeded();
+  await expect(reading).toBeInViewport({ ratio: 0.99 });
+  await page.screenshot({ path: info.outputPath("reading-pc.png"), scale: "css" });
+  for (const suffix of ["?assessment=1", "#assessment"]) {
+    await page.goto("/architecture" + suffix);
+    await expect(page.getByRole("link", { name: /평가 실습으로 돌아가기/ }).first()).toBeVisible();
+    await expect(page.locator('a[href^="/advanced"], a[href^="https://github.com/"]')).toHaveCount(0);
+  }
+  expect(external).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("the six-step overview navigates with the demo collapsed and the guide follows each learning page", async ({
   page,
 }) => {

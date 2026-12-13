@@ -45,3 +45,28 @@ it("보관함 접근 거부는 원래 오류를 유지하고 준비 상태로 �
     .rejects.toMatchObject({ status: 403, code: "FORBIDDEN", message: "접속 권한을 확인하세요" });
   expect(notify).not.toHaveBeenCalled();
 });
+
+it("화면 이동으로 상태 조회가 취소되어도 수동 저장 실패는 즉시 알리고 재전송하지 않는다", async () => {
+  const notify = vi.spyOn(serverConnection, "reportUnavailable").mockImplementation(() => {});
+  const background = vi.fn();
+  const send = vi.fn().mockRejectedValue(new TypeError("Load failed"));
+  vi.stubGlobal("fetch", send);
+  await expect(archiveRequest("/api/education/practices/saved/status", "GET", undefined, "", background))
+    .rejects.toMatchObject({ status: 0 });
+  expect(background).toHaveBeenCalledOnce();
+  expect(notify).not.toHaveBeenCalled();
+  await expect(archiveRequest("/api/education/practices/saved/save", "POST", {}))
+    .rejects.toThrow("작업이 처리됐을 수");
+  expect(notify).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("자동 확인 중 서버가 실제로 503을 반환하면 바로 다시 연결한다", async () => {
+  const notify = vi.spyOn(serverConnection, "reportUnavailable").mockImplementation(() => {});
+  const background = vi.fn();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Unavailable", { status: 503 })));
+  await expect(archiveRequest("/api/education/practices/saved/status", "GET", undefined, "", background))
+    .rejects.toMatchObject({ status: 503 });
+  expect(notify).toHaveBeenCalledOnce();
+  expect(background).not.toHaveBeenCalled();
+});

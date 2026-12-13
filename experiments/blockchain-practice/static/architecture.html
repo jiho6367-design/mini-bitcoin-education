@@ -70,6 +70,8 @@
       .architecture dd {
         margin: 0;
         color: var(--muted);
+        word-break: keep-all;
+        overflow-wrap: anywhere;
       }
       .architecture code {
         font-size: 14px;
@@ -91,7 +93,25 @@
       }
       .modes-grid .module { min-width: 0; }
       .architecture .module, .architecture .storage-notice { word-break: keep-all; }
-      .modes-grid a { color: var(--accent); text-underline-offset: 4px; font-weight: 700; }
+      .modes-grid a, .architecture dd a, .practice-reading a {
+        color: var(--accent);
+        text-underline-offset: 4px;
+        font-weight: 700;
+      }
+      .architecture .page-footer { font-size: 14px; gap: 4px 16px; align-items: center; }
+      .architecture .page-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+      .practice-reading p { margin: 0; overflow-wrap: anywhere; word-break: keep-all; }
+      .practice-reading .reading-links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; }
+      .practice-reading a { display: inline-flex; align-items: center; min-height: 44px; }
+      .practice-reading .try-practice {
+        background: var(--accent);
+        color: var(--accent-contrast);
+        padding: 6px 14px;
+        border-radius: 8px;
+        justify-content: center;
+        text-decoration: none;
+      }
+      .practice-reading .try-practice:hover { background: var(--accent-hover); }
       .architecture .mode-flow { color: var(--accent); font-weight: 650; }
       .architecture .storage-notice {
         margin: 0 0 16px;
@@ -102,6 +122,8 @@
       }
       @media (max-width: 700px) {
         .architecture .modes-grid { grid-template-columns: minmax(0, 1fr); }
+        .practice-reading .try-practice { width: 100%; }
+        .practice-reading .reading-links { gap: 8px 16px; }
         .architecture dl {
           grid-template-columns: 1fr;
           gap: 5px;
@@ -171,7 +193,7 @@
               <small class="mode-flow">메시지와 넌스 → 브라우저의 탐색 기록</small>
               <small>조건에 맞는 해시를 찾고 시도 횟수를 비교해요. 일반 탐색은 실습 장부에 거래나 블록을 추가하지 않아요.</small>
             </div>
-            <div class="module" id="integrated-mode" hidden>
+            <div class="module" id="integrated-mode" data-independent hidden>
               <a href="/advanced" aria-label="통합 실습 베타">통합 실습 <span class="mode-beta">베타</span></a>
               <small class="mode-flow">UTXO 선택·서명 → 개인 장부와 보관함</small>
               <small>거스름돈과 수수료를 계산하고 세 채굴자의 경쟁과 블록 전파를 관찰해요. 선택한 거래의 복사본을 바꿔 보고 세 문제로 복습해요. 복습 답변은 저장하지 않아요.</small>
@@ -301,57 +323,61 @@
             <dd>
               개인 공개판은 SQLite에 임시 저장해요. 서버 재시작이나 재배포로 기록이 사라질 수 있어요. 기초 실습 초기화는 현재 실습에만 적용해요.
             </dd>
-            <dt>통합 실습 보관함</dt>
-            <dd>
-              <a href="/advanced?archive=1">저장된 실습 열기</a>에서 결과를 읽으려면 HTML을, 다른 기기에서 이어 가려면 .btclab 실습 파일을 저장하세요.
+            <dt data-independent hidden>통합 실습 보관함</dt>
+            <dd data-independent hidden>
+              <a href="/advanced?archive=1">저장된 실습 열기</a>에서 결과만 읽으려면 HTML로 저장하세요. 다른 기기에서 이어 가려면 .btclab 실습 파일을 저장하세요.
               실습 파일에는 모의 지갑이 들어 있어요. 파일을 가진 사람이 사본을 열 수 있고 서버 키가 바뀌면 복원할 수 없어요.
             </dd>
             <dt>진행 중 계산</dt>
             <dd>
-              작업 ID로 구분하며 일시정지·재개·한 번 계산·중지가 가능해요 서버
-              재시작 시 진행 중인 계산은 중지해요
+              계산을 잠시 멈추거나 한 번씩 진행할 수 있어요. 서버가 재시작되면 진행 중인 계산은 멈춰요.
             </dd>
             <dt>재채굴 실험</dt>
             <dd>
-              사본에서 나눠 계산하고 완료 후 체인에 반영해요 완료 전 취소하거나
-              서버를 재시작하면 사본을 버리고 원본을 유지해요
+              사본에서 계산을 마친 뒤 체인에 반영해요. 도중에 취소하거나 서버를 재시작하면 원본을 유지해요.
             </dd>
             <dt>미제출 거래</dt>
             <dd>
-              작성·서명 결과와 선택한 표본은 화면에만 남아요 입력이나 관찰
-              노드를 바꾸면 거래를 다시 작성해야 해요
+              작성·서명 결과와 선택한 표본은 화면에만 남아요. 입력이나 관찰 노드를 바꾸면 거래를 다시 작성해야 해요.
             </dd>
           </dl>
         </section>
         <section class="panel">
           <h2>기초 실습 모델의 범위</h2>
           <p class="desc">
-            계정 잔액과 거래 순번을 쓰는 교육용 모델이에요 실제 비트코인의
+            계정 잔액과 거래 순번을 쓰는 교육용 모델이에요. 실제 비트코인의
             UTXO·주소 형식·바이너리 직렬화·이중 SHA-256·자동 난이도 조정·P2P
-            네트워크와는 다르며, 실제 자산을 다루지 않아요
+            네트워크와는 다르며, 실제 자산을 다루지 않아요.
           </p>
           <dl>
             <dt>작업 증명</dt>
             <dd>
-              해시 앞의 16진수 0 개수가 난이도예요 1 높아지면 평균 계산량은
-              16배이며, 변경은 지정된 다음 높이부터 적용해요
+              해시 앞에 필요한 16진수 0의 개수가 난이도예요. 한 단계 높이면 평균 계산량이 16배가 돼요. 변경은 지정한 블록 높이부터 적용해요.
             </dd>
             <dt>체인 선택</dt>
             <dd>
-              유효한 체인의 누적 작업량을 비교해요 작업량이 같으면 현재 체인을
-              유지해요
+              유효한 체인의 누적 작업량을 비교해요. 작업량이 같으면 현재 체인을 유지해요.
             </dd>
             <dt>네트워크 분리</dt>
             <dd>
-              오프라인에서도 채굴은 가능해요 블록 전파·동기화는 멈추며, 온라인
-              복귀 후 직접 동기화해야 해요
+              오프라인에서도 채굴은 가능해요. 블록 전파와 동기화는 멈추므로 온라인으로 돌아온 뒤 직접 동기화해야 해요.
             </dd>
             <dt>변조와 서명</dt>
             <dd>
-              서명된 송금을 고치면 해시·Merkle·PoW를 다시 맞춰도 서명 검증은
-              실패해요 서명이 없는 채굴 보상 변경과 구분해 보세요
+              송금액을 바꾸면 해시·Merkle·PoW를 다시 맞춰도 서명 검증에 실패해요. 서명이 없는 채굴 보상과 비교해 보세요.
             </dd>
           </dl>
+        </section>
+        <section class="panel practice-reading" data-independent hidden aria-labelledby="practice-reading-title">
+          <h2 id="practice-reading-title">다음 실습은 거스름돈 계산</h2>
+          <p>기초 실습에서는 50코인 지급을 채굴로 확정해요. 통합 실습 예제는 별도 장부에서 Alice의 100코인으로 시작해요. Bob에게 30코인을 보내고 수수료로 1코인을 쓰면 얼마가 돌아올까요?</p>
+          <p class="reading-links">
+            <a class="try-practice" href="/advanced">통합 실습 열기 →</a>
+            <a href="https://github.com/jiho6367-design/mini-bitcoin-education/blob/personal-integrated-beta/docs/personal-mobile-preview.md"
+               target="_blank" rel="noopener noreferrer" aria-label="3분 따라 하기 (GitHub 새 탭)">3분 따라 하기 ↗</a>
+            <a href="https://github.com/jiho6367-design/mini-bitcoin-education/tree/personal-integrated-beta"
+               target="_blank" rel="noopener noreferrer" aria-label="GitHub 코드와 검증 자료 (새 탭)">GitHub ↗</a>
+          </p>
         </section>
       </div>
       <footer class="page-footer">
@@ -360,9 +386,9 @@
       </footer>
     </main>
     <script>
-      const integratedMode = document.getElementById("integrated-mode");
+      const independent = document.querySelectorAll("[data-independent]");
       if (new URLSearchParams(location.search).get("assessment") === "1" || location.hash === "#assessment") {
-        integratedMode.remove();
+        independent.forEach(element => element.remove());
         for (const link of document.querySelectorAll('a[href="/basic#home"]')) {
           link.href = "#assessment";
           if (!link.classList.contains("brand")) link.textContent = "탭 닫고 평가 실습으로 돌아가기";
@@ -373,7 +399,7 @@
           });
         }
       } else {
-        integratedMode.hidden = false;
+        independent.forEach(element => { element.hidden = false; });
       }
     </script>
   </body>

@@ -67,3 +67,49 @@ test("백그라운드 탭은 저장 상태 조회를 멈추고 돌아오면 즉�
     expect(probes).toHaveLength(before + 1);
     expect(new Set(probes).size).toBe(1);
   });
+
+test("저장 조회 한 번이 취소되면 입력을 유지하고 연속으로 끊길 때만 연결을 재확인한다",
+  { tag: "@personal-beta" }, async ({ page }) => {
+    await page.clock.install();
+    const writes: string[] = [];
+    let probes = 0;
+    page.on("request", req => {
+      if (req.url().endsWith("/classroom/config")) probes++;
+      if (req.method() !== "GET") writes.push(req.method());
+    });
+    await page.goto("/advanced");
+    const initial = page.waitForResponse(r => r.url().endsWith("/status"));
+    await page.getByRole("button", { name: "예제 실습 시작" }).click();
+    await initial;
+    const amount = page.locator('[data-action="amount"]');
+    await amount.fill("38");
+    const archive = page.getByRole("region", { name: "실습 저장소" });
+    const starting = writes.length;
+    let cancel = true;
+    await page.route("**/practices/*/status", route => cancel ? route.abort("aborted") : route.continue());
+    const next = async (fail: boolean) => {
+      cancel = fail;
+      const observed = fail
+        ? page.waitForEvent("requestfailed", r => r.url().endsWith("/status"))
+        : page.waitForResponse(r => r.url().endsWith("/status"));
+      await page.clock.fastForward(2_000);
+      await observed;
+    };
+    await next(true);
+    await expect(archive).toContainText("저장 상태 다시 확인 중");
+    await expect(amount).toBeEnabled();
+    await next(false);
+    await expect(archive).not.toContainText("다시 확인 중");
+    await next(true);
+    await expect(archive).toContainText("다시 확인 중");
+    expect(probes).toBe(1);
+    const recovered = page.waitForResponse(r => r.url().endsWith("/classroom/config"));
+    await next(true);
+    expect((await recovered).ok()).toBe(true);
+    await expect(amount).toBeEnabled();
+    await next(false);
+    await expect(archive).not.toContainText("다시 확인 중");
+    expect(probes).toBe(2);
+    await expect(amount).toHaveValue("38");
+    expect(writes).toHaveLength(starting);
+  });

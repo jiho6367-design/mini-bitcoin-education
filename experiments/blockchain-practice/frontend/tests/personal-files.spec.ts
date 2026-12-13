@@ -99,6 +99,21 @@ test("보관함 링크는 본인 기록만 보여 주고 실습 파일은 다른
       await view.tap();
       await expect(row.locator("iframe")).toBeInViewport();
       await row.getByRole("button", { name: "결과 닫기" }).tap();
+      // WebKit can cancel a pending status request before the old page is
+      // hidden. Recreate the slower navigation on loopback only.
+      const delayed = browser.browserType().name() === "webkit" && baseURL?.startsWith("http://127.0.0.1:");
+      if (delayed) {
+        await phone.route("**/practices/*/status", () => {
+          // Hold exactly one request for the browser to cancel. A delayed
+          // continue() would attempt to handle an already-cancelled route.
+        }, { times: 1 });
+        await phone.route("**/advanced?archive=1", async route => {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          await route.continue();
+        }, { times: 1 });
+      }
+      const checking = delayed && phone.waitForRequest(r => r.url().endsWith("/status"));
+      const cancelled = delayed && phone.waitForEvent("requestfailed", r => r.url().endsWith("/status"));
       const opened = phone.waitForResponse(r => r.url().endsWith("/resume"));
       await resume.tap();
       const copy = (await (await opened).json()).lab as LabSnapshot;
@@ -108,7 +123,9 @@ test("보관함 링크는 본인 기록만 보여 주고 실습 파일은 다른
       await expect(phone.getByTestId("journey-included")).toContainText("0 / 3");
       await expect(phone.getByTestId("journey-received")).toContainText("1 / 3");
       await expect(phone.getByRole("region", { name: "거래 여정" })).toContainText("59");
+      if (checking) await checking;
       await phone.goto(archiveURL);
+      if (cancelled) await cancelled;
       await expect(row).toHaveCount(1);
       await expect(row).toContainText("복원 ·");
       await phone.getByRole("link", { name: "통합 실습 베타" }).tap();
