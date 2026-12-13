@@ -10,6 +10,7 @@
 | `/?classroom=join` | 방을 만들거나 참여하는 공동 실습, 쉬운 실습·자동 진행 가이드 |
 | `/?classroom=teacher` | 기존 교사 방·대표 지정·실행 제어 |
 | `/hashcash` | 브라우저 CPU·GPU·CPU+GPU 넌스 찾기와 선택적 Python·C PC 모드 |
+| `/hashcash?view=research` | 개인 성능 연구실. 난이도 7~12의 30초 비교, 완주, 중앙값과 CSV |
 | `/advanced` | 통합 실습 베타, 거래 출력 선택·서명·전파·채굴·변조·복습 |
 | `/advanced?archive=1` | 현재 브라우저의 보관함. 직접 파일을 불러온 뒤 새 사본에서 이어 하기 |
 | `/architecture` | Flask의 기초 모델 구성도 |
@@ -21,6 +22,8 @@
 공동 실습은 별명으로 기존 링크에 입장하거나 별도 새 실습을 만들 수 있습니다 혼자 A만 맡아 송금·서명·전송·한 노드 채굴을 끝낼 수 있고, 세 팀이 함께 채굴 경쟁을 진행할 수도 있습니다 가이드의 완료 표시는 실제 거래·블록·노드 상태를 읽으며 안내 화면 이동만으로 명령을 실행하지 않습니다 준비 중인 서버에는 자동으로 다시 연결하되 변경 요청을 자동 재전송하지 않습니다
 
 평가 링크에서 연 넌스 찾기는 난이도 2·3의 성공 결과를 평가 탭에 전달합니다. 참가자의 평가용 기초 장부와 설문은 Flask가 관리합니다. [팀원 평가 흐름](../../../docs/assessment.md)
+
+평가 식별자나 회차가 URL에 있으면 항상 기본 경로를 사용합니다. 연구실은 별도 화면 모듈을 불러오며 CPU·WebGPU·동시 연산만 실행합니다. 연구실의 측정값은 탭 메모리에 최근 120건까지 남고 기본 실습의 최근 50건과 섞이지 않습니다. [성능 연구와 측정 규칙](../../../docs/personal-nonce-research.md)
 
 브라우저 설정·기록은 기존 키를 유지합니다
 
@@ -50,6 +53,23 @@ npm.cmd run dev
 ```
 
 Vite의 `/education-assets/` 화면은 `/api/education` HTTP·WebSocket을 위 Flask로 프록시합니다 새 변수가 없을 때만 기존 `KAKAO_FLASK_API_URL`을 호환하며 둘 다 없으면 5000 포트를 사용합니다 Python·C PC 모드는 빌드된 화면을 `Start-Team.cmd -Native`로 제공하는 로컬 Flask에서 확인합니다
+
+## 개인판 넌스 찾기 검사
+
+운영 빌드와 로컬 Flask 환경을 준비한 다음 이 폴더에서 실행합니다. 기본 기능과 개인판의 검산 예제는 별도 실습 기록에서 확인합니다.
+
+```powershell
+npm.cmd run check
+npm.cmd run test:e2e -- --config playwright.personal.config.ts tests/nonce-research.spec.ts
+```
+
+실제 WebGPU를 지원하는 Chrome에서 전체 비교와 CSV 검산을 추가로 실행할 수 있습니다. 각 방식은 최대 30초씩 계산합니다. 이 검사는 난이도 7 영문 예제를 30초 안에 GPU로 완주할 수 있는 장비를 대상으로 합니다.
+
+```powershell
+$env:NONCE_TIMED_TEST = "1"
+npm.cmd run test:e2e -- tests/nonce-research.spec.ts --project=chrome --grep "실제 WebGPU|실제 30초"
+Remove-Item Env:NONCE_TIMED_TEST
+```
 
 ## 시연 영상과 검증 기준
 

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="446" viewBox="0 0 1040 446" role="img" aria-labelledby="heading subtitle">
+<title id="heading">난이도별 브라우저 계산 속도</title><desc id="subtitle">메시지 2종의 중앙값  ·  준비 시간 제외  ·  정답을 찾거나 30초가 지나면 종료</desc>
+<rect width="100%" height="100%" fill="#f5f8fa" rx="18"/>
+<g font-family="Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,sans-serif" fill="#183344">
+<text x="32" y="48" fill="#183344" font-size="26" font-weight="700" text-anchor="start">난이도별 브라우저 계산 속도</text>
+<text x="32" y="80" fill="#465e6b" font-size="16" font-weight="400" text-anchor="start">메시지 2종의 중앙값  ·  준비 시간 제외  ·  정답을 찾거나 30초가 지나면 종료</text>
+<rect x="28" y="105" width="320.00" height="290" fill="white" rx="12"/>
+<text x="50" y="142" fill="#183344" font-size="19" font-weight="700" text-anchor="start">웹 CPU</text>
+<text x="50" y="185" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<text x="326" y="185" fill="#183344" font-size="16" font-weight="700" text-anchor="end">20.80 kH/s</text>
+<rect x="50" y="199" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="50" y="199" width="254.95" height="13" fill="#3d739c" rx="4"/>
+<text x="50" y="260" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<text x="326" y="260" fill="#183344" font-size="16" font-weight="700" text-anchor="end">22.52 kH/s</text>
+<rect x="50" y="274" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="50" y="274" width="275.99" height="13" fill="#3d739c" rx="4"/>
+<text x="50" y="335" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<text x="326" y="335" fill="#183344" font-size="16" font-weight="700" text-anchor="end">22.52 kH/s</text>
+<rect x="50" y="349" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="50" y="349" width="276.00" height="13" fill="#3d739c" rx="4"/>
+<rect x="360" y="105" width="320.00" height="290" fill="white" rx="12"/>
+<text x="382" y="142" fill="#183344" font-size="19" font-weight="700" text-anchor="start">웹 GPU</text>
+<text x="382" y="185" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<text x="658" y="185" fill="#183344" font-size="16" font-weight="700" text-anchor="end">53.50 MH/s</text>
+<rect x="382" y="199" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="382" y="199" width="191.34" height="13" fill="#147863" rx="4"/>
+<text x="382" y="260" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<text x="658" y="260" fill="#183344" font-size="16" font-weight="700" text-anchor="end">54.61 MH/s</text>
+<rect x="382" y="274" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="382" y="274" width="195.32" height="13" fill="#147863" rx="4"/>
+<text x="382" y="335" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<text x="658" y="335" fill="#183344" font-size="16" font-weight="700" text-anchor="end">77.16 MH/s</text>
+<rect x="382" y="349" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="382" y="349" width="276.00" height="13" fill="#147863" rx="4"/>
+<rect x="692" y="105" width="320.00" height="290" fill="white" rx="12"/>
+<text x="714" y="142" fill="#183344" font-size="19" font-weight="700" text-anchor="start">웹 CPU+GPU</text>
+<text x="714" y="185" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<text x="990" y="185" fill="#183344" font-size="16" font-weight="700" text-anchor="end">45.54 MH/s</text>
+<rect x="714" y="199" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="714" y="199" width="180.56" height="13" fill="#6465aa" rx="4"/>
+<text x="714" y="260" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<text x="990" y="260" fill="#183344" font-size="16" font-weight="700" text-anchor="end">51.66 MH/s</text>
+<rect x="714" y="274" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="714" y="274" width="204.83" height="13" fill="#6465aa" rx="4"/>
+<text x="714" y="335" fill="#3d5361" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<text x="990" y="335" fill="#183344" font-size="16" font-weight="700" text-anchor="end">69.61 MH/s</text>
+<rect x="714" y="349" width="276.00" height="13" fill="#e3eef0" rx="4"/>
+<rect x="714" y="349" width="276.00" height="13" fill="#6465aa" rx="4"/>
+<text x="32" y="426" fill="#465e6b" font-size="15" font-weight="400" text-anchor="start">막대는 각 장치 안에서만 비교합니다. 1 kH/s는 초당 1천 회, 1 MH/s는 초당 100만 회입니다.</text>
+</g></svg>

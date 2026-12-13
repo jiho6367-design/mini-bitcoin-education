@@ -1,6 +1,6 @@
 # 강지호의 블록체인 실습실
 
-**[통합 실습 시작하기](https://jiho-bitcoin-lab.onrender.com/advanced)** · [저장된 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [3분 따라 하기](docs/personal-mobile-preview.md) · [배포 화면과 검증 결과](docs/personal-verification.md#개인-공개판-확인)
+**[통합 실습 시작하기](https://jiho-bitcoin-lab.onrender.com/advanced)** · [넌스 성능 연구실](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research) · [저장된 실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced?archive=1) · [3분 따라 하기](docs/personal-mobile-preview.md) · [배포 화면과 검증 결과](docs/personal-verification.md#개인-공개판-확인)
 
 세 노드가 모두 송금을 받았는데도 받는 사람의 잔액이 그대로인 이유는 무엇일까요? 송금 한 건을 직접 작성하고 서명한 뒤, 거래가 대기열에서 블록으로 옮겨 가는 순간을 관찰하세요. 마지막에는 블록의 복사본에서 금액을 바꿔 보고, 해시를 다시 계산해도 어떤 검사가 실패하는지 확인할 수 있습니다.
 
@@ -30,6 +30,20 @@
 로컬 테스트용 장부로 캡처한 320px 브라우저 화면입니다. [모바일 점검 순서](docs/personal-mobile-preview.md)
 
 </details>
+
+## 넌스 찾기와 개인 성능 연구
+
+**GPU가 정답을 찾았는데 왜 계산 횟수가 더 늘어날까요?** 여러 연산 장치가 다른 구간을 맡으면 한 장치가 정답을 찾을 때 다른 장치는 이미 계산 중일 수 있습니다. [기본 실습](https://jiho-bitcoin-lab.onrender.com/hashcash)에서 첫 정답 확인과 집계 종료 시각을 비교하세요. 순서대로 세었을 때의 후보 번호도 확인할 수 있습니다.
+
+1. [성능 연구실](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research)에서 **30초 비교**를 선택하고 난이도 7과 영문 예제로 시작합니다. CPU, GPU, CPU+GPU를 한 번씩 비교하면 최대 90초가 걸립니다.
+2. 장치별로 초당 계산한 횟수와 실제로 찾은 답을 구분해 보세요. **완주 탐색**은 한 가지 방식으로 정답을 찾을 때까지 실행합니다. 기기가 뜨거워지면 **중지**를 누르세요.
+3. 다른 탭으로 이동하면 연구실의 연산이 중지됩니다. 새로고침 전에 **전체 CSV 저장**으로 결과를 보관하세요. 입력한 메시지도 파일에 포함됩니다.
+
+**[난이도 10 정답을 바로 검산하기](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research#published-proof)** · 개인 PC에서 약 7분 27초 동안 찾아낸 넌스와 그다음 숫자를 직접 비교할 수 있습니다. 각 버튼은 해시를 한 번만 계산합니다.
+
+개인 연구에서 총 143건을 실행했습니다. 두 표시 방식 모두 완주한 43쌍 중 9쌍에서는 집계가 끝나기 전에 정답이 보였습니다. 전체 실행 시간의 일관된 단축은 관측하지 못했습니다.
+
+[연구 방법과 실측 그래프](docs/personal-nonce-research.md) · [실행별 CSV](docs/personal-nonce/trials.csv) · [대조쌍 CSV](docs/personal-nonce/pairs.csv) · [기존 난이도 2·3 실험](docs/nonce-benchmark.md)
 
 ## 기록을 가져가는 방법
 
@@ -76,6 +90,7 @@ Set-Location ..
 | --- | --- |
 | 실습 화면·가이드·복습 | [React 화면](experiments/blockchain-practice/frontend/src/ui) · [현재 단계 판단](experiments/blockchain-practice/frontend/src/ui/practiceStep.ts) · [복습 문항](experiments/blockchain-practice/frontend/src/ui/reviewQuestions.ts) |
 | 거래 서명·작업증명·변조 | [Python 교육 엔진](experiments/blockchain-practice/education_engine/core) · [Flask API](experiments/blockchain-practice/education_api.py) |
+| 넌스 탐색과 표시 시간 | [브라우저 계산](experiments/blockchain-practice/frontend/src/hashcash) · [PC 엔진](experiments/blockchain-practice/native_hashcash) · [측정 코드](experiments/blockchain-practice/scripts/nonce_study.mjs) |
 | 저장과 복구 | [장부 검증](experiments/blockchain-practice/education_engine/service/checkpoint.py) · [실습 파일 형식](experiments/blockchain-practice/education_engine/service/personal_file.py) |
 | 실험·운영 | [검증 결과와 재현 명령](docs/personal-verification.md) · [점검표](docs/personal-beta-checklist.md) · [배포 설정](render.yaml) · [변경 이력](CHANGELOG.md) |
 

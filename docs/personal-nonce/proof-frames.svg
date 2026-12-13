@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="601" viewBox="0 0 1040 601" role="img" aria-labelledby="heading subtitle">
+<title id="heading">정답을 집계 종료보다 일찍 본 횟수</title><desc id="subtitle">즉시 표시 실행 안에서 첫 정답과 최종 결과가 보인 프레임 비교  ·  양쪽 모두 완주한 쌍만 포함</desc>
+<rect width="100%" height="100%" fill="#f5f8fa" rx="18"/>
+<g font-family="Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,sans-serif" fill="#183344">
+<text x="32" y="48" fill="#183344" font-size="26" font-weight="700" text-anchor="start">정답을 집계 종료보다 일찍 본 횟수</text>
+<text x="32" y="80" fill="#465e6b" font-size="16" font-weight="400" text-anchor="start">즉시 표시 실행 안에서 첫 정답과 최종 결과가 보인 프레임 비교  ·  양쪽 모두 완주한 쌍만 포함</text>
+<rect x="32" y="105" width="15.00" height="15" fill="#117865" rx="4"/>
+<text x="54" y="118" fill="#183344" font-size="16" font-weight="400" text-anchor="start">먼저 표시</text>
+<rect x="168" y="105" width="15.00" height="15" fill="#bacbd4" rx="4"/>
+<text x="190" y="118" fill="#183344" font-size="16" font-weight="400" text-anchor="start">같은 프레임</text>
+<text x="865" y="118" fill="#183344" font-size="16" font-weight="400" text-anchor="end">먼저 / 유효 쌍</text>
+<text x="1006" y="118" fill="#183344" font-size="16" font-weight="400" text-anchor="end">시간 제한 등</text>
+<rect x="28" y="135" width="984.00" height="128" fill="white" rx="12"/>
+<text x="44" y="206" fill="#183344" font-size="18" font-weight="700" text-anchor="start">웹 CPU+GPU</text>
+<text x="230" y="168" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<rect x="329" y="154" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="168" fill="#183344" font-size="16" font-weight="700" text-anchor="end">5 / 6</text>
+<text x="982" y="168" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="154" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="154" width="345.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="204" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<rect x="329" y="190" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="204" fill="#183344" font-size="16" font-weight="700" text-anchor="end">3 / 3</text>
+<text x="982" y="204" fill="#183344" font-size="16" font-weight="400" text-anchor="end">3쌍</text>
+<rect x="329" y="190" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="190" width="414.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="240" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<rect x="329" y="226" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="240" fill="#183344" font-size="16" font-weight="700" text-anchor="end">없음</text>
+<text x="982" y="240" fill="#183344" font-size="16" font-weight="400" text-anchor="end">6쌍</text>
+<rect x="28" y="274" width="984.00" height="128" fill="white" rx="12"/>
+<text x="44" y="345" fill="#183344" font-size="18" font-weight="700" text-anchor="start">Python + CUDA</text>
+<text x="230" y="307" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<rect x="329" y="293" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="307" fill="#183344" font-size="16" font-weight="700" text-anchor="end">0 / 6</text>
+<text x="982" y="307" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="293" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="293" width="0.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="343" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<rect x="329" y="329" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="343" fill="#183344" font-size="16" font-weight="700" text-anchor="end">0 / 6</text>
+<text x="982" y="343" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="329" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="329" width="0.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="379" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<rect x="329" y="365" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="379" fill="#183344" font-size="16" font-weight="700" text-anchor="end">1 / 4</text>
+<text x="982" y="379" fill="#183344" font-size="16" font-weight="400" text-anchor="end">2쌍</text>
+<rect x="329" y="365" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="365" width="103.50" height="14" fill="#117865" rx="4"/>
+<rect x="28" y="413" width="984.00" height="128" fill="white" rx="12"/>
+<text x="44" y="484" fill="#183344" font-size="18" font-weight="700" text-anchor="start">C + CUDA</text>
+<text x="230" y="446" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 7</text>
+<rect x="329" y="432" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="446" fill="#183344" font-size="16" font-weight="700" text-anchor="end">0 / 6</text>
+<text x="982" y="446" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="432" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="432" width="0.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="482" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 8</text>
+<rect x="329" y="468" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="482" fill="#183344" font-size="16" font-weight="700" text-anchor="end">0 / 6</text>
+<text x="982" y="482" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="468" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="468" width="0.00" height="14" fill="#117865" rx="4"/>
+<text x="230" y="518" fill="#183344" font-size="16" font-weight="400" text-anchor="start">난이도 9</text>
+<rect x="329" y="504" width="414.00" height="14" fill="#edf3f5" rx="4"/>
+<text x="855" y="518" fill="#183344" font-size="16" font-weight="700" text-anchor="end">0 / 6</text>
+<text x="982" y="518" fill="#183344" font-size="16" font-weight="400" text-anchor="end">0쌍</text>
+<rect x="329" y="504" width="414.00" height="14" fill="#bacbd4" rx="4"/>
+<rect x="329" y="504" width="0.00" height="14" fill="#117865" rx="4"/>
+<text x="32" y="580" fill="#465e6b" font-size="15" font-weight="400" text-anchor="start">유효한 쌍이 없는 조건에서는 단축 여부를 판정하지 않았습니다.</text>
+</g></svg>

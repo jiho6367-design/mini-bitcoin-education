@@ -7,6 +7,7 @@
 | 궁금한 점 | 읽을 문서 |
 | --- | --- |
 | 세 노드가 송금을 받았는데 왜 잔액이 그대로인가요? | [3분 따라 하기](personal-mobile-preview.md) · [거래 단계별 확인](personal-beta-checklist.md) |
+| 검증된 넌스를 먼저 보여 주면 얼마나 일찍 답을 볼 수 있나요? | [개인 성능 연구](personal-nonce-research.md) · [직접 실험하기](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research) · [측정 원자료](personal-nonce/trials.csv) |
 | 다른 기기에서 이어 하려면 어떤 파일을 받아야 하나요? | [실습 파일과 HTML, 서버 백업의 차이](personal-storage-recovery.md) |
 | 실제로 무엇을 시험했나요? | [브라우저 검사와 성능 실험](personal-verification.md) · [측정 원자료](personal-restore-benchmark.csv) |
 | 처음 쓰는 사람이 이해했는지 어떻게 확인하나요? | [익명 1인 관찰 양식](personal-pilot.md) · [판정 기준](personal-beta-checklist.md#학습-확인-문항) |

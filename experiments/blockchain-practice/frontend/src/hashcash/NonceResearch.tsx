@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { TeamNavigation } from "../ui/TeamNavigation";
 import { useTheme } from "../ui/useTheme";
 import type { ThemePreference } from "../theme";
-import type { HashcashProgress } from "./core";
+import { proofHash, type HashcashProgress } from "./core";
 import { NonceTiming, NonceViews } from "./NonceTiming";
 import { expectedTime, formatRate, formatTime, hashRate } from "./timing";
 import { browserModes, downloadSamples, emptyProgress, included, measure, names, outcomeText,
@@ -13,6 +13,59 @@ import "./research.css";
 type Current = { task: ResearchTask; progress: HashcashProgress; at: number; total: number; sample?: Sample };
 const count = (text?: string) => BigInt(text ?? "0").toLocaleString("ko-KR");
 const percent = (value: number, max: number) => Math.min(100, value * 100 / max) + "%";
+
+// A single published proof from trial 142. This example never enters the search queue or CSV.
+const publishedNonce = "654147500349";
+const nextNonce = (BigInt(publishedNonce) + 1n).toString();
+const report = "https://github.com/jiho6367-design/mini-bitcoin-education/blob/personal-integrated-beta/docs/personal-nonce-research.md";
+
+function PublishedProof({ running }: { running: boolean }) {
+  const [hashes, setHashes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
+  useEffect(() => {
+    // The lazy-loaded page may arrive after the browser has tried its anchor.
+    if (location.hash === "#published-proof") document.getElementById("published-proof")?.scrollIntoView();
+  }, []);
+  async function check(nonce: string) {
+    if (busy || running) return;
+    setBusy(true);
+    setProblem(false);
+    try {
+      const hash = await proofHash(presetMessages[0], nonce);
+      setHashes(old => ({ ...old, [nonce]: hash }));
+    } catch {
+      setProblem(true);
+    } finally { setBusy(false); }
+  }
+  return <section id="published-proof" className="panel research-reference" tabIndex={-1} aria-labelledby="reference-title">
+    <div>
+      <h2 id="reference-title">난이도 10 정답 검산</h2>
+      <p>개인 연구에서 이 넌스를 찾는 데 약 7분 27초가 걸렸습니다. 정답을 알고 있다면 해시를 한 번만 계산해 확인할 수 있습니다.</p>
+      <p>영문 메시지 <code>{presetMessages[0]}</code> 뒤에 넌스를 붙입니다. 해시의 첫 10자리가 모두 0이면 통과합니다.</p>
+      {!running && <a href={report} target="_blank" rel="noopener noreferrer">개인 연구 결과와 원자료 보기 (GitHub)</a>}
+    </div>
+    <div className="research-proof-checks" aria-live="polite">
+      {[publishedNonce, nextNonce].map((nonce, i) => {
+        const hash = hashes[nonce];
+        const zeros = hash?.match(/^0*/)?.[0].length ?? 0;
+        return <div key={nonce}>
+          <div className="research-between">
+            <b>{i ? "넌스 +1" : "발견한 넌스"} · {nonce}</b>
+            <button type="button" className="secondary" disabled={running || busy} onClick={() => void check(nonce)}>
+              {i ? "다음 값 검산" : "정답 검산"}</button>
+          </div>
+          {hash && <div className="research-proof-result">
+            <span>{zeros >= 10 ? "조건 충족" : "조건 미충족"} · {zeros ? "앞자리 0이 " + zeros + "개" : "0으로 시작하지 않음"}</span>
+            <code data-testid={"published-hash-" + i}>{zeros > 0 && <mark>{hash.slice(0, zeros)}</mark>}{hash.slice(zeros)}</code>
+          </div>}
+        </div>;
+      })}
+      <p>{running ? "측정이 끝난 뒤 검산할 수 있습니다." : "예제 검산은 내 측정 기록과 CSV에 포함되지 않습니다."}</p>
+      {problem && <p className="nonce-error" role="alert">검산하려면 HTTPS 연결과 브라우저 지원을 확인하세요.</p>}
+    </div>
+  </section>;
+}
 
 function ResearchResults({ rows }: { rows: Sample[] }) {
   const summary = summarize(rows);
@@ -64,8 +117,8 @@ function Observation({ current, note }: { current?: Current; note: string }) {
       <div>{current ? names[current.task.mode] + " · 난이도 " + current.task.difficulty + " · " + current.at + "/" + current.total + "회" : "초당 계산량"}</div>
       <strong data-testid="research-speed">{formatRate(rate)}</strong>
       <span>{p?.deviceLabel ?? "측정을 시작하면 실제 연산 장치를 표시합니다."}</span>
-      {current?.task.kind === "short" && <div aria-hidden="true" className="research-bar">
-        <i style={{ width: percent(outcome === "limit" ? shortLimit : p?.elapsedMs ?? 0, shortLimit) }} />
+      {current?.task.kind === "short" && !outcome && <div aria-hidden="true" className="research-bar">
+        <i style={{ width: percent(p?.elapsedMs ?? 0, shortLimit) }} />
       </div>}
     </div>
     <dl className="research-values">
@@ -88,7 +141,7 @@ function Observation({ current, note }: { current?: Current; note: string }) {
         <div key={d} className={d === current.task.difficulty ? "selected" : ""}>
           <dt>난이도 {d}</dt><dd>{expectedTime(d, rate)}</dd>
         </div>)}</dl>
-      <p>평균 계산량 16의 난이도 제곱을 현재 속도로 나눈 값입니다. 정답 위치에 따라 달라지며 남은 시간을 뜻하지 않습니다.</p>
+      <p>난이도가 1 높아질 때마다 평균 계산량은 16배가 됩니다. 위 시간은 현재 속도로 계산한 평균이며 실제 남은 시간은 알 수 없습니다.</p>
     </div> : !current && <div className="research-explanation">
       <h3>난이도 한 단계, 평균 16배</h3>
       <p>같은 메시지에서 CPU는 하나씩, GPU는 여러 개씩 확인합니다. 어떤 방식이 같은 시간에 더 많이 계산하는지 확인해 보세요.</p>
@@ -178,7 +231,8 @@ export function NonceResearch() {
     <main id="research-main" tabIndex={-1}>
       <section className="nonce-intro">
         <div className="nonce-title-row"><h1>성능 연구실</h1><NonceViews research /></div>
-        <p>같은 메시지로 넌스 0부터 시작해 이 기기의 CPU와 GPU 속도를 비교합니다.</p>
+        <p>같은 메시지로 넌스 0부터 시작해 이 기기의 CPU와 GPU 속도를 비교합니다.{" "}
+          <a href="#published-proof">탐색 없이 정답 검산하기</a></p>
       </section>
       <div className="nonce-workspace">
         <section className="panel research-controls" aria-labelledby="research-setup-title">
@@ -196,7 +250,8 @@ export function NonceResearch() {
             </select></label>
             {preset === "custom" ? <textarea aria-label="직접 입력할 메시지" rows={2} value={custom}
               placeholder="공백과 줄바꿈도 계산에 포함됩니다" onChange={e => setCustom(e.target.value)} /> : <code>{message}</code>}
-            {bytes > 43 && <p className="nonce-error">GPU는 UTF-8 기준 43바이트까지 지원합니다. 현재 {bytes}바이트입니다. CPU를 선택하거나 메시지를 줄이세요.</p>}
+            {bytes > 43 && (short ? modes.some(m => m !== "cpu") : single !== "cpu") &&
+              <p className="nonce-error">GPU는 UTF-8 기준 43바이트까지 지원합니다. 현재 {bytes}바이트입니다. CPU만 선택하거나 메시지를 줄이세요.</p>}
             <div className="research-inputs">
               <label>난이도<select value={difficulty} onChange={e => setDifficulty(Number(e.target.value))}>
                 {[7, 8, 9, 10, 11, 12].map(d => <option key={d} value={d}>{d}</option>)}
@@ -248,6 +303,7 @@ export function NonceResearch() {
           </li>)}</ol>
         </details>}
       </section>
+      <PublishedProof running={running} />
     </main>
   </div>;
 }

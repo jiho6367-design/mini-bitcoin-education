@@ -49,7 +49,7 @@ Bitcoin의 피어는 데이터를 검증한 뒤 다른 피어에 전달합니다
 
 넌스 찾기는 `SHA256(UTF8(메시지 + 10진수 넌스))`가 목표를 만족하는 값을 찾습니다 uint64 넌스를 사용하고 결과를 독립 재검증합니다 Bitcoin의 80바이트 헤더 채굴·거래 확정·코인 발행과 연결하지 않습니다
 
-브라우저 CPU·WebGPU·CPU+GPU는 접속 기기에서 실행합니다 GPU 미지원·검증/계산 실패·UTF-8 메시지 35바이트 초과 시 CPU로 전환하며 실제 연산 방식·전환 이유·완료 수를 표시합니다 Python/C 고급 모드는 명시적으로 켠 로컬 PC 서버에서만 사용할 수 있고 공개 Render에서는 꺼집니다 실제 장치 조건은 [설계](architecture.md)와 [PC 엔진 안내](../experiments/blockchain-practice/native_hashcash/README.md)를 따릅니다
+브라우저 CPU·WebGPU·CPU+GPU는 접속 기기에서 실행합니다. 개인판의 넌스 기본 실습은 GPU를 사용할 수 없거나 UTF-8 메시지가 43바이트를 넘으면 CPU로 전환하며 실제 연산 방식, 전환 이유와 완료 횟수를 표시합니다. [성능 연구실](personal-nonce-research.md)은 전환된 기록을 해당 장치의 속도 비교에서 제외합니다. Python/C 고급 모드는 명시적으로 켠 로컬 PC 서버에서만 사용할 수 있고 공개 Render에서는 꺼집니다. [설계](architecture.md) · [PC 엔진 안내](../experiments/blockchain-practice/native_hashcash/README.md)
 
 일반 넌스 찾기는 해당 브라우저에 최근 발견 결과 50개를 저장합니다. 평가 링크로 참여하면 과제의 넌스·해시·시도 횟수가 평가 탭에 전달됩니다. 서버는 넌스와 해시를 재검증해 평가 응답에 보관합니다. 기초·공동 실습의 장부는 서버 DB에 저장합니다. 서버 재시작으로 저장 기록이 없어지지 않는 것과 무료 서비스가 항상 즉시 응답하는 것은 별개입니다
 

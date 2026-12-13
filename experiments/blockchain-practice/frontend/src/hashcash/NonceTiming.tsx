@@ -12,5 +12,7 @@ export function NonceTiming({ sample, done }: { sample: TimedSample; done: boole
     <div><dt>준비 완료</dt><dd>{formatTime(sample.readyMs)}</dd></div>
     <div><dt>첫 정답 확인</dt><dd>{formatTime(sample.proofMs)}</dd></div>
     <div><dt>집계 종료</dt><dd>{done ? formatTime(sample.elapsedMs) : "—"}</dd></div>
+    {done && sample.proofMs !== undefined && sample.elapsedMs >= sample.proofMs &&
+      <div className="nonce-after-proof"><dt>정답 확인 후 집계에 걸린 시간</dt><dd>{formatTime(sample.elapsedMs - sample.proofMs)}</dd></div>}
   </dl>;
 }

@@ -12,6 +12,35 @@ async function fit(page: Page) {
 }
 
 test.describe("개인 넌스 연구실 @personal-beta", () => {
+  test("공개한 난이도 10 넌스와 바로 다음 값을 한 번씩 검산하며 측정을 시작하지 않는다", async ({ page }, info) => {
+    const workers: string[] = [];
+    page.on("worker", worker => workers.push(worker.url()));
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/hashcash?view=research");
+    await page.getByRole("link", { name: "탐색 없이 정답 검산하기" }).click();
+    await page.getByRole("button", { name: "정답 검산", exact: true }).click();
+    const original = "0000000000f664d568eeac3a95562bde2e593d03781308e860396ad9c9986264";
+    await expect(page.getByTestId("published-hash-0")).toHaveText(original);
+    await expect(page.getByTestId("published-hash-0").locator("mark")).toHaveText("0000000000");
+    await page.getByRole("button", { name: "다음 값 검산" }).click();
+    const changed = createHash("sha256").update("You are the best of best!!!!654147500350").digest("hex");
+    await expect(page.getByTestId("published-hash-1")).toHaveText(changed);
+    await expect(page.getByTestId("published-hash-0")).toHaveText(original);
+    await expect(page.locator(".research-proof-checks")).toContainText("조건 미충족");
+    await expect(page.getByTestId("research-status")).toHaveText("측정 준비");
+    await expect(page.getByRole("button", { name: "전체 CSV 저장" })).toBeDisabled();
+    await expect(page.getByTestId("research-record")).toHaveCount(0);
+    expect(workers).toEqual([]);
+    await fit(page);
+    await page.locator("#published-proof").screenshot({ path: info.outputPath("published-proof-320.png") });
+    await page.setViewportSize({ width: 960, height: 730 });
+    await fit(page);
+    await page.locator("#published-proof").screenshot({ path: info.outputPath("published-proof-960.png") });
+    await page.goto("/hashcash?view=research#published-proof");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "정답 검산", exact: true })).toBeInViewport();
+  });
+
   test("작은 화면에서 비교, 중지, CSV 저장과 완주 중단은 기본 기록과 분리된다", async ({ page }, info) => {
     const requests: string[] = [];
     const errors: string[] = [];
@@ -126,6 +155,7 @@ test("실제 WebGPU 연구실에서 난이도 7 해답과 CSV를 독립 검산�
   const hash = createHash("sha256").update("You are the best of best!!!!" + nonce).digest("hex");
   expect(hash.startsWith("0000000")).toBeTruthy();
   await expect(page.getByTestId("research-hash")).toHaveText(hash);
+  await expect(page.locator(".nonce-after-proof")).toContainText("정답 확인 후 집계에 걸린 시간");
   await expect(page.locator(".research-charts")).toContainText("유효 1/1회");
   const file = page.waitForEvent("download");
   await page.getByRole("button", { name: "전체 CSV 저장" }).click();
@@ -136,4 +166,61 @@ test("실제 WebGPU 연구실에서 난이도 7 해답과 CSV를 독립 검산�
     await fit(page);
     await page.screenshot({ path: info.outputPath("research-" + width + ".png"), fullPage: true });
   }
+});
+
+test("실제 30초 비교에서 제한과 완주를 구분하고 세 방식의 계산량을 검산한다", async ({ page }, info) => {
+  test.skip(process.env.NONCE_TIMED_TEST !== "1", "실제 WebGPU 장치에서만 최대 90초 동안 실행");
+  test.setTimeout(125_000);
+  const failures: string[] = [];
+  page.on("pageerror", e => failures.push(e.message));
+  page.on("request", request => {
+    if (request.method() !== "GET" || new URL(request.url()).pathname.includes("/api/")) {
+      failures.push(request.method() + " " + new URL(request.url()).pathname);
+    }
+  });
+  await page.setViewportSize({ width: 1536, height: 1060 });
+  await page.goto("/hashcash?view=research");
+  await page.getByRole("button", { name: "비교 시작" }).click();
+  await expect(page.getByTestId("research-record")).toHaveCount(3, { timeout: 105_000 });
+  await expect(page.getByRole("button", { name: "비교 시작" })).toBeEnabled();
+  await expect(page.locator(".research-charts")).toContainText("유효 1/1회");
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "전체 CSV 저장" }).click();
+  const csv = await readFile(await (await file).path(), "utf8");
+  const [header, ...lines] = csv.trim().split("\r\n");
+  expect(lines).toHaveLength(3);
+  // The preset contains no newlines. Decode doubled quotes and device names with commas.
+  const records = lines.map(line => {
+    const fields = Array.from(line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g), match => match[1].replaceAll('""', '"'));
+    expect(fields.length).toBe(header.split(",").length);
+    return Object.fromEntries(header.split(",").map((key, i) => [key, fields[i]]));
+  });
+  expect(records.map(record => record.requested)).toEqual(["cpu", "gpu", "hybrid"]);
+  expect(new Set(records.map(record => record.series)).size).toBe(1);
+  expect(records[0].outcome).toBe("limit");
+  expect(records.some(record => record.outcome === "found")).toBeTruthy();
+  for (const r of records) {
+    expect([r.start_nonce, r.difficulty, r.backend, r.included_in_rate]).toEqual(["0", "7", r.requested, "1"]);
+    expect(BigInt(r.checked)).toBe(BigInt(r.cpu) + BigInt(r.gpu));
+    expect(Number(r.hashes_per_second)).toBeGreaterThan(0);
+    if (r.outcome === "limit") {
+      expect(Number(r.wall_ms)).toBeGreaterThanOrEqual(29_900);
+      expect(r.settled_ms).toBe("");
+      expect(r.nonce).toBe("");
+      expect(r.hash).toBe("");
+    } else {
+      expect(r.outcome).toBe("found");
+      expect(r.hash).toBe(createHash("sha256").update(JSON.parse(r.message_json) + r.nonce).digest("hex"));
+      expect(r.hash.startsWith("0000000")).toBeTruthy();
+      expect(Number(r.first_proof_ms)).toBeGreaterThanOrEqual(Number(r.ready_ms));
+      expect(Number(r.settled_ms)).toBeGreaterThanOrEqual(Number(r.first_proof_ms));
+    }
+  }
+  for (const width of [1536, 960, 390, 320]) {
+    await page.setViewportSize({ width, height: width < 400 ? 800 : 1060 });
+    await fit(page);
+    if (width === 1536) await page.locator(".research-summary").screenshot({ path: info.outputPath("compare-summary.png") });
+    await page.screenshot({ path: info.outputPath("compare-" + width + ".png"), fullPage: true });
+  }
+  expect(failures).toEqual([]);
 });

@@ -578,7 +578,8 @@ export function HashcashApp() {
             <dl className="nonce-metrics">
               <div><dt>계산한 횟수</dt><dd data-testid="nonce-checked">{numberText(search?.checked ?? "0")}<small>회</small></dd></div>
               <div><dt>경과 시간</dt><dd>{search && search.elapsedMs < 1000 ? decimalText(search.elapsedMs) : decimalText((search?.elapsedMs ?? 0) / 1000)}<small>{search && search.elapsedMs < 1000 ? "ms" : "초"}</small></dd></div>
-              <div><dt>평균 속도</dt><dd>{search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
+              <div><dt>{general ? "평균 속도 · 준비 제외" : "평균 속도"}</dt><dd>{general ? decimalText(search ? hashRate(search) : 0)
+                : search && search.elapsedMs > 0 ? decimalText(Number(search.checked) / search.elapsedMs * 1000) : "0"}<small>회/초</small></dd></div>
             </dl>
             {general && active && !settling && search && search.settings.difficulty >= 7 && hashRate(search) > 0 &&
               <p className="nonce-estimate">현재 속도 기준 평균 {expectedTime(search.settings.difficulty, hashRate(search))} · 남은 시간은 예측할 수 없습니다.</p>}

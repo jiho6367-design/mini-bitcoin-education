@@ -71,6 +71,8 @@
 .nonce-timing dd { margin: 2px 0 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
 .nonce-timing div { border-top: 2px solid var(--success-border); padding-top: 8px; }
 .nonce-timing div:nth-child(2) { border-color: var(--accent); }
+.nonce-timing .nonce-after-proof { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-top: 0; border: 0; }
+.nonce-timing .nonce-after-proof dd { margin: 0; font-size: 14px; }
 .nonce-shell .nonce-estimate, .nonce-shell .nonce-explain, .nonce-shell .nonce-load { background: var(--surface-subtle); padding: 12px 16px; border-radius: 10px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .nonce-shell a { color: var(--accent); }
 .nonce-shell .team-navigation a:not([aria-current]):not(:hover), .nonce-views a:not([aria-current]):not(:hover) { color: var(--muted); }

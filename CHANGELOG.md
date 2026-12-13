@@ -1,5 +1,12 @@
 # 블록체인 실습실 변경 이력
 
+## 2026-12-14 · 개인판 넌스 찾기
+
+- [기본 실습](https://jiho-bitcoin-lab.onrender.com/hashcash)은 첫 검증 응답을 먼저 알리고 집계가 끝난 뒤 결과를 한 건만 저장합니다. 기존 기록과 평가 연동을 유지합니다.
+- [성능 연구실](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research)에서 난이도 7~12로 30초 비교와 완주 탐색을 할 수 있습니다. 장치별 속도와 단계별 시간을 확인하고 CSV를 내려받습니다.
+- WebGPU와 CUDA의 메시지 한도를 UTF-8 기준 43바이트로 늘렸습니다. 20자리 넌스와 결합한 입력이 55바이트를 넘으면 SHA-256 패딩에 두 번째 블록을 사용합니다.
+- [개인 연구 기록](docs/personal-nonce-research.md)에 실제 웹 화면 및 로컬 PC 엔진의 실행 143건, 두 방식이 모두 완주한 43쌍의 비교, 독립 검산 절차를 정리했습니다. [난이도 10 검산](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research#published-proof)에서는 실제 찾아낸 답과 그다음 숫자의 해시를 한 번씩 확인할 수 있습니다.
+
 ## 2026-12-14 · 개인판 통합 실습
 
 - 송금액과 수수료를 입력하면 사용 예정인 거래 출력과 거스름돈을 먼저 보여 줍니다. 한 블록에 여러 송금이 있어도 관찰한 거래를 직접 골라 변조할 수 있습니다.

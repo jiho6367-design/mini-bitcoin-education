@@ -1,0 +1,55 @@
+mode,difficulty,message,round,control_id,early_id,control_status,early_status,matched,control_ms,early_ms,benefit_ms,same_run_lead_ms
+hybrid,7,You are the best of best!!!!,1,35,34,found,found,1,1322.4,1283.4,39.0,17.6
+python-native,7,You are the best of best!!!!,1,36,37,found,found,1,298.1,297.2,0.9,0.0
+c-native,7,You are the best of best!!!!,1,39,38,found,found,1,289,289.1,-0.1,0.0
+hybrid,7,블록체인 넌스 탐색 성능 연구,1,40,41,found,found,1,4637.4,4671,-33.6,8
+python-native,7,블록체인 넌스 탐색 성능 연구,1,43,42,found,found,1,552.7,556.5,-3.8,0.0
+c-native,7,블록체인 넌스 탐색 성능 연구,1,44,45,found,found,1,551.4,559.4,-8.0,0.0
+hybrid,8,You are the best of best!!!!,1,46,47,limit,limit,0,,,,
+python-native,8,You are the best of best!!!!,1,49,48,found,found,1,3998.9,4812.4,-813.5,0.0
+c-native,8,You are the best of best!!!!,1,50,51,found,found,1,4274.8,4320.1,-45.3,0.0
+hybrid,8,블록체인 넌스 탐색 성능 연구,1,53,52,found,found,1,9870.8,9978,-107.2,10.6
+python-native,8,블록체인 넌스 탐색 성능 연구,1,54,55,found,found,1,821.8,827.7,-5.9,0.0
+c-native,8,블록체인 넌스 탐색 성능 연구,1,57,56,found,found,1,833.5,830.2,3.3,0.0
+hybrid,9,You are the best of best!!!!,1,59,58,limit,limit,0,,,,
+python-native,9,You are the best of best!!!!,1,60,61,found,found,1,38750.7,23109.2,15641.5,0.0
+c-native,9,You are the best of best!!!!,1,63,62,found,found,1,38534.3,30154.8,8379.5,0.0
+hybrid,9,블록체인 넌스 탐색 성능 연구,1,64,65,limit,limit,0,,,,
+python-native,9,블록체인 넌스 탐색 성능 연구,1,67,66,limit,found,0,,91478.6,,
+c-native,9,블록체인 넌스 탐색 성능 연구,1,68,69,found,found,1,86465.9,44130.1,42335.8,0.0
+python-native,7,You are the best of best!!!!,2,70,71,found,found,1,305.3,291.8,13.5,0.0
+c-native,7,You are the best of best!!!!,2,73,72,found,found,1,290.2,296.2,-6.0,0.0
+hybrid,7,You are the best of best!!!!,2,74,75,found,found,1,1430.9,1490.9,-60.0,0.0
+python-native,7,블록체인 넌스 탐색 성능 연구,2,77,76,found,found,1,295.1,286.1,9.0,0.0
+c-native,7,블록체인 넌스 탐색 성능 연구,2,78,79,found,found,1,298.7,300.5,-1.8,0.0
+hybrid,7,블록체인 넌스 탐색 성능 연구,2,81,80,found,found,1,5864.7,5805.4,59.3,13.0
+python-native,8,You are the best of best!!!!,2,83,82,found,found,1,1347,1355,-8,0
+c-native,8,You are the best of best!!!!,2,84,85,found,found,1,1376.9,1366.7,10.2,0.0
+hybrid,8,You are the best of best!!!!,2,87,86,limit,limit,0,,,,
+python-native,8,블록체인 넌스 탐색 성능 연구,2,88,89,found,found,1,291.7,300.8,-9.1,0.0
+c-native,8,블록체인 넌스 탐색 성능 연구,2,91,90,found,found,1,286,300.6,-14.6,0.0
+hybrid,8,블록체인 넌스 탐색 성능 연구,2,92,93,found,found,1,9953.2,9919.3,33.9,9.6
+python-native,9,You are the best of best!!!!,2,94,95,found,found,1,25820.1,19691.3,6128.8,0.0
+c-native,9,You are the best of best!!!!,2,97,96,found,found,1,17083,15231.4,1851.6,0.0
+hybrid,9,You are the best of best!!!!,2,98,99,limit,limit,0,,,,
+python-native,9,블록체인 넌스 탐색 성능 연구,2,101,100,found,found,1,47396.5,60482.7,-13086.2,258.8
+c-native,9,블록체인 넌스 탐색 성능 연구,2,102,103,found,found,1,45075.9,28816.1,16259.8,0.0
+hybrid,9,블록체인 넌스 탐색 성능 연구,2,105,104,limit,limit,0,,,,
+c-native,7,You are the best of best!!!!,3,107,106,found,found,1,296.2,295.6,0.6,0.0
+hybrid,7,You are the best of best!!!!,3,108,109,found,found,1,1334.2,1306.3,27.9,12.1
+python-native,7,You are the best of best!!!!,3,111,110,found,found,1,301,295.4,5.6,0.0
+c-native,7,블록체인 넌스 탐색 성능 연구,3,112,113,found,found,1,301,293.7,7.3,0.0
+hybrid,7,블록체인 넌스 탐색 성능 연구,3,115,114,found,found,1,4589.1,4632.6,-43.5,15.7
+python-native,7,블록체인 넌스 탐색 성능 연구,3,116,117,found,found,1,291.6,296.9,-5.3,0.0
+c-native,8,You are the best of best!!!!,3,118,119,found,found,1,1100.6,1077.5,23.1,0.0
+hybrid,8,You are the best of best!!!!,3,121,120,limit,limit,0,,,,
+python-native,8,You are the best of best!!!!,3,122,123,found,found,1,3467.9,2140.8,1327.1,0.0
+c-native,8,블록체인 넌스 탐색 성능 연구,3,125,124,found,found,1,557,559.7,-2.7,0.0
+hybrid,8,블록체인 넌스 탐색 성능 연구,3,126,127,found,found,1,7339.9,7491.4,-151.5,10.8
+python-native,8,블록체인 넌스 탐색 성능 연구,3,129,128,found,found,1,290.8,292.8,-2.0,0.0
+c-native,9,You are the best of best!!!!,3,131,130,found,found,1,7223.1,7505.1,-282.0,0.0
+hybrid,9,You are the best of best!!!!,3,132,133,limit,limit,0,,,,
+python-native,9,You are the best of best!!!!,3,135,134,found,found,1,11191.8,7521.9,3669.9,0.0
+c-native,9,블록체인 넌스 탐색 성능 연구,3,136,137,found,found,1,45922.3,82396.8,-36474.5,0.0
+hybrid,9,블록체인 넌스 탐색 성능 연구,3,139,138,limit,limit,0,,,,
+python-native,9,블록체인 넌스 탐색 성능 연구,3,140,141,limit,found,0,,102644.3,,
