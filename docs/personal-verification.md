@@ -1,10 +1,40 @@
-# 개인판 통합 실습 검증 기록
+# 개인판 실습 검증 기록
 
-[실습 열기](https://jiho-bitcoin-lab.onrender.com/advanced) · [직접 확인할 동작](personal-beta-checklist.md) · [예제와 사용법](../README.md) · [저장과 복구](personal-storage-recovery.md)
+[넌스 성능 연구실](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research) · [통합 실습](https://jiho-bitcoin-lab.onrender.com/advanced) · [직접 확인할 동작](personal-beta-checklist.md) · [예제와 사용법](../README.md) · [저장과 복구](personal-storage-recovery.md)
 
-2026년 12월 14일 한국 시간 기준으로 개인판에 새 모의 장부를 만들어 검사했다. 학습자 응답이나 설문 결과는 포함하지 않는다.
+2026년 12월 14일 한국 시간 기준으로 정리했다. 넌스는 브라우저에서 계산했고 통합 실습에는 새 모의 장부를 사용했다. 학습자 응답이나 설문 결과는 포함하지 않는다.
 
 ## 개인 공개판 확인
+
+### 넌스 찾기와 개인 성능 연구실
+
+Render에서 [개인판 커밋 2372208](https://github.com/jiho6367-design/mini-bitcoin-education/commit/23722083b6762361c3591cf2de66a8bc5dccd38c)을 배포하고 새 브라우저에서 검사했다. 브라우저 검사는 개인판의 넌스 화면과 정적 파일에 대한 GET 요청만 허용했다. 아래 화면에서 새로 측정한 값은 [개인 연구 143건](personal-nonce-research.md)에 합산하지 않았다.
+
+| 확인 항목 | 결과 |
+| --- | --- |
+| [넌스 찾기](https://jiho-bitcoin-lab.onrender.com/hashcash) | 영문 예제, CPU, 난이도 3, 시작값 0에서 넌스 3055와 SHA-256 해시를 대조했다. 새로고침 후에도 기록은 1건이었다. 검증 후에는 완료 안내를, 연산 방식을 바꾸면 이전 조건의 결과라는 표시를 확인했다. |
+| [난이도 10 검산](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research#published-proof) | 142번째 실험의 넌스와 다음 값을 각각 독립적으로 검산했다. 탐색 작업이 시작되지 않았고 CSV에 기록이 생기지 않았다. |
+| [성능 연구실](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research) | 한글 메시지로 비교와 완주 탐색을 각각 중지했다. 중지 기록이 비교에서 제외되는지 CSV로 확인했다. 실제 WebGPU를 사용한 Chrome에서 난이도 7의 CPU 제한 종료와 GPU·병행 방식의 정답을 대조했다. |
+| 화면·배포 파일 | Chrome 4건, 320px 모바일 WebKit 3건 통과. 모바일은 모의 환경이며 실제 GPU 검사는 Chrome에서만 진행했다. 진입 화면 7개를 열고 JS·CSS 파일 10개가 로컬 빌드와 바이트 단위로 일치하는지 확인했다. |
+
+<details>
+<summary>정답 확인 가이드와 성능 비교 화면 보기</summary>
+
+화면 너비 1,536px에서는 오른쪽에, 960px에서는 아래쪽에 가이드 공간을 따로 두었다. 두 화면에서 해시와 정답 안내를 함께 확인할 수 있다.
+
+![전체 화면의 넌스와 해시, 오른쪽 정답 확인 안내](screenshots/personal-nonce-live-guide-1536.png)
+
+![분할 화면의 해시와 하단 정답 확인 안내](screenshots/personal-nonce-live-guide-960.png)
+
+이 공개판 실행에서는 영문 예제와 난이도 7로 시작했다. CPU는 30초 동안 정답을 찾지 못했으므로 왼쪽 속도 비교에만 나온다. 오른쪽에서 첫 정답까지 걸린 시간은 GPU 1.29초, CPU와 GPU 병행 1.40초였다. 이 값은 해당 PC에서 한 번 실행한 사례다.
+
+![Chrome에서 난이도 7을 세 가지 방식으로 비교한 결과](screenshots/personal-nonce-live-summary.png)
+
+![모바일 WebKit에서 난이도 10의 정답과 다음 넌스의 해시를 검산한 결과](screenshots/personal-nonce-live-verify-mobile.png)
+
+</details>
+
+### 이전 통합·기초 실습 배포
 
 Render에서 [개인판 배포 커밋 0590ce3](https://github.com/jiho6367-design/mini-bitcoin-education/commit/0590ce36e8a4da6ece5004e0d8ca1c15d87787b4)을 확인했다. 배포 후 새 브라우저 환경에서 아래 검사를 실행했다. 모바일 화면은 Playwright로 모의했다.
 
@@ -40,6 +70,18 @@ Chrome에서 [이전 버전 93a9a48](https://github.com/jiho6367-design/mini-bit
 </details>
 
 ## 로컬 검사
+
+### 넌스 연구실 반영 후
+
+| 실행한 검사 | 결과 |
+| --- | --- |
+| 프런트엔드 | TypeScript, ESLint, Vite 빌드와 22개 파일의 단위 검사 208건 통과 |
+| 개인판 브라우저 검사 | Chrome·Edge·모바일 WebKit에서 각 22건 통과. [넌스 연구실](../experiments/blockchain-practice/frontend/tests/nonce-research.spec.ts)의 안내 배치, 정답 검산, 중지, 기록 분리와 장치 전환 포함 |
+| 추가 브라우저 검사 | Chrome·Edge의 넌스 실습과 GPU 검사 34건, 격리된 평가·자유 실습 분리 검사 4건, Chrome 실제 WebGPU와 30초 비교 검사 2건 통과 |
+| Python | 286건 중 265건 통과. 테스트용 PostgreSQL 미설정으로 20건을 제외했다. 기본 환경에서 제외한 CUDA 검사는 RTX 5070 Laptop GPU에서 별도 실행해 통과했다. |
+| 문서와 원자료 | 도구 검사 9건 통과. 143건 중 정답 109건과 제한 종료 34건을 구분하고 파생 파일 4개를 원자료와 대조했다. |
+
+### 이전 통합·기초 실습 검사
 
 | 실행한 검사 | 결과 |
 | --- | --- |
@@ -119,7 +161,20 @@ py -3.13 -B -m unittest discover -s tools -v
 py -3.13 -B tools/check_personal_release.py --public
 ```
 
-`--public`을 붙였을 때만 개인 공개판의 준비 상태, 파일 기능 설정, 여섯 진입 화면과 JS·CSS 파일을 GET으로 읽는다. 로컬 빌드와 파일 내용이 다르면 중단한다. 실습 생성, 로그인, 자동 배포는 수행하지 않는다. 이 명령은 화면 파일을 대조하므로 서버 내부 코드나 실제 조작까지 확인하려면 아래 검사가 필요하다.
+`--public`을 붙였을 때만 개인 공개판의 준비 상태, 파일 기능 설정, 일곱 진입 화면과 JS·CSS 파일을 GET으로 읽는다. 로컬 빌드와 파일 내용이 다르면 중단한다. 실습 생성, 로그인, 자동 배포는 수행하지 않는다. 이 명령은 화면 파일을 대조하므로 서버 내부 코드나 실제 조작까지 확인하려면 아래 검사가 필요하다.
+
+연구 결과를 재확인할 때는 [공개 원자료 검산 절차](personal-nonce-research.md#공개-원자료-검산)를 따른다. 원자료 검산에는 장시간 탐색이나 GPU가 필요하지 않다.
+
+### 내 PC의 WebGPU로 화면 검사
+
+설치와 빌드를 마친 뒤 `experiments/blockchain-practice/frontend`에서 실행한다. 이 검사는 로컬 실습 서버를 열고 Chrome에서 난이도 7 정답과 CSV를 대조한다. 세 방식 비교는 방식당 최대 30초가 걸린다. 브라우저가 WebGPU를 지원하고 GPU가 켜져 있어야 한다.
+
+```powershell
+$env:NONCE_TIMED_TEST = "1"
+.\node_modules\.bin\playwright.cmd test tests/nonce-research.spec.ts --project=chrome --grep "실제 WebGPU|실제 30초" --reporter=list
+```
+
+공개판에서 직접 보려면 [난이도 10 검산](https://jiho-bitcoin-lab.onrender.com/hashcash?view=research#published-proof)을 열고 **정답 검산**과 **다음 값 검산**을 누른다. 이 두 버튼은 GPU나 장시간 탐색 없이 동작한다.
 
 ### 장부와 브라우저 동작
 
